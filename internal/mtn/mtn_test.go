@@ -31,22 +31,20 @@ type callback struct {
 }
 
 type env struct {
-	t         *testing.T
-	ctx       context.Context
-	books     *bank.Bank
-	clock     *clock.Manual
-	svc       *mtn.Service
-	rules     *faults.Injector
-	server    *httptest.Server
-	mu        sync.Mutex
-	callbacks []callback
-	// slowReceiver makes the client's callback endpoint take its time.
+	t            *testing.T
+	ctx          context.Context
+	books        *bank.Bank
+	clock        *clock.Manual
+	svc          *mtn.Service
+	rules        *faults.Injector
+	server       *httptest.Server
+	mu           sync.Mutex
+	callbacks    []callback
 	slowReceiver time.Duration
 	receiver     int
 	journal      *report.Recorder
 }
 
-// receiverStatus is what the client's callback endpoint answers: receiver, or 200.
 func (e *env) receiverStatus() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()

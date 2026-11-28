@@ -9,7 +9,6 @@ var Limits = []string{
 	"Payments still pending are not judged yet; run the report again once they have ended.",
 }
 
-// Summary is a run's report for every client, or for the one asked for.
 type Summary struct {
 	Run      Run            `json:"run"`
 	Errors   int            `json:"errors"`

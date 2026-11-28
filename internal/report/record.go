@@ -50,7 +50,7 @@ type Call struct {
 	Millis    int64     `json:"ms"`
 }
 
-// Callback is one callback sent to a client. HTTPStatus 0 means it never got an answer.
+// HTTPStatus 0 means the callback never got an answer.
 type Callback struct {
 	ID         int64     `json:"id"`
 	Run        int64     `json:"run"`
@@ -66,7 +66,6 @@ type Callback struct {
 	Millis     int64     `json:"ms"`
 }
 
-// Exchange is a call as the operator's Describe sees it, once answered.
 type Exchange struct {
 	Request *http.Request
 	Body    []byte
@@ -74,7 +73,6 @@ type Exchange struct {
 	Answer  []byte
 }
 
-// Describe tells, in the operator's own terms, who made a call and about which payment.
 type Describe func(ctx context.Context, e Exchange) Call
 
 const schema = `
@@ -121,19 +119,17 @@ CREATE TABLE report_callbacks (
 CREATE INDEX report_callbacks_by_run ON report_callbacks (run, operator, client);
 `
 
-// Tokens are looked up by the token a call issued or used.
 const byFingerprint = `CREATE INDEX report_calls_by_token ON report_calls (operator, token) WHERE token != '';`
 
 const timeLayout = "2006-01-02T15:04:05.000000000Z"
 
-// Recorder keeps the journal. A nil Recorder records nothing.
+// A nil Recorder records nothing.
 type Recorder struct {
 	db     *sql.DB
 	clock  clock.Clock
 	logger *slog.Logger
 }
 
-// New opens the journal; the first run starts with it.
 func New(ctx context.Context, db *sql.DB, c clock.Clock, logger *slog.Logger) (*Recorder, error) {
 	if err := migrate.Run(ctx, db, "report", []string{schema, byFingerprint}); err != nil {
 		return nil, err
@@ -160,7 +156,6 @@ func NoteFault(ctx context.Context, fault string) {
 
 const maxBody = 64 << 10
 
-// Wrap records each call to one of the operator's routes, with what the client got back.
 func (rec *Recorder) Wrap(operator, operation string, describe Describe, next http.Handler) http.Handler {
 	if rec == nil {
 		return next
@@ -202,7 +197,6 @@ func (rec *Recorder) Wrap(operator, operation string, describe Describe, next ht
 	})
 }
 
-// Callback records a callback sent to a client.
 func (rec *Recorder) Callback(ctx context.Context, cb Callback) error {
 	if rec == nil {
 		return nil
@@ -247,13 +241,11 @@ func (rec *Recorder) ClientOf(ctx context.Context, operator, fingerprint string)
 	return client
 }
 
-// Run is one stretch of recorded traffic.
 type Run struct {
 	ID      int64     `json:"id"`
 	Started time.Time `json:"startedAt"`
 }
 
-// NewRun starts a run; what follows is recorded in it, and older runs stay readable.
 func (rec *Recorder) NewRun(ctx context.Context) (Run, error) {
 	now := rec.clock.Now().UTC()
 	res, err := rec.db.ExecContext(ctx, "INSERT INTO report_runs (started_at) VALUES (?)", now.Format(timeLayout))
@@ -267,7 +259,6 @@ func (rec *Recorder) NewRun(ctx context.Context) (Run, error) {
 // KeptRuns is how many runs Prune keeps, the current one included.
 const KeptRuns = 20
 
-// Prune forgets the runs older than the last KeptRuns, with their traffic.
 func (rec *Recorder) Prune(ctx context.Context) error {
 	tx, err := rec.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -311,7 +302,6 @@ func (rec *Recorder) Runs(ctx context.Context) ([]Run, error) {
 
 var ErrNoRun = errors.New("report: no such run")
 
-// Latest is the run being recorded.
 func (rec *Recorder) Latest(ctx context.Context) (int64, error) {
 	var id int64
 	err := rec.db.QueryRowContext(ctx, "SELECT MAX(id) FROM report_runs").Scan(&id)
@@ -388,7 +378,6 @@ type readCloser struct {
 	io.Closer
 }
 
-// watched passes the answer on to the client and keeps a copy of its start.
 type watched struct {
 	http.ResponseWriter
 	status int

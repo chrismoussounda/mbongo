@@ -50,7 +50,6 @@ type env struct {
 	journal   *report.Recorder
 }
 
-// receiverStatus is what the client's callback endpoint answers: receiver, or 200.
 func (e *env) receiverStatus() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()

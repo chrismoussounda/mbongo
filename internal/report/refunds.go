@@ -7,7 +7,6 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/money"
 )
 
-// refunds checks each refund against the payment it points at and the refunds sent before it.
 func refunds(ctx context.Context, t *traffic, ledger Ledger) ([]Finding, error) {
 	if ledger == nil {
 		return nil, nil
@@ -50,8 +49,6 @@ func refunds(ctx context.Context, t *traffic, ledger Ledger) ([]Finding, error) 
 	return found, nil
 }
 
-// againstEarlier finds a refund sent while an earlier one for the same payment was still
-// pending, and one that asks back more than the payment had left.
 func againstEarlier(c Call, target Target, before []*payment) []Finding {
 	var found []Finding
 	taken := int64(0)

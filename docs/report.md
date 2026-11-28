@@ -68,6 +68,17 @@ A failed refund resent with its old reference shows as `failed_retried_same_refe
 Calls that a rule made fail say so on the page (`rule: answer_lost`), so you can tell Mbongo's doing
 from your app's.
 
+## Checked in CI
+
+[checks/e2e/report.py](../checks/e2e/report.py) runs against the built binary on every change. An MTN
+client makes the mistakes on purpose (a callback endpoint that fails, payments never checked, a lost
+answer sent again under a new reference for the same order) and must get exactly those five errors; an
+Airtel client that checks and refunds once must get none. It needs only Python's standard library:
+
+```sh
+MBONGO_URL=http://localhost:8080 MBONGO_ADMIN_TOKEN=<token> python3 checks/e2e/report.py
+```
+
 ## What it cannot see
 
 Mbongo only sees your app from the outside. It cannot see your own books: whether an order was

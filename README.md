@@ -31,7 +31,9 @@ a phone page to approve or refuse what your app asks, and a report says what you
 | 6 | Failures on demand | done |
 | 7 | A phone page to approve or ignore payments | done |
 | 8 | A report on your integration | done |
-| 9 | Checks against a public SDK, demo, write-up | |
+| 9 | End-to-end checks, demo, write-up | in progress |
+
+How it was built, and how close it is to the real operators: [docs/how-it-was-built.md](docs/how-it-was-built.md).
 
 ## Run it
 
@@ -153,7 +155,7 @@ Every behaviour says where it comes from: the operator's sandbox, its documentat
 developer's report, what integrations do in practice, or an assumption. For MTN, the documentation is first of all
 its API reference on [momodeveloper.mtn.com](https://momodeveloper.mtn.com/API-collections); for Airtel,
 its Congo developer portal. See [docs/mtn.md](docs/mtn.md) and [docs/airtel.md](docs/airtel.md).
-The [lepresk/momo-api](https://github.com/lepresk/momo-api) client runs against Mbongo without changes,
+The [lepresk/momo-api](https://github.com/lepresk/momo-api) client was checked against Mbongo and works without changes,
 except for its deposits, which name a `payer` where MTN's reference wants a `payee`.
 
 ## Licence

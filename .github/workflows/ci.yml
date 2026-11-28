@@ -34,3 +34,23 @@ jobs:
           docker run -d --name mbongo -p 8080:8080 mbongo
           for i in $(seq 20); do curl -fsS localhost:8080/healthz && exit 0; sleep 1; done
           docker logs mbongo; exit 1
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go build -o mbongo ./cmd/mbongo
+      - name: Check the report against the binary
+        env:
+          MBONGO_DB: ${{ runner.temp }}/mbongo.db
+          MBONGO_ADDR: 127.0.0.1:8080
+          MBONGO_ADMIN_TOKEN: ci-admin
+          MBONGO_URL: http://127.0.0.1:8080
+        run: |
+          ./mbongo > "$RUNNER_TEMP/mbongo.log" 2>&1 &
+          for i in $(seq 20); do curl -fsS "$MBONGO_URL/healthz" >/dev/null && break; sleep 1; done
+          python3 checks/e2e/report.py || { cat "$RUNNER_TEMP/mbongo.log"; exit 1; }

@@ -45,7 +45,6 @@ func setupLogged(t *testing.T, logger *slog.Logger) (*report.Recorder, *clock.Ma
 	return rec, c, books.DB()
 }
 
-// describe says who called from a header and copies the body and answer it was given.
 func describe(seen *report.Exchange) report.Describe {
 	return func(_ context.Context, e report.Exchange) report.Call {
 		*seen = e
