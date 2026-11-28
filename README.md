@@ -136,7 +136,7 @@ See [docs/faults.md](docs/faults.md).
 Mbongo keeps every call your app makes and every callback it sends, and checks them for the mistakes
 that lose or double money: an order paid twice, a lost answer retried under a new reference, a callback
 believed without a status call, money taken that your app never confirmed, refunds of more than was
-paid, a token per call, polling too fast. Open `/_mbongo/report/` for a page per MTN API user and
+paid, a callback endpoint that fails. Open `/_mbongo/report/` for a page per MTN API user and
 Airtel app, or read the same as JSON in CI:
 
 ```sh

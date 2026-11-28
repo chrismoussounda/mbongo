@@ -63,11 +63,8 @@ A failed refund resent with its old reference shows as `failed_retried_same_refe
 
 | Check | Severity | When |
 | --- | --- | --- |
-| `token_per_call` | warning | Three or more new tokens asked for while the last one had more than half its life left (MTN 1 h, Airtel 3 min), and no call had been refused for its token |
-| `polling_too_fast` | warning | The status of one payment asked three times or more less than 5 s apart |
 | `rate_limit_ignored` | warning | A call sent less than 1 s after a 429 |
 | `callback_failing` | error | The callback endpoint answered other than 2xx, or could not be reached; a callback is sent once and never retried |
-| `callback_slow` | warning | The callback endpoint took more than 3 s to answer |
 
 Calls that a rule made fail say so on the page (`rule: answer_lost`), so you can tell Mbongo's doing
 from your app's.
@@ -81,9 +78,9 @@ pending are not judged; read the report again once they have ended.
 
 ## Sources
 
-The checks follow what operators and payment guides ask of integrations: check the status on the
-server before fulfilling an order, process a payment once whatever the callbacks say, poll after
-20 to 25 seconds and back off, never send a second refund while one is pending, retry a failed refund
-under a new id, and reuse tokens until they expire (PhonePe's UAT checklist; OWASP's payment gateway
-cheat sheet; MTN's callback and integration guides). The thresholds (10 minutes, 5 s, 3 s, three
-tokens) are Mbongo's own.
+The checks judge only what the operators state or what moves money: check the status before
+fulfilling an order, never retry a lost payment under a new id, never send a second refund while one
+is pending, retry a failed one under a new id, wait as long as a 429 says (MTN's callback and
+integration guides, Airtel's API docs, OWASP's payment gateway cheat sheet). Mbongo sets no limits of
+its own on polling, tokens or how fast your callback endpoint answers. Its one threshold of its own is
+10 minutes for `payout_twice`.
