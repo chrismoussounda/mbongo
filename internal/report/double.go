@@ -14,7 +14,6 @@ func doubleMoney(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	return found, nil
 }
 
-// paidTwice finds an order paid more than once.
 func paidTwice(t *traffic) []Finding {
 	var found []Finding
 	byOrder := map[string][]*payment{}

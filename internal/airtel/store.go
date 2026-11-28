@@ -194,7 +194,6 @@ func (s *store) paymentWhere(ctx context.Context, where string, args []any, kind
 	return p, err
 }
 
-// newestRefund is the id of the app's latest refund of a payment, "" when there is none.
 func (s *store) newestRefund(ctx context.Context, clientID, moneyID string) string {
 	var id string
 	_ = s.db.QueryRowContext(ctx, `SELECT id FROM airtel_payments

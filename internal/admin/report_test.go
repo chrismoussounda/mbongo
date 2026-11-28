@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// unconfirmedPayment has an Airtel app without a callback URL take a payment it never checks.
 func (e *env) unconfirmedPayment() string {
 	e.t.Helper()
 	_, app := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "Acme"})

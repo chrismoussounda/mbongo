@@ -21,7 +21,6 @@ func hygiene(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	return found, nil
 }
 
-// rateLimitIgnored finds calls sent right after a 429.
 func rateLimitIgnored(t *traffic) (Finding, bool) {
 	var hurried []Call
 	for i := 1; i < len(t.calls); i++ {
@@ -38,7 +37,6 @@ func rateLimitIgnored(t *traffic) (Finding, bool) {
 			len(hurried), human(rateLimitWait))}, true
 }
 
-// callbacksFailing finds callbacks the client's endpoint did not take.
 func callbacksFailing(t *traffic) (Finding, bool) {
 	var (
 		failed []string

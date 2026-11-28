@@ -29,7 +29,6 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"day":   func(t time.Time) string { return t.In(congo).Format("2 Jan 2006 15:04") },
 }).ParseFS(templateFiles, "templates/*.html"))
 
-// groupTitles name the groups in the order the page shows them.
 var groupTitles = []struct{ Group, Title string }{
 	{DoubleMoney, "Money moved twice"},
 	{Trust, "Trust and follow-up"},

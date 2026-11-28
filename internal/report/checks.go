@@ -12,7 +12,6 @@ const (
 	Warning = "warning"
 )
 
-// Groups of checks.
 const (
 	DoubleMoney = "double-money"
 	Trust       = "trust"
@@ -23,7 +22,6 @@ const (
 // Refused is a creation the operator turned down at once: no payment exists.
 const Refused = "refused"
 
-// Finding is one mistake found in a client's traffic.
 type Finding struct {
 	Check     string  `json:"check"`
 	Group     string  `json:"group"`
@@ -33,7 +31,6 @@ type Finding struct {
 	Calls     []int64 `json:"calls,omitempty"`
 }
 
-// Target is the payment a refund points at.
 type Target struct {
 	Reference string
 	Operation string
@@ -43,17 +40,12 @@ type Target struct {
 
 // Ledger is what an operator knows about a client's payments that the calls don't show.
 type Ledger interface {
-	// Outcome is what the client would learn about one of its payments if it asked now, or ""
-	// when there is no such payment.
+	// Outcome is "" when there is no such payment.
 	Outcome(ctx context.Context, client, reference, operation string) (string, error)
-	// RefundTarget finds the payment a refund points at by what the client sent; found is
-	// false when there is none.
 	RefundTarget(ctx context.Context, client, refundOf string) (t Target, found bool, err error)
-	// ClientName is how people know the client, "" when it has no name.
 	ClientName(ctx context.Context, client string) (string, error)
 }
 
-// ClientReport is what the checks found in one client's traffic during a run.
 type ClientReport struct {
 	Run       int64     `json:"run"`
 	Operator  string    `json:"operator"`
@@ -66,7 +58,6 @@ type ClientReport struct {
 	Findings  []Finding `json:"findings"`
 }
 
-// Operations that start a payment, by what they do with the client's money.
 var (
 	collections = map[string]bool{"requesttopay": true, "collection": true, "cashout": true}
 	payouts     = map[string]bool{"transfer": true, "deposit": true, "cashin": true, "disbursement": true}
@@ -84,7 +75,6 @@ func direction(op string) string {
 	return op
 }
 
-// payment is one payment a client started, with what it learned about it and how it ended.
 type payment struct {
 	key       string
 	reference string
@@ -149,7 +139,6 @@ func family(operator string, c Call) string {
 
 const disbursementPath = "/standard/v1/disbursements/"
 
-// traffic is one client's calls and callbacks in a run, sorted out by payment.
 type traffic struct {
 	operator, client string
 	calls            []Call
@@ -160,7 +149,7 @@ type traffic struct {
 
 func keyOf(operator string, c Call) string { return family(operator, c) + "|" + c.Reference }
 
-// Build checks each client's traffic in a run, clients in the order they first called.
+// Build lists clients in the order they first called.
 func (rec *Recorder) Build(ctx context.Context, run int64, ledgers map[string]Ledger) ([]ClientReport, error) {
 	calls, err := rec.Calls(ctx, run)
 	if err != nil {
@@ -224,7 +213,6 @@ func (rec *Recorder) Build(ctx context.Context, run int64, ledgers map[string]Le
 	return reports, nil
 }
 
-// sort groups the calls and callbacks by payment and asks the ledger how each one ended.
 func (t *traffic) sort(ctx context.Context, ledger Ledger) error {
 	for _, c := range t.calls {
 		if c.Reference == "" || (!creates(c.Operation) && c.Operation != "status") {

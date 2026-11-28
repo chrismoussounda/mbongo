@@ -11,13 +11,11 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
-// WithReport records the calls API users make and the callbacks they get.
 func (s *Service) WithReport(rec *report.Recorder) *Service {
 	s.journal = rec
 	return s
 }
 
-// describe says which API user made a call and about which payment.
 func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	r := e.Request
 	var c report.Call
@@ -71,7 +69,6 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	return c
 }
 
-// seenAs is what an MTN status means to the client.
 func seenAs(status string) string {
 	switch status {
 	case "PENDING":
@@ -84,7 +81,6 @@ func seenAs(status string) string {
 	return ""
 }
 
-// Outcome is what the API user would learn about one of its payments if it asked now.
 func (s *Service) Outcome(ctx context.Context, user, ref, _ string) (string, error) {
 	r, err := s.store.request(ctx, user, ref)
 	if errors.Is(err, ErrNotFound) {
@@ -123,7 +119,6 @@ func (s *Service) RefundTarget(ctx context.Context, user, ref string) (report.Ta
 	return t, err == nil, err
 }
 
-// ClientName is the API user's partner and product, as the partner portal shows them.
 func (s *Service) ClientName(ctx context.Context, user string) (string, error) {
 	var partner, key, product string
 	err := s.store.db.QueryRowContext(ctx, `SELECT s.partner, s.key, s.product FROM mtn_api_users u

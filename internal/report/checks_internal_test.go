@@ -38,8 +38,7 @@ type script struct {
 	rec    *Recorder
 	clock  *clock.Manual
 	ledger fakeLedger
-	// gap is the time between two calls, a second unless set.
-	gap time.Duration
+	gap    time.Duration
 }
 
 func newScript(t *testing.T) *script {
@@ -123,7 +122,6 @@ func (s *script) report() ClientReport {
 	return reports[0]
 }
 
-// found are the findings of one check.
 func (s *script) found(check string) []Finding {
 	s.t.Helper()
 	var out []Finding

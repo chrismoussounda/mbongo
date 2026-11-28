@@ -11,13 +11,11 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
-// WithReport records the calls apps make and the callbacks they get.
 func (s *Service) WithReport(rec *report.Recorder) *Service {
 	s.journal = rec
 	return s
 }
 
-// describe says which app made a call and about which payment.
 func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	r := e.Request
 	var c report.Call
@@ -100,7 +98,6 @@ func answered(path string, success bool, status string) string {
 	return report.Successful
 }
 
-// Outcome is what the app would learn about one of its payments if it asked now.
 func (s *Service) Outcome(ctx context.Context, clientID, id, operation string) (string, error) {
 	p, err := s.store.payment(ctx, clientID, id, operation)
 	if errors.Is(err, ErrNotFound) {
@@ -113,7 +110,6 @@ func (s *Service) Outcome(ctx context.Context, clientID, id, operation string) (
 	return seenAs(st.status), err
 }
 
-// RefundTarget is the payment an Airtel Money ID names, among the app's own.
 func (s *Service) RefundTarget(ctx context.Context, clientID, moneyID string) (report.Target, bool, error) {
 	p, err := s.store.paymentByMoneyID(ctx, clientID, moneyID, kindCollection, kindCashOut, kindCashIn,
 		kindDisbursement, kindRefund)
@@ -127,7 +123,7 @@ func (s *Service) RefundTarget(ctx context.Context, clientID, moneyID string) (r
 	return report.Target{Reference: p.ID, Operation: p.Kind, Amount: amount, Currency: currency}, true, err
 }
 
-// seenAs reads Airtel's status codes; TA, the unknown outcome, is still pending to the app.
+// TA, the unknown outcome, counts as pending.
 func seenAs(status string) string {
 	switch status {
 	case "TIP", "TA":
@@ -140,7 +136,6 @@ func seenAs(status string) string {
 	return ""
 }
 
-// ClientName is the app's name.
 func (s *Service) ClientName(ctx context.Context, clientID string) (string, error) {
 	app, err := s.store.app(ctx, clientID)
 	if errors.Is(err, ErrNotFound) {

@@ -19,8 +19,6 @@ func trust(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	return found, nil
 }
 
-// trustedCallback finds a success the client heard of only from a callback, without asking the
-// operator whether it is true.
 func trustedCallback(p *payment) (Finding, bool) {
 	var heard *Callback
 	for i, cb := range p.callbacks {
