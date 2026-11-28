@@ -36,7 +36,6 @@ will cause one sooner or later.
 | Check | Severity | When |
 | --- | --- | --- |
 | `order_paid_twice` | error | Two MTN payments with the same `externalId` both succeeded. Airtel's `reference` is the text the customer reads, not an order number, so Airtel payments are matched by number and amount instead |
-| `payout_twice` | warning | Two equal payouts to one number within 10 minutes both succeeded |
 | `lost_answer_new_reference` | error | A payment got no answer or a 5xx, then the same order (or number and amount) was sent under a new reference without a status call first. Retry with the same reference, or ask the status |
 | `failed_retried_same_reference` | warning | A payment the app knew had failed was sent again with its old reference; a new attempt needs a new one |
 
@@ -82,5 +81,5 @@ The checks judge only what the operators state or what moves money: check the st
 fulfilling an order, never retry a lost payment under a new id, never send a second refund while one
 is pending, retry a failed one under a new id, wait as long as a 429 says (MTN's callback and
 integration guides, Airtel's API docs, OWASP's payment gateway cheat sheet). Mbongo sets no limits of
-its own on polling, tokens or how fast your callback endpoint answers. Its one threshold of its own is
-10 minutes for `payout_twice`.
+its own on polling, tokens or how fast your callback endpoint answers, and does not guess that two
+equal payouts to one number are one paid twice.

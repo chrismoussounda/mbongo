@@ -4,11 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 )
-
-// payoutWindow is how close two equal payouts to one number must be to look like one paid twice.
-const payoutWindow = 10 * time.Minute
 
 func doubleMoney(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	var found []Finding
@@ -18,7 +14,7 @@ func doubleMoney(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	return found, nil
 }
 
-// paidTwice finds an order paid more than once, and equal payouts to one number close together.
+// paidTwice finds an order paid more than once.
 func paidTwice(t *traffic) []Finding {
 	var found []Finding
 	byOrder := map[string][]*payment{}
@@ -33,7 +29,6 @@ func paidTwice(t *traffic) []Finding {
 		}
 		byOrder[k] = append(byOrder[k], p)
 	}
-	flagged := map[*payment]bool{}
 	for _, k := range orders {
 		ps := byOrder[k]
 		if len(ps) < 2 {
@@ -42,32 +37,13 @@ func paidTwice(t *traffic) []Finding {
 		refs := make([]string, len(ps))
 		var calls []Call
 		for i, p := range ps {
-			refs[i], flagged[p] = p.reference, true
+			refs[i] = p.reference
 			calls = append(calls, p.first())
 		}
 		found = append(found, Finding{Check: "order_paid_twice", Group: DoubleMoney, Severity: Error,
 			Reference: ps[1].reference, Calls: ids(calls...),
 			Message: fmt.Sprintf("Order %q went through %d times as a %s (references %s): the money moved more than once.",
 				ps[0].first().Order, len(ps), direction(ps[0].operation), strings.Join(refs, ", "))})
-	}
-	var paid []*payment
-	for _, p := range t.order {
-		if payouts[p.operation] && p.final == Successful && !flagged[p] {
-			paid = append(paid, p)
-		}
-	}
-	for i, a := range paid {
-		for _, b := range paid[i+1:] {
-			ca, cb := a.first(), b.first()
-			if flagged[b] || ca.Phone != cb.Phone || ca.Amount != cb.Amount || cb.At.Sub(ca.At) > payoutWindow {
-				continue
-			}
-			flagged[b] = true
-			found = append(found, Finding{Check: "payout_twice", Group: DoubleMoney, Severity: Warning,
-				Reference: b.reference, Calls: ids(ca, cb),
-				Message: fmt.Sprintf("%s %s was paid out twice to %s within %s (references %s and %s). If it was one payout, the second is a double payment.",
-					cb.Amount, cb.Currency, cb.Phone, human(cb.At.Sub(ca.At)), a.reference, b.reference)})
-		}
 	}
 	return found
 }

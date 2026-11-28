@@ -193,7 +193,8 @@ func TestAnOrderRetriedAfterAFailureIsFine(t *testing.T) {
 	s.none("lost_answer_new_reference")
 }
 
-func TestTwoEqualPayoutsCloseTogether(t *testing.T) {
+// Two equal payouts to one number may be two real ones: without an order number, nothing tells.
+func TestTwoEqualPayoutsAreNotJudged(t *testing.T) {
 	s := newScript(t)
 	for _, ref := range []string{"p1", "p2"} {
 		s.call(Call{Operation: "transfer", Reference: ref, Phone: "242061234567", Amount: "5000"})
@@ -201,18 +202,11 @@ func TestTwoEqualPayoutsCloseTogether(t *testing.T) {
 		s.ends(ref, Successful)
 		s.wait(2 * time.Minute)
 	}
-	s.expect("payout_twice", Warning, "p2")
-}
-
-func TestEqualPayoutsFarApartAreFine(t *testing.T) {
-	s := newScript(t)
-	for _, ref := range []string{"p1", "p2"} {
-		s.call(Call{Operation: "transfer", Reference: ref, Phone: "242061234567", Amount: "5000"})
-		s.status(ref, Successful)
-		s.ends(ref, Successful)
-		s.wait(20 * time.Minute)
+	for _, f := range s.report().Findings {
+		if f.Group == DoubleMoney {
+			t.Fatalf("%+v", f)
+		}
 	}
-	s.none("payout_twice")
 }
 
 func TestALostAnswerRetriedWithANewReference(t *testing.T) {
@@ -282,15 +276,6 @@ func TestClientsAreReportedApart(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestEqualPayoutsToTwoNumbersAreFine(t *testing.T) {
-	s := newScript(t)
-	for ref, phone := range map[string]string{"p1": "242061234567", "p2": "242067654321"} {
-		s.call(Call{Operation: "transfer", Reference: ref, Phone: phone, Amount: "5000"})
-		s.ends(ref, Successful)
-	}
-	s.none("payout_twice")
 }
 
 func TestOnlyWhatReachedTheClientCountsAsLearned(t *testing.T) {
