@@ -35,6 +35,12 @@ a phone page to approve or refuse what your app asks, and a report says what you
 
 How it was built, and how close it is to the real operators: [docs/how-it-was-built.md](docs/how-it-was-built.md).
 
+## Demo
+
+The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com/_mbongo/phone/):
+its phone and report pages are open to look at. Its admin token is not public, so to point your own app
+at Mbongo, run it yourself as below.
+
 ## Run it
 
 With Go 1.27:
