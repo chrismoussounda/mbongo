@@ -729,3 +729,27 @@ func TestNationalAirtelAndInternationalMTNNumbersAreFine(t *testing.T) {
 	m.pay("r1", "o-1", "242061234567", "1000")
 	m.none("country_code_sent")
 }
+
+func TestARefusalTakenForAPendingPayment(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "cashin", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	s.call(Call{Operator: "airtel", Operation: "status", Path: "/standard/v1/payments/AM-1", Reference: "AM-1"})
+	s.expect("refusal_unseen", Warning, "AM-1")
+}
+
+func TestARefusalReadFromTheAnswerIsFine(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	s.none("refusal_unseen")
+
+	r := newScript(t)
+	r.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	r.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Pending})
+	r.call(Call{Operator: "airtel", Operation: "status", Path: "/standard/v1/payments/AM-1", Reference: "AM-1",
+		Outcome: Pending})
+	r.none("refusal_unseen")
+}

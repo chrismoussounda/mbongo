@@ -46,6 +46,7 @@ will cause one sooner or later.
 | `callback_trusted` | warning | A callback said a payment succeeded and no status call followed |
 | `money_unconfirmed` | error | A payment succeeded and the app never learned it: it never asked, or stopped asking while it was pending, and no callback reached it |
 | `failure_unseen` | warning | The same for a payment that failed |
+| `refusal_unseen` | warning | A payment was refused in its answer, and the client asked for its status afterwards: it took the refusal for a payment in progress |
 
 ### Refunds
 
