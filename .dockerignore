@@ -3,3 +3,5 @@
 *.md
 *.db
 coverage.out
+!README.md
+!docs/*.md

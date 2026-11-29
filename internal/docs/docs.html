@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+{{template "ui-head"}}
+<title>{{if eq .Page.File "README.md"}}Mbongo docs{{else}}{{.Page.Title}} · Mbongo docs{{end}}</title>
+<meta name="description" content="{{.Page.Description}}">
+<link rel="canonical" href="{{.Base}}{{.Page.Path}}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Mbongo">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="{{.Page.Title}}">
+<meta property="og:description" content="{{.Page.Description}}">
+<meta property="og:url" content="{{.Base}}{{.Page.Path}}">
+<meta property="og:image" content="{{.Base}}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+{{template "ui-bar" "docs"}}
+<main class="content docs">
+<nav class="docs-menu" aria-label="{{t "Docs"}}">
+<ul>
+{{range .Pages}}<li><a href="{{.Path}}"{{if eq .Path $.Page.Path}} aria-current="page"{{end}}>{{if eq .File "README.md"}}{{t "Overview"}}{{else}}{{.Menu}}{{end}}</a></li>
+{{end}}</ul>
+{{if eq lang "fr"}}<p class="muted">La documentation est en anglais.</p>{{end}}
+</nav>
+<article class="card doc" lang="en">
+{{.Page.Body}}
+</article>
+</main>
+<footer class="footer">{{t "Version"}} {{.Version}} · <a href="{{.Source}}">{{t "This page on GitHub"}}</a></footer>
+</body>
+</html>

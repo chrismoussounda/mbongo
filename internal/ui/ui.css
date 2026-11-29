@@ -75,3 +75,33 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .home li { margin: 0.35rem 0; }
 .home .note { border-left: 3px solid var(--amber); padding-left: 0.8rem; }
 .home pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.5rem 0; }
+
+.mode.gh { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
+
+.content.docs { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.docs-menu { position: sticky; top: 2rem; font-size: 0.9rem; margin-left: -0.65rem; }
+.docs-menu ul { list-style: none; margin: 0; padding: 0; }
+.docs-menu a { display: block; color: var(--muted); text-decoration: none; padding: 0.35rem 0.65rem; border-radius: var(--r-sm); }
+.docs-menu a:hover { color: var(--ink); }
+.docs-menu a[aria-current="page"] { color: var(--link); background: var(--nav-on-bg); font-weight: 600; }
+.docs-menu p { font-size: 0.8rem; padding: 0 0.65rem; }
+@media (max-width: 52rem) {
+  .content.docs { grid-template-columns: minmax(0, 1fr); }
+  .docs-menu { position: static; margin-left: 0; }
+  .docs-menu ul { display: flex; flex-wrap: wrap; gap: 0.15rem; }
+}
+
+.doc { padding: 1.5rem 2rem 2rem; }
+.doc h1 { font-size: 1.8rem; margin: 0 0 1rem; }
+.doc h2 { font-size: 1.3rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 2.2rem 0 0.6rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
+.doc h3 { font-size: 1.05rem; margin: 1.6rem 0 0.4rem; }
+.doc p, .doc ul, .doc ol { margin: 0.7rem 0; }
+.doc li { margin: 0.25rem 0; }
+.doc :not(pre) > code { background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; }
+.doc pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.75rem 0.9rem; overflow-x: auto; font-size: 0.9rem; }
+.doc pre code, .doc table code { overflow-wrap: normal; }
+.doc table { display: block; overflow-x: auto; margin: 0.8rem 0; }
+.doc th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; color: var(--ink); }
+.doc blockquote { margin: 0.8rem 0; padding-left: 0.9rem; border-left: 3px solid var(--amber); color: var(--muted); }
+.doc hr { border: none; border-top: 1px solid var(--line); margin: 1.5rem 0; }
+@media (max-width: 40rem) { .doc { padding: 1.1rem; } }

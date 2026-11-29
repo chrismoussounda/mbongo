@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/chrismoussounda/mbongo/internal/docs"
 	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
@@ -44,10 +45,11 @@ const manifest = `{
 `
 
 func siteRoutes(mux *http.ServeMux, version string) {
+	docs.Routes(mux, version)
 	for path, lang := range map[string]i18n.Lang{"/": i18n.EN, "/fr/": i18n.FR} {
 		mux.HandleFunc("GET "+path+"{$}", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = homePages[lang].Execute(w, struct{ Version, Base, Path string }{version, baseURL(r), path})
+			_ = homePages[lang].Execute(w, struct{ Version, Base, Path string }{version, ui.BaseURL(r), path})
 		})
 	}
 	for path, contentType := range siteFiles {
@@ -68,11 +70,11 @@ func siteRoutes(mux *http.ServeMux, version string) {
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, _ = fmt.Fprintf(w, "User-agent: *\nDisallow: /_mbongo/\n\nSitemap: %s/sitemap.xml\n", baseURL(r)) //nolint:gosec // plain text, never sniffed as HTML
+		_, _ = fmt.Fprintf(w, "User-agent: *\nDisallow: /_mbongo/\n\nSitemap: %s/sitemap.xml\n", ui.BaseURL(r)) //nolint:gosec // plain text, never sniffed as HTML
 	})
 	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
-		base := template.HTMLEscapeString(baseURL(r))
+		base := template.HTMLEscapeString(ui.BaseURL(r))
 		alternates := fmt.Sprintf(`<xhtml:link rel="alternate" hreflang="en" href="%[1]s/"/>`+
 			`<xhtml:link rel="alternate" hreflang="fr" href="%[1]s/fr/"/>`+
 			`<xhtml:link rel="alternate" hreflang="x-default" href="%[1]s/"/>`, base)
@@ -80,20 +82,10 @@ func siteRoutes(mux *http.ServeMux, version string) {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 <url><loc>%[1]s/</loc>%[2]s</url>
 <url><loc>%[1]s/fr/</loc>%[2]s</url>
-</urlset>
 `, base, alternates)
+		for _, p := range docs.Paths() {
+			_, _ = fmt.Fprintf(w, "<url><loc>%s%s</loc></url>\n", base, p)
+		}
+		_, _ = fmt.Fprint(w, "</urlset>\n")
 	})
-}
-
-// baseURL is the address the visitor used, so canonical and preview links point to the demo's own
-// domain and to localhost for someone running Mbongo themselves.
-func baseURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if p := r.Header.Get("X-Forwarded-Proto"); p == "https" || p == "http" {
-		scheme = p
-	}
-	return scheme + "://" + r.Host
 }

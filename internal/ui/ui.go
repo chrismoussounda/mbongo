@@ -24,3 +24,16 @@ func Routes(mux *http.ServeMux) {
 		})
 	}
 }
+
+// BaseURL is the address the visitor used, so canonical and preview links point to the demo's own
+// domain and to localhost for someone running Mbongo themselves.
+func BaseURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if p := r.Header.Get("X-Forwarded-Proto"); p == "https" || p == "http" {
+		scheme = p
+	}
+	return scheme + "://" + r.Host
+}
