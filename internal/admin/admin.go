@@ -57,20 +57,20 @@ func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m
 		mux.HandleFunc("POST /_mbongo/mtn/api-users", h.guard(h.apiUser))
 		mux.HandleFunc("POST /_mbongo/customers", h.guard(h.customer))
 		mux.HandleFunc("POST /_mbongo/airtel/apps", h.guard(h.airtelApp))
-		mux.HandleFunc("GET /_mbongo/report", h.guard(h.report))
-		mux.HandleFunc("GET /_mbongo/report/runs", h.guard(h.runs))
-		mux.HandleFunc("POST /_mbongo/report/runs", h.guard(h.newRun))
 	}
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/fund", h.owner("mtn", "user", h.fund))
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/approve", h.owner("mtn", "user", h.decide(true)))
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/refuse", h.owner("mtn", "user", h.decide(false)))
-	mux.HandleFunc("POST /_mbongo/rules", h.rules(h.addRule))
-	mux.HandleFunc("GET /_mbongo/rules", h.rules(h.listRules))
-	mux.HandleFunc("DELETE /_mbongo/rules", h.rules(h.removeRule))
-	mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.rules(h.removeRule))
+	mux.HandleFunc("POST /_mbongo/rules", h.scoped(h.addRule))
+	mux.HandleFunc("GET /_mbongo/rules", h.scoped(h.listRules))
+	mux.HandleFunc("DELETE /_mbongo/rules", h.scoped(h.removeRule))
+	mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.scoped(h.removeRule))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/fund", h.owner("airtel", "client", h.airtelFund))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/approve", h.owner("airtel", "client", h.airtelDecide(true)))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/refuse", h.owner("airtel", "client", h.airtelDecide(false)))
+	mux.HandleFunc("GET /_mbongo/report", h.scoped(h.report))
+	mux.HandleFunc("GET /_mbongo/report/runs", h.scoped(h.runs))
+	mux.HandleFunc("POST /_mbongo/report/runs", h.scoped(h.newRun))
 }
 
 func (h *handler) guard(next http.HandlerFunc) http.HandlerFunc {
@@ -94,6 +94,35 @@ func (h *handler) owner(operator, key string, next http.HandlerFunc) http.Handle
 		}
 		next(w, r)
 	}
+}
+
+type caller struct {
+	admin bool
+	token string
+}
+
+func (c caller) owns(h *handler, r *http.Request, operator, client string) bool {
+	return c.admin || (client != "" && h.owners.Owns(r.Context(), c.token, operator, client))
+}
+
+// scoped also lets in a workspace token: each handler keeps it to its own clients.
+func (h *handler) scoped(next func(http.ResponseWriter, *http.Request, caller)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		got := bearer(r)
+		if h.admin(got) {
+			next(w, r, caller{admin: true})
+			return
+		}
+		if h.owners == nil || got == "" || !h.owners.Known(r.Context(), got) {
+			unauthorized(w)
+			return
+		}
+		next(w, r, caller{token: got})
+	}
+}
+
+func unauthorized(w http.ResponseWriter) {
+	reply(w, http.StatusUnauthorized, map[string]string{"error": "admin or workspace token required"})
 }
 
 func (h *handler) admin(token string) bool {

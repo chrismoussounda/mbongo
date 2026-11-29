@@ -59,7 +59,7 @@ func TestOldRunsStayReadable(t *testing.T) {
 	s := newScript(t)
 	s.pay("r1", "o-1", "242061234567", "1000")
 	s.ends("r1", Successful)
-	if _, err := s.rec.NewRun(t.Context()); err != nil {
+	if _, err := s.rec.NewRun(t.Context(), Scope{}); err != nil {
 		t.Fatal(err)
 	}
 	_, latest, _ := s.page("/_mbongo/report/")

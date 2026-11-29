@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -160,7 +161,7 @@ func TestRunsKeepTheirOwnTraffic(t *testing.T) {
 	h := rec.Wrap("mtn", "status", describe(&seen), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	serve(h, "first")
 	c.Advance(time.Minute)
-	run, err := rec.NewRun(ctx)
+	run, err := rec.NewRun(ctx, report.Scope{})
 	if err != nil || run.ID != 2 {
 		t.Fatalf("new run %+v %v", run, err)
 	}
@@ -182,11 +183,11 @@ func TestRunsKeepTheirOwnTraffic(t *testing.T) {
 	if cbs, _ := rec.Callbacks(ctx, 1); len(cbs) != 0 {
 		t.Fatalf("run 1 callbacks %+v", cbs)
 	}
-	runs, err := rec.Runs(ctx)
+	runs, err := rec.Runs(ctx, report.Scope{})
 	if err != nil || len(runs) != 2 || runs[0].ID != 2 || !runs[0].Started.Equal(c.Now()) {
 		t.Fatalf("runs %+v %v", runs, err)
 	}
-	if latest, err := rec.Latest(ctx); err != nil || latest != 2 {
+	if latest, err := rec.Latest(ctx, report.Scope{}); err != nil || latest != 2 {
 		t.Fatalf("latest %d %v", latest, err)
 	}
 	if _, err := rec.Calls(ctx, 9); err != report.ErrNoRun { //nolint:errorlint // returned as is
@@ -215,14 +216,14 @@ func TestOnlyTheLastRunsAreKept(t *testing.T) {
 		if err := rec.Callback(ctx, report.Callback{Operator: "mtn", Client: "app-1", At: c.Now()}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := rec.NewRun(ctx); err != nil {
+		if _, err := rec.NewRun(ctx, report.Scope{}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := rec.Prune(ctx); err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := rec.Runs(ctx)
+	runs, _ := rec.Runs(ctx, report.Scope{})
 	if len(runs) != report.KeptRuns || runs[0].ID != report.KeptRuns+2 || runs[len(runs)-1].ID != 3 {
 		t.Fatalf("runs %d, from %d to %d", len(runs), runs[len(runs)-1].ID, runs[0].ID)
 	}
@@ -269,5 +270,76 @@ func TestACallNotRecordedIsLogged(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "call not recorded") {
 		t.Fatalf("logs: %s", logs.String())
+	}
+}
+
+func serveAs(h http.Handler, client, body string) {
+	r := httptest.NewRequest(http.MethodPost, "/pay", strings.NewReader(body))
+	r.Header.Set("X-Client", client)
+	h.ServeHTTP(httptest.NewRecorder(), r)
+}
+
+func TestAClientsRunLeavesTheOtherClientsAlone(t *testing.T) {
+	rec, _ := setup(t)
+	ctx := context.Background()
+	var seen report.Exchange
+	h := rec.Wrap("mtn", "status", describe(&seen), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	mine, theirs := report.Scope{Operator: "mtn", Client: "app-1"}, report.Scope{Operator: "mtn", Client: "app-2"}
+	own, err := rec.NewRun(ctx, mine)
+	if err != nil || own.Client != "app-1" {
+		t.Fatalf("%+v %v", own, err)
+	}
+	serveAs(h, "app-1", "mine")
+	serveAs(h, "app-2", "theirs")
+	if err := rec.Callback(ctx, report.Callback{Operator: "mtn", Client: "app-2", Reference: "theirs"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := onlyCall(t, rec, own.ID); got.Reference != "mine" {
+		t.Fatalf("app-1's run: %+v", got)
+	}
+	if got := onlyCall(t, rec, 1); got.Reference != "theirs" {
+		t.Fatalf("app-2 stays in the run for everyone: %+v", got)
+	}
+	if cbs, _ := rec.Callbacks(ctx, 1); len(cbs) != 1 {
+		t.Fatalf("app-2's callback: %+v", cbs)
+	}
+	if latest, _ := rec.Latest(ctx, theirs); latest != 1 {
+		t.Fatalf("app-2's latest: %d", latest)
+	}
+	if runs, _ := rec.Runs(ctx, theirs); len(runs) != 1 {
+		t.Fatalf("app-2 sees app-1's run: %+v", runs)
+	}
+	if latest, _ := rec.Latest(ctx, report.Scope{}); latest != 1 {
+		t.Fatalf("everyone's latest: %d", latest)
+	}
+	if _, err := rec.Summarize(ctx, own.ID, nil, "mtn", "app-2"); !errors.Is(err, report.ErrNoRun) {
+		t.Fatalf("app-2 reads app-1's run: %v", err)
+	}
+
+	everyone, _ := rec.NewRun(ctx, report.Scope{})
+	serveAs(h, "app-1", "after")
+	if got := onlyCall(t, rec, everyone.ID); got.Reference != "after" {
+		t.Fatalf("a newer run for everyone takes app-1's calls too: %+v", got)
+	}
+	if runs, _ := rec.Runs(ctx, mine); len(runs) != 3 {
+		t.Fatalf("app-1 sees its own runs and everyone's: %+v", runs)
+	}
+}
+
+func TestPruneKeepsTheLastRunsOfEachClient(t *testing.T) {
+	rec, _ := setup(t)
+	ctx := context.Background()
+	mine := report.Scope{Operator: "mtn", Client: "app-1"}
+	for range report.KeptRuns + 2 {
+		if _, err := rec.NewRun(ctx, report.Scope{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, _ := rec.NewRun(ctx, mine)
+	if err := rec.Prune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if runs, _ := rec.Runs(ctx, mine); len(runs) != report.KeptRuns+1 || runs[0].ID != first.ID {
+		t.Fatalf("app-1's run went with everyone's old ones: %d runs", len(runs))
 	}
 }

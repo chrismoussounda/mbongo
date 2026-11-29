@@ -9,32 +9,6 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/faults"
 )
 
-// caller is who asks for a rules call: the admin, or the holder of a workspace token.
-type caller struct {
-	admin bool
-	token string
-}
-
-func (c caller) owns(h *handler, r *http.Request, operator, client string) bool {
-	return c.admin || (client != "" && h.owners.Owns(r.Context(), c.token, operator, client))
-}
-
-// rules lets in the admin, and a workspace token for the rules of its own clients.
-func (h *handler) rules(next func(http.ResponseWriter, *http.Request, caller)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		got := bearer(r)
-		if h.admin(got) {
-			next(w, r, caller{admin: true})
-			return
-		}
-		if h.owners == nil || got == "" || !h.owners.Known(r.Context(), got) {
-			reply(w, http.StatusUnauthorized, map[string]string{"error": "admin or workspace token required"})
-			return
-		}
-		next(w, r, caller{token: got})
-	}
-}
-
 func (h *handler) addRule(w http.ResponseWriter, r *http.Request, c caller) {
 	var in struct {
 		Operator     string  `json:"operator"`
@@ -53,7 +27,7 @@ func (h *handler) addRule(w http.ResponseWriter, r *http.Request, c caller) {
 		h.refuse(w, "a workspace token's rules name one of its clients")
 		return
 	case !c.owns(h, r, in.Operator, in.Client):
-		reply(w, http.StatusUnauthorized, map[string]string{"error": "admin or workspace token required"})
+		unauthorized(w)
 		return
 	case in.Client != "" && !h.exists(r, in.Operator, in.Client):
 		h.refuse(w, "unknown client: an MTN API user or an Airtel client id")

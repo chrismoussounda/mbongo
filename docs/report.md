@@ -22,9 +22,19 @@ a `message`, and the ids of the `calls` behind it.
 
 A run is a stretch of traffic. The first one starts with Mbongo and goes on across restarts.
 `POST /_mbongo/report/runs` starts the next one; what follows is recorded in it, and older runs stay
-readable. `GET /_mbongo/report/runs` lists them. Mbongo keeps the last 20 runs and forgets older ones
-with their traffic. Start a run before each test suite so earlier
+readable. `GET /_mbongo/report/runs` lists them. Start a run before each test suite so earlier
 experiments don't show up in its report.
+
+A run can also belong to one client: `POST /_mbongo/report/runs` with
+`{"operator":"airtel","client":"<client_id>"}` (or an MTN API user) starts a run that only that
+client's calls and callbacks go into; the others stay in theirs. A client's traffic goes into its
+newest run, or a newer run for everyone, so a run started without a body still takes everyone's.
+With `operator` and `client` in the query, `GET /_mbongo/report/runs` lists that client's runs and
+those for everyone, and `GET /_mbongo/report` reads its newest one. Mbongo keeps the last 20 runs of
+each client, and of everyone, and forgets older ones with their traffic.
+
+On the public demo, a workspace token works on these three routes for its own clients, and must
+name one.
 
 ## Checks
 

@@ -443,3 +443,47 @@ func TestAWorkspaceTokenReachesItsOwnClientsOnly(t *testing.T) {
 		t.Errorf("token without Bearer: %d", status)
 	}
 }
+
+func TestAWorkspaceTokenRunsReportsForItsOwnClientsOnly(t *testing.T) {
+	o := owners{}
+	e := setup(t, adminToken, o)
+	_, mine := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "mine"})
+	_, theirs := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "theirs"})
+	own, other := mine["clientId"].(string), theirs["clientId"].(string)
+	o["ws airtel "+own] = true
+	scope := func(client string) map[string]string {
+		return map[string]string{"operator": "airtel", "client": client}
+	}
+
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", nil); status != http.StatusBadRequest {
+		t.Errorf("a run for everyone: %d", status)
+	}
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", scope(other)); status != http.StatusUnauthorized {
+		t.Errorf("another workspace's client: %d", status)
+	}
+	status, run := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", scope(own))
+	if status != http.StatusCreated || run.(map[string]any)["client"] != own {
+		t.Fatalf("own client: %d %v", status, run)
+	}
+	if status, _ := e.adminCall(http.MethodPost, "/_mbongo/report/runs", scope("nobody")); status != http.StatusBadRequest {
+		t.Errorf("admin, unknown client: %d", status)
+	}
+
+	q := "?operator=airtel&client="
+	if _, runs := e.tokenCall(http.MethodGet, "/_mbongo/report/runs"+q+own, "ws", nil); len(runs.([]any)) != 2 {
+		t.Errorf("its own run and the one for everyone: %v", runs)
+	}
+	if status, _ := e.tokenCall(http.MethodGet, "/_mbongo/report/runs"+q+other, "ws", nil); status != http.StatusUnauthorized {
+		t.Errorf("another client's runs: %d", status)
+	}
+	status, summary := e.tokenCall(http.MethodGet, "/_mbongo/report"+q+own, "ws", nil)
+	if status != http.StatusOK || summary.(map[string]any)["run"].(map[string]any)["id"] != run.(map[string]any)["id"] {
+		t.Errorf("its report is on its newest run: %d %v", status, summary)
+	}
+	if status, _ := e.tokenCall(http.MethodGet, "/_mbongo/report", "ws", nil); status != http.StatusBadRequest {
+		t.Errorf("everyone's report: %d", status)
+	}
+	if status, _ := e.adminCall(http.MethodGet, "/_mbongo/report", nil); status != http.StatusOK {
+		t.Errorf("admin, everyone's report: %d", status)
+	}
+}

@@ -106,11 +106,12 @@ func (rec *Recorder) Routes(mux *http.ServeMux, ledgers map[string]Ledger, logge
 	mux.HandleFunc("GET "+base+"{operator}/{client}", p.client)
 }
 
-// run is the run asked for in the query, or the latest; ok is false once the answer is sent.
-func (p *page) run(w http.ResponseWriter, r *http.Request) (int64, bool) {
+// run is the run asked for in the query, or the latest the scope sees; ok is false once the
+// answer is sent.
+func (p *page) run(w http.ResponseWriter, r *http.Request, scope Scope) (int64, bool) {
 	raw := r.URL.Query().Get("run")
 	if raw == "" {
-		run, err := p.rec.Latest(r.Context())
+		run, err := p.rec.Latest(r.Context(), scope)
 		if err != nil {
 			p.fail(w, err)
 			return 0, false
@@ -125,8 +126,8 @@ func (p *page) run(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return run, true
 }
 
-func (p *page) runLinks(ctx context.Context, current int64, path string) ([]runLink, error) {
-	runs, err := p.rec.Runs(ctx)
+func (p *page) runLinks(ctx context.Context, scope Scope, current int64, path string) ([]runLink, error) {
+	runs, err := p.rec.Runs(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +140,7 @@ func (p *page) runLinks(ctx context.Context, current int64, path string) ([]runL
 }
 
 func (p *page) index(w http.ResponseWriter, r *http.Request) {
-	run, ok := p.run(w, r)
+	run, ok := p.run(w, r, Scope{})
 	if !ok {
 		return
 	}
@@ -153,7 +154,7 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := indexView{Run: s.Run, Errors: s.Errors, Warnings: s.Warnings, Limits: s.Limits}
-	if v.Runs, err = p.runLinks(r.Context(), s.Run.ID, base); err != nil {
+	if v.Runs, err = p.runLinks(r.Context(), Scope{}, s.Run.ID, base); err != nil {
 		p.fail(w, err)
 		return
 	}
@@ -165,11 +166,12 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *page) client(w http.ResponseWriter, r *http.Request) {
-	run, ok := p.run(w, r)
+	operator, client := r.PathValue("operator"), r.PathValue("client")
+	scope := Scope{Operator: operator, Client: client}
+	run, ok := p.run(w, r, scope)
 	if !ok {
 		return
 	}
-	operator, client := r.PathValue("operator"), r.PathValue("client")
 	s, err := p.rec.Summarize(r.Context(), run, p.ledgers, operator, client)
 	if errors.Is(err, ErrNoRun) {
 		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "No such run."})
@@ -185,7 +187,7 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 	}
 	v := clientView{Run: s.Run, Report: s.Clients[0], OperatorName: operatorNames[operator], Limits: s.Limits,
 		Back: base + "?run=" + strconv.FormatInt(s.Run.ID, 10)}
-	if v.Runs, err = p.runLinks(r.Context(), s.Run.ID, r.URL.Path); err != nil {
+	if v.Runs, err = p.runLinks(r.Context(), scope, s.Run.ID, r.URL.Path); err != nil {
 		p.fail(w, err)
 		return
 	}
