@@ -29,6 +29,7 @@ const source = "https://github.com/chrismoussounda/mbongo/blob/main/"
 // files is the reading order of the side menu.
 var files = []string{
 	"README.md",
+	"docs/portal.md",
 	"docs/how-it-was-built.md",
 	"docs/mtn.md",
 	"docs/airtel.md",
