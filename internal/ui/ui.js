@@ -54,6 +54,23 @@
     for (const link of document.querySelectorAll("a[data-back]")) {
       link.href += "&back=" + encodeURIComponent(location.pathname + location.search);
     }
+    for (const form of document.querySelectorAll("form[data-operator-from]")) {
+      const from = form.elements[form.dataset.operatorFrom];
+      const sync = () => {
+        const operator = from.value.split(" ")[0];
+        for (const el of form.querySelectorAll("[data-operator]")) {
+          const off = el.dataset.operator !== operator;
+          el.hidden = off;
+          el.disabled = off;
+        }
+        for (const select of form.querySelectorAll("select")) {
+          const chosen = select.selectedOptions[0];
+          if (chosen && (chosen.disabled || chosen.closest("optgroup")?.disabled)) select.selectedIndex = 0;
+        }
+      };
+      from.addEventListener("change", sync);
+      sync();
+    }
     const account = document.getElementById("account");
     if (account) {
       fetch("/_mbongo/auth/me", { credentials: "same-origin" })

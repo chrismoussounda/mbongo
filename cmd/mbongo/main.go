@@ -87,7 +87,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 
-	site, err := portalFor(ctx, getenv, books, momo, airtelMoney, logger)
+	site, err := portalFor(ctx, getenv, books, momo, airtelMoney, rules, logger)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 
 // portalFor opens the sign-in portal when MBONGO_PORTAL is true, as on the public demo.
 func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank, momo *mtn.Service, am *airtel.Service,
-	logger *slog.Logger) (*portal.Portal, error) {
+	rules *faults.Injector, logger *slog.Logger) (*portal.Portal, error) {
 	raw := getenv("MBONGO_PORTAL")
 	if raw == "" {
 		return nil, nil
@@ -172,7 +172,7 @@ func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank
 	site, err := portal.New(ctx, books.DB(), books.Clock(), portal.Config{
 		ClientID:     getenv("MBONGO_GITHUB_CLIENT_ID"),
 		ClientSecret: getenv("MBONGO_GITHUB_CLIENT_SECRET"),
-	}, momo, am, logger)
+	}, momo, am, rules, logger)
 	if err != nil {
 		return nil, err
 	}

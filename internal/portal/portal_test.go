@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/airtel"
 	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/clock"
+	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/portal"
 )
@@ -63,6 +65,7 @@ type site struct {
 	clock *clock.Manual
 	gh    *fakeGitHub
 	p     *portal.Portal
+	rules *faults.Injector
 }
 
 func newSite(t *testing.T) *site {
@@ -83,15 +86,19 @@ func newSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rules, err := faults.New(ctx, books.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := portal.New(ctx, books.DB(), c, portal.Config{ClientID: "id", ClientSecret: "secret",
 		AuthorizeURL: gh.URL + "/login/oauth/authorize", TokenURL: gh.URL + "/login/oauth/access_token", UserURL: gh.URL + "/user"},
-		momo, am, logger)
+		momo, am, rules, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	p.Routes(mux)
-	return &site{t: t, mux: mux, clock: c, gh: gh, p: p}
+	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules}
 }
 
 func (s *site) do(method, target string, cookies []*http.Cookie, origin string) *httptest.ResponseRecorder {
@@ -199,7 +206,7 @@ func TestSessionsEndAfterAWeek(t *testing.T) {
 }
 
 func TestNeedsTheGitHubApp(t *testing.T) {
-	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil); err == nil {
+	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil, nil); err == nil {
 		t.Error("started without a client id and secret")
 	}
 }
@@ -380,5 +387,55 @@ func TestTurnsAutoApproveOnForItsOwnClientsOnly(t *testing.T) {
 	s.gh.id, s.gh.login = 7, "bob"
 	if w := toggle([]*http.Cookie{s.signIn()}, "false"); w.Code != http.StatusBadRequest {
 		t.Errorf("bob turns alice's app off: %d", w.Code)
+	}
+}
+
+func TestAddsFaultRulesForItsOwnClientsOnly(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {"Alice app"}})
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	id := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	if id == nil {
+		t.Fatalf("new app:\n%s", page)
+	}
+	add := func(who []*http.Cookie, operation, fault string) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/rules", who, here, url.Values{"client": {"airtel " + id[1]},
+			"operation": {operation}, "fault": {fault}, "times": {"2"}})
+	}
+
+	if w := add(alice, "collection", "maintenance"); w.Code != http.StatusSeeOther {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	if w := add(alice, "requesttopay", "maintenance"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unknown operation") {
+		t.Errorf("an MTN call on an Airtel app: %d", w.Code)
+	}
+	rules, _ := s.rules.List(context.Background())
+	if len(rules) != 1 || rules[0].Client != id[1] || rules[0].Times != 2 {
+		t.Fatalf("rules: %+v", rules)
+	}
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, "<td>Airtel · Alice app</td><td><code>collection</code>") {
+		t.Errorf("rule not listed:\n%s", page)
+	}
+
+	s.gh.id, s.gh.login = 7, "bob"
+	bob := []*http.Cookie{s.signIn()}
+	if w := add(bob, "collection", "stuck"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not in your workspace") {
+		t.Errorf("bob adds a rule to alice's app: %d", w.Code)
+	}
+	if page := s.do(http.MethodGet, "/_mbongo/account/", bob, "").Body.String(); strings.Contains(page, "Alice app") {
+		t.Error("bob sees alice's rule")
+	}
+	remove := func(who []*http.Cookie) {
+		s.post(http.MethodPost, "/_mbongo/account/rules/remove", who, here, url.Values{"id": {strconv.FormatInt(rules[0].ID, 10)}})
+	}
+	remove(bob)
+	if left, _ := s.rules.List(context.Background()); len(left) != 1 {
+		t.Fatal("bob removed alice's rule")
+	}
+	remove(alice)
+	if left, _ := s.rules.List(context.Background()); len(left) != 0 {
+		t.Fatalf("alice's rule stays: %+v", left)
 	}
 }

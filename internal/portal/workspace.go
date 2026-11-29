@@ -42,6 +42,8 @@ type workspace struct {
 	Problem      i18n.Phrase
 	MTN          []subscription
 	Airtel       []app
+	Clients      []option
+	Rules        []rule
 }
 
 func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
@@ -51,6 +53,8 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/token", p.signedIn(p.newToken))
 	mux.HandleFunc("POST /_mbongo/account/fund", p.signedIn(p.fund))
 	mux.HandleFunc("POST /_mbongo/account/auto-approve", p.signedIn(p.autoApprove))
+	mux.HandleFunc("POST /_mbongo/account/rules", p.signedIn(p.addRule))
+	mux.HandleFunc("POST /_mbongo/account/rules/remove", p.signedIn(p.removeRule))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.
@@ -131,7 +135,9 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 			ws.Airtel = append(ws.Airtel, app{a, balance(wallet)})
 		}
 	}
-	return ws, nil
+	ws.Clients = clientOptions(ws)
+	ws.Rules, err = p.ownRules(ctx, ws)
+	return ws, err
 }
 
 func (p *Portal) subscriptionKey(ctx context.Context, u User, product string) (string, error) {

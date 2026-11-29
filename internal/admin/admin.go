@@ -29,6 +29,7 @@ type Devices interface {
 // Owners lets a workspace token act on its own clients, on the public demo.
 type Owners interface {
 	Owns(ctx context.Context, token, operator, client string) bool
+	Known(ctx context.Context, token string) bool
 }
 
 type handler struct {
@@ -56,10 +57,6 @@ func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m
 		mux.HandleFunc("POST /_mbongo/mtn/api-users", h.guard(h.apiUser))
 		mux.HandleFunc("POST /_mbongo/customers", h.guard(h.customer))
 		mux.HandleFunc("POST /_mbongo/airtel/apps", h.guard(h.airtelApp))
-		mux.HandleFunc("POST /_mbongo/rules", h.guard(h.addRule))
-		mux.HandleFunc("GET /_mbongo/rules", h.guard(h.listRules))
-		mux.HandleFunc("DELETE /_mbongo/rules", h.guard(h.removeRule))
-		mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.guard(h.removeRule))
 		mux.HandleFunc("GET /_mbongo/report", h.guard(h.report))
 		mux.HandleFunc("GET /_mbongo/report/runs", h.guard(h.runs))
 		mux.HandleFunc("POST /_mbongo/report/runs", h.guard(h.newRun))
@@ -67,6 +64,10 @@ func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/fund", h.owner("mtn", "user", h.fund))
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/approve", h.owner("mtn", "user", h.decide(true)))
 	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/refuse", h.owner("mtn", "user", h.decide(false)))
+	mux.HandleFunc("POST /_mbongo/rules", h.rules(h.addRule))
+	mux.HandleFunc("GET /_mbongo/rules", h.rules(h.listRules))
+	mux.HandleFunc("DELETE /_mbongo/rules", h.rules(h.removeRule))
+	mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.rules(h.removeRule))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/fund", h.owner("airtel", "client", h.airtelFund))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/approve", h.owner("airtel", "client", h.airtelDecide(true)))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/refuse", h.owner("airtel", "client", h.airtelDecide(false)))

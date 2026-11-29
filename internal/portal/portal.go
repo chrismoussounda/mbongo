@@ -22,6 +22,7 @@ import (
 
 	"github.com/chrismoussounda/mbongo/internal/airtel"
 	"github.com/chrismoussounda/mbongo/internal/clock"
+	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/migrate"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
@@ -92,6 +93,7 @@ type Portal struct {
 	client *http.Client
 	mtn    *mtn.Service
 	airtel *airtel.Service
+	rules  *faults.Injector
 	logger *slog.Logger
 }
 
@@ -104,11 +106,13 @@ type clientForm struct {
 }
 
 var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
-	"client": func(operator, client string, on bool) clientForm { return clientForm{operator, client, on} },
+	"client":     func(operator, client string, on bool) clientForm { return clientForm{operator, client, on} },
+	"faults":     func() []string { return faults.Faults },
+	"operations": func(operator string) []string { return faults.Operations[operator] },
 }).Parse(accountPage))))
 
 func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.Service, am *airtel.Service,
-	logger *slog.Logger) (*Portal, error) {
+	rules *faults.Injector, logger *slog.Logger) (*Portal, error) {
 	if cfg.ClientID == "" || cfg.ClientSecret == "" {
 		return nil, errors.New("portal: MBONGO_GITHUB_CLIENT_ID and MBONGO_GITHUB_CLIENT_SECRET are required")
 	}
@@ -116,7 +120,7 @@ func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.S
 		return nil, err
 	}
 	return &Portal{db: db, clock: c, cfg: cfg.withDefaults(), client: &http.Client{Timeout: 10 * time.Second},
-		mtn: momo, airtel: am, logger: logger}, nil
+		mtn: momo, airtel: am, rules: rules, logger: logger}, nil
 }
 
 func (p *Portal) Routes(mux *http.ServeMux) {

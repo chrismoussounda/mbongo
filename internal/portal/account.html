@@ -76,8 +76,36 @@
 </section>
 
 <section class="card ws">
+  <h2>{{t "Fault rules"}}</h2>
+  <p class="muted">{{th "Make one of your clients fail the way operators fail: a lost answer, a 503, a payment stuck in progress, a callback that never comes. Other clients are not touched. Each fault is described in <a href=\"/docs/faults\">the docs</a>."}}</p>
+  {{with .Rules}}
+  <div class="scroll"><table>
+    <thead><tr><th>{{t "Client"}}</th><th>{{t "Call"}}</th><th>{{t "Phone"}}</th><th>{{t "Fault"}}</th><th>{{t "Times left"}}</th><th>{{t "Delay"}}</th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Label}}</td><td>{{with .Operation}}<code>{{.}}</code>{{else}}<span class="muted">{{t "any"}}</span>{{end}}</td><td>{{with .Phone}}{{.}}{{else}}<span class="muted">{{t "any"}}</span>{{end}}</td><td><code>{{.Fault}}</code></td><td class="num">{{if .Times}}{{.Times}}{{else}}{{t "until removed"}}{{end}}</td><td class="num">{{if .Delay}}{{.Delay}}{{end}}</td><td><form method="post" action="/_mbongo/account/rules/remove"><input type="hidden" name="id" value="{{.ID}}"><button type="submit">{{t "Remove"}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+  {{end}}
+  {{if .Clients}}
+  <form method="post" action="/_mbongo/account/rules" class="row" data-operator-from="client">
+    <label>{{t "Client"}} <select name="client" required>{{range .Clients}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "Call"}} <select name="operation">
+      <option value="">{{t "any call"}}</option>
+      <optgroup label="MTN" data-operator="mtn">{{range operations "mtn"}}<option>{{.}}</option>{{end}}</optgroup>
+      <optgroup label="Airtel" data-operator="airtel">{{range operations "airtel"}}<option>{{.}}</option>{{end}}</optgroup>
+    </select></label>
+    <label>{{t "Fault"}} <select name="fault" required>{{range faults}}<option{{if eq . "ambiguous"}} data-operator="airtel"{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>{{t "Phone (optional)"}} <input name="phone" inputmode="tel" autocomplete="off"></label>
+    <label>{{t "Times"}} <input name="times" type="number" min="0" value="1" required></label>
+    <label>{{t "Delay, seconds (optional)"}} <input name="delaySeconds" inputmode="decimal" autocomplete="off" placeholder="30"></label>
+    <button type="submit" class="primary">{{t "Add the rule"}}</button>
+  </form>
+  {{else}}
+  <p class="muted">{{t "Create an MTN API user or an Airtel app first."}}</p>
+  {{end}}
+</section>
+
+<section class="card ws">
   <h2>{{t "Workspace token"}}</h2>
-  <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment)."}}</p>
+  <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules)."}}</p>
   {{with .NewToken}}
   <div class="once" role="status">
     <p><strong>{{t "Copy it now: it will not be shown again."}}</strong></p>
