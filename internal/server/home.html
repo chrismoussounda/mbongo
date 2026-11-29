@@ -32,30 +32,28 @@
 </head>
 <body>
 {{template "ui-bar" "home"}}
-<main class="content narrow">
-<div class="card home">
-<h1><img src="/favicon.svg" alt="" width="44" height="44">Mbongo</h1>
+<main class="content home">
+<section class="hero">
+<img src="/favicon.svg" alt="" width="64" height="64">
+<h1>Mbongo</h1>
 <p class="tagline">{{t "\"Money\" in Lingala."}}</p>
-
-<p>{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the real API: it answers the same way, then fails the way real operators fail (lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app got wrong."}}</p>
-
+<p class="lead">{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the real API: it answers the same way, then fails the way real operators fail (lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app got wrong."}}</p>
+<div class="actions">
+<a class="btn primary" href="/docs/">{{t "Setup and docs"}}</a>
+<a class="btn" href="https://github.com/chrismoussounda/mbongo">{{t "Source on GitHub"}}</a>
+</div>
 <p class="note">{{t "It never moves real money and has nothing to do with MTN or Airtel."}}</p>
-
-<h2>{{t "Look around"}}</h2>
-<ul>
-<li><a href="/_mbongo/phone/">{{t "Phones"}}</a>{{t ": each customer's phone, where payments are approved or refused and SMS arrive."}}</li>
-<li><a href="/_mbongo/report/">{{t "Report"}}</a>{{t ": what each integration got wrong."}}</li>
-</ul>
-
+</section>
+<div class="tiles">
+<a class="card tile" href="/_mbongo/phone/"><h2>{{t "Phones"}}</h2><p>{{t "Each customer's phone, where payments are approved or refused and SMS arrive."}}</p></a>
+<a class="card tile" href="/_mbongo/report/"><h2>{{t "Report"}}</h2><p>{{t "What each integration got wrong."}}</p></a>
+<a class="card tile" href="/docs/how-it-was-built"><h2>{{t "How it was built"}}</h2><p>{{t "The problem, the choices and the nine steps."}}{{if eq lang "fr"}} (en anglais){{end}}</p></a>
+</div>
+<section class="card use">
 <h2>{{t "Use it"}}</h2>
 <p>{{t "This demo's admin token is private. To test your own app, run Mbongo yourself:"}}</p>
 <pre><code>docker run --rm -p 8080:8080 ghcr.io/chrismoussounda/mbongo:latest</code></pre>
-<ul>
-<li><a href="/docs/">{{t "Setup and docs"}}</a>{{if eq lang "fr"}} (en anglais){{end}}</li>
-<li><a href="https://github.com/chrismoussounda/mbongo">{{t "Source on GitHub"}}</a></li>
-<li><a href="/docs/how-it-was-built">{{t "How it was built"}}</a>{{if eq lang "fr"}} (en anglais){{end}}</li>
-</ul>
-</div>
+</section>
 </main>
 <footer class="footer">{{t "Version"}} {{.Version}} · <a href="/healthz">{{t "health"}}</a></footer>
 </body>

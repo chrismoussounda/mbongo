@@ -20,11 +20,15 @@
   --good: light-dark(#13734b, #6fdca4);
   --good-bg: light-dark(#dff3e8, #0f2e22);
   --amber: #fbbf24;
+  --page: 72rem;
+  --gutter: 1rem;
   --r: 14px;
   --r-sm: 8px;
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+@media (min-width: 40rem) { :root { --gutter: 1.5rem; } }
+@media (min-width: 64rem) { :root { --gutter: 2rem; } }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -36,7 +40,8 @@ h1 { font-size: 1.5rem; margin: 0.25rem 0 0.5rem; }
 h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.8rem 0 0.6rem; }
 .muted { color: var(--muted); }
 
-.topbar { display: flex; align-items: center; gap: 1.25rem; padding: 0 1.25rem; min-height: 3.5rem; background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.topbar { background: var(--bar); border-bottom: 1px solid var(--line); }
+.topbar-in { display: flex; align-items: center; gap: 1.25rem; min-height: 3.5rem; flex-wrap: wrap; max-width: var(--page); margin-inline: auto; padding-inline: var(--gutter); }
 .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 700; font-size: 1.05rem; color: var(--brand); text-decoration: none; }
 .brand img { width: 1.75rem; height: 1.75rem; }
 .nav { display: flex; gap: 0.25rem; flex: 1; flex-wrap: wrap; }
@@ -47,10 +52,10 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; colo
 .mode:hover { color: var(--ink); }
 .mode.lang { text-decoration: none; font-weight: 600; letter-spacing: 0.04em; }
 
-.content { flex: 1; width: 100%; padding: 1.5rem; }
+.content { flex: 1; width: 100%; max-width: var(--page); margin-inline: auto; padding: 2rem var(--gutter); }
 .content.narrow { display: grid; justify-items: center; align-content: start; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.5rem; box-shadow: var(--shadow); }
-.content.narrow > .card { width: min(40rem, 100%); }
+.content.narrow > .card { width: 100%; }
 
 .btn, button { font: inherit; font-size: 0.9rem; padding: 0.5rem 0.95rem; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
 .btn.primary, button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -68,13 +73,20 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 
 .footer { text-align: center; font-size: 0.8rem; color: var(--muted); padding: 1rem; }
 
-.home h1 { display: flex; align-items: center; gap: 0.7rem; font-size: 1.8rem; margin: 0; }
-.home .tagline { margin: 0.1rem 0 1rem; color: var(--muted); }
-.home p { margin: 0.6rem 0; }
-.home ul { margin: 0.25rem 0; padding-left: 1.2rem; }
-.home li { margin: 0.35rem 0; }
-.home .note { border-left: 3px solid var(--amber); padding-left: 0.8rem; }
-.home pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.5rem 0; }
+.home { display: grid; gap: 1.5rem; align-content: start; }
+.hero { display: grid; justify-items: center; text-align: center; padding: 1.5rem 0 1rem; }
+.hero h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); margin: 0.5rem 0 0; letter-spacing: -0.02em; }
+.hero .tagline { margin: 0 0 1rem; color: var(--muted); }
+.hero .lead { max-width: 40rem; margin: 0; color: var(--muted); font-size: 1.05rem; text-wrap: balance; }
+.hero .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin: 1.5rem 0 1rem; }
+.hero .btn { text-decoration: none; padding: 0.6rem 1.2rem; }
+.hero .note { margin: 0; font-size: 0.9rem; border-left: 3px solid var(--amber); padding-left: 0.8rem; text-align: left; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; }
+.tile { display: block; color: var(--ink); text-decoration: none; }
+.tile:hover { border-color: var(--accent); }
+.tile h2, .use h2 { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 0.4rem; }
+.tile p, .use p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.use pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.75rem 0 0; }
 
 .mode.gh { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
 
