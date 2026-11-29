@@ -98,8 +98,15 @@ func (s *Service) create(op operation) func(http.ResponseWriter, *http.Request, 
 			s.internal(w, err)
 			return
 		}
-		if req.TransactionID.Valid && (u.Environment == Sandbox || !op.approval) && !faults.Is(r.Context(), faults.Stuck) {
-			s.execute(r.Context(), u, op, req)
+		if req.TransactionID.Valid && !faults.Is(r.Context(), faults.Stuck) {
+			switch {
+			case u.Environment == Sandbox || !op.approval:
+				s.execute(r.Context(), u, op, req)
+			case u.AutoApprove || s.autoApprove:
+				if err := s.Approve(r.Context(), u.ID, req.ReferenceID); err != nil {
+					s.logger.Error("auto-approve", "ref", req.ReferenceID, "err", err)
+				}
+			}
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}

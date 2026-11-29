@@ -42,6 +42,8 @@ type Service struct {
 	keyMu   sync.Mutex
 	faults  *faults.Injector
 	journal *report.Recorder
+	// autoApprove approves every app's collections, for self-hosted copies that skip the phone.
+	autoApprove bool
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -55,6 +57,7 @@ type App struct {
 	CallbackURL  string `json:"callback_url"`
 	CallbackKey  string `json:"callback_key,omitempty"`
 	PIN          string `json:"pin"`
+	AutoApprove  bool   `json:"auto_approve"`
 }
 
 // New sends callbacks with send, or by HTTP POST when send is nil.
@@ -85,7 +88,22 @@ func post(client *http.Client) Sender {
 	}
 }
 
-// WithFaults lets rules make the service fail on purpose.
+func (s *Service) AutoApproveAll(on bool) *Service {
+	s.autoApprove = on
+	return s
+}
+
+func (s *Service) SetAutoApprove(ctx context.Context, clientID string, on bool) error {
+	res, err := s.store.db.ExecContext(ctx, "UPDATE airtel_apps SET auto_approve = ? WHERE client_id = ?", on, clientID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) WithFaults(in *faults.Injector) *Service {
 	s.faults = in
 	return s

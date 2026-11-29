@@ -131,6 +131,7 @@ func (h *handler) apiUser(w http.ResponseWriter, r *http.Request) {
 		SubscriptionKey      string `json:"subscriptionKey"`
 		ProviderCallbackHost string `json:"providerCallbackHost"`
 		TargetEnvironment    string `json:"targetEnvironment"`
+		AutoApprove          bool   `json:"autoApprove"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -146,6 +147,12 @@ func (h *handler) apiUser(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.internal(w, err)
 		return
+	}
+	if in.AutoApprove {
+		if err := h.mtn.SetAutoApprove(r.Context(), id, true); err != nil {
+			h.internal(w, err)
+			return
+		}
 	}
 	reply(w, http.StatusCreated, map[string]string{"apiUser": id, "apiKey": key})
 }

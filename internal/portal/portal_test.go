@@ -357,3 +357,28 @@ func TestAddsMoneyToItsOwnWalletsOnly(t *testing.T) {
 		t.Errorf("balance after funding:\n%s", page)
 	}
 }
+
+func TestTurnsAutoApproveOnForItsOwnClientsOnly(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {"Alice app"}})
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	id := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	if id == nil || !strings.Contains(page, `aria-checked="false"`) {
+		t.Fatalf("new app:\n%s", page)
+	}
+	toggle := func(who []*http.Cookie, on string) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/auto-approve", who, here, url.Values{"operator": {"airtel"}, "client": {id[1]}, "on": {on}})
+	}
+	if w := toggle(alice, "true"); w.Code != http.StatusSeeOther {
+		t.Fatalf("turn on: %d %s", w.Code, w.Body)
+	}
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, `aria-checked="true"`) {
+		t.Error("auto-approve not shown as on")
+	}
+	s.gh.id, s.gh.login = 7, "bob"
+	if w := toggle([]*http.Cookie{s.signIn()}, "false"); w.Code != http.StatusBadRequest {
+		t.Errorf("bob turns alice's app off: %d", w.Code)
+	}
+}

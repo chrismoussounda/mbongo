@@ -47,6 +47,8 @@ type Service struct {
 	sends   sync.WaitGroup
 	faults  *faults.Injector
 	journal *report.Recorder
+	// autoApprove approves every client's requests, for self-hosted copies that skip the phone.
+	autoApprove bool
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -87,7 +89,22 @@ func put(client *http.Client) Sender {
 	}
 }
 
-// WithFaults lets rules make the service fail on purpose.
+func (s *Service) AutoApproveAll(on bool) *Service {
+	s.autoApprove = on
+	return s
+}
+
+func (s *Service) SetAutoApprove(ctx context.Context, user string, on bool) error {
+	res, err := s.store.db.ExecContext(ctx, "UPDATE mtn_api_users SET auto_approve = ? WHERE id = ?", on, user)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) WithFaults(in *faults.Injector) *Service {
 	s.faults = in
 	return s
@@ -142,11 +159,12 @@ func (s *Service) CreateAPIUser(ctx context.Context, subscription, callbackHost,
 
 type APIUser struct {
 	ID, Environment, CallbackHost, APIKey string
+	AutoApprove                           bool
 }
 
 // APIUsers lists a subscription's users, oldest first, including those made through /v1_0/apiuser.
 func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser, error) {
-	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key FROM mtn_api_users
+	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key, auto_approve FROM mtn_api_users
 		WHERE subscription = ? ORDER BY rowid`, subscription)
 	if err != nil {
 		return nil, err
@@ -155,7 +173,7 @@ func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser,
 	var out []APIUser
 	for rows.Next() {
 		var u APIUser
-		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey); err != nil {
+		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey, &u.AutoApprove); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

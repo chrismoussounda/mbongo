@@ -15,6 +15,7 @@ func (h *handler) airtelApp(w http.ResponseWriter, r *http.Request) {
 		CallbackURL string `json:"callbackUrl"`
 		CallbackKey string `json:"callbackKey"`
 		PIN         string `json:"pin"`
+		AutoApprove bool   `json:"autoApprove"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -24,7 +25,7 @@ func (h *handler) airtelApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app, err := h.airtel.CreateApp(r.Context(), airtel.App{Name: in.Name, CallbackURL: in.CallbackURL,
-		CallbackKey: in.CallbackKey, PIN: in.PIN})
+		CallbackKey: in.CallbackKey, PIN: in.PIN, AutoApprove: in.AutoApprove})
 	if err != nil {
 		h.internal(w, err)
 		return

@@ -50,6 +50,7 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/airtel/apps", p.signedIn(p.addApp))
 	mux.HandleFunc("POST /_mbongo/account/token", p.signedIn(p.newToken))
 	mux.HandleFunc("POST /_mbongo/account/fund", p.signedIn(p.fund))
+	mux.HandleFunc("POST /_mbongo/account/auto-approve", p.signedIn(p.autoApprove))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.
@@ -255,6 +256,24 @@ func (p *Portal) fund(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	if _, err := add(r.Context(), client, amount); err != nil {
+		p.internal(w, err)
+		return
+	}
+	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+}
+
+func (p *Portal) autoApprove(w http.ResponseWriter, r *http.Request, u User) {
+	operator, client := r.PostFormValue("operator"), r.PostFormValue("client")
+	if owner, ok := p.ownerOf(r.Context(), operator, client); !ok || owner != u.ID {
+		p.formError(w, r, u, i18n.P("That wallet is not in your workspace."))
+		return
+	}
+	on := r.PostFormValue("on") == "true"
+	set := p.airtel.SetAutoApprove
+	if operator == "mtn" {
+		set = p.mtn.SetAutoApprove
+	}
+	if err := set(r.Context(), client, on); err != nil {
 		p.internal(w, err)
 		return
 	}

@@ -125,7 +125,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-content: start; }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .page-head h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
-.page-head p { margin: 0; max-width: 46rem; }
+.page-head p { margin: 0 0 0.4rem; max-width: 46rem; }
 .who { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
 .problem { margin: 0; padding: 0.7rem 1rem; border-radius: var(--r-sm); color: var(--bad); background: var(--bad-bg); }
 .ws { padding: 1.5rem 2rem; }
@@ -153,3 +153,5 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .ws .fund { display: flex; gap: 0.4rem; }
 .ws .fund input { width: 7.5rem; padding: 0.35rem 0.5rem; font-size: 0.85rem; }
 .ws .fund button { padding: 0.35rem 0.7rem; font-size: 0.85rem; white-space: nowrap; }
+.ws .auto button { padding: 0.2rem 0.7rem; font-size: 0.8rem; border-radius: 999px; min-width: 3.2rem; }
+.ws .auto button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }

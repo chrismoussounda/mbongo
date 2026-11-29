@@ -57,6 +57,11 @@ const ambiguousSchema = `
 ALTER TABLE airtel_payments ADD COLUMN ambiguous_until TEXT NOT NULL DEFAULT '';
 `
 
+// Auto-approve stands in for the customer's yes to a collection.
+const autoApproveSchema = `
+ALTER TABLE airtel_apps ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0;
+`
+
 var (
 	ErrNotFound    = errors.New("airtel: not found")
 	errDuplicate   = errors.New("airtel: transaction id already used")
@@ -80,15 +85,15 @@ type store struct {
 }
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "airtel", []string{schema, ambiguousSchema}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "airtel", []string{schema, ambiguousSchema, autoApproveSchema}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
 }
 
 func (s *store) addApp(ctx context.Context, app App) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO airtel_apps (client_id, client_secret, name, callback_url, callback_key, pin)
-		VALUES (?, ?, ?, ?, ?, ?)`, app.ClientID, app.ClientSecret, app.Name, app.CallbackURL, app.CallbackKey, app.PIN)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO airtel_apps (client_id, client_secret, name, callback_url, callback_key, pin, auto_approve)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, app.ClientID, app.ClientSecret, app.Name, app.CallbackURL, app.CallbackKey, app.PIN, app.AutoApprove)
 	if err != nil {
 		return err
 	}
@@ -98,9 +103,9 @@ func (s *store) addApp(ctx context.Context, app App) error {
 
 func (s *store) app(ctx context.Context, clientID string) (App, error) {
 	var a App
-	err := s.db.QueryRowContext(ctx, `SELECT client_id, client_secret, name, callback_url, callback_key, pin
+	err := s.db.QueryRowContext(ctx, `SELECT client_id, client_secret, name, callback_url, callback_key, pin, auto_approve
 		FROM airtel_apps WHERE client_id = ?`, clientID).
-		Scan(&a.ClientID, &a.ClientSecret, &a.Name, &a.CallbackURL, &a.CallbackKey, &a.PIN)
+		Scan(&a.ClientID, &a.ClientSecret, &a.Name, &a.CallbackURL, &a.CallbackKey, &a.PIN, &a.AutoApprove)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}

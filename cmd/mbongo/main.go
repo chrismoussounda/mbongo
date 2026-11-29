@@ -55,6 +55,10 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if err := autoCustomers(getenv, books); err != nil {
 		return err
 	}
+	autoApprove, err := flag(getenv, "MBONGO_AUTO_APPROVE")
+	if err != nil {
+		return err
+	}
 
 	rules, err := faults.New(ctx, books.DB())
 	if err != nil {
@@ -68,7 +72,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	momo.WithFaults(rules).WithReport(journal)
+	momo.WithFaults(rules).WithReport(journal).AutoApproveAll(autoApprove)
 	defer momo.Wait()
 
 	airtelMoney, err := airtel.New(ctx, books, logger, nil)
@@ -76,7 +80,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 	defer airtelMoney.Wait()
-	airtelMoney.WithFaults(rules).WithReport(journal)
+	airtelMoney.WithFaults(rules).WithReport(journal).AutoApproveAll(autoApprove)
 
 	phones, err := phone.New(ctx, books, map[bank.Operator]phone.Operator{bank.MTN: momo, bank.Airtel: airtelMoney}, logger)
 	if err != nil {
@@ -174,6 +178,18 @@ func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank
 	}
 	ui.SetPortal(true)
 	return site, nil
+}
+
+func flag(getenv func(string) string, name string) (bool, error) {
+	raw := getenv(name)
+	if raw == "" {
+		return false, nil
+	}
+	on, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false, not %q", name, raw)
+	}
+	return on, nil
 }
 
 func address(getenv func(string) string) string {

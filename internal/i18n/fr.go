@@ -200,4 +200,10 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"Add money":                             "Ajouter de l'argent",
 	"That wallet is not in your workspace.": "Ce portefeuille n'est pas dans votre espace.",
 	"Give a positive amount in %s, such as 100000.": "Donnez un montant positif en %s, tel que 100000.",
+	"Auto-approve": "Validation auto",
+	"On":           "Oui",
+	"Off":          "Non",
+	"Mbongo says yes for the customer at once. Click to wait for the phone again.":                                                                                                "Mbongo dit oui à la place du client, tout de suite. Cliquez pour attendre de nouveau le téléphone.",
+	"Payments wait for the customer's yes on the phone page. Click to approve them at once.":                                                                                      "Les paiements restent en suspens jusqu'au oui du client sur la page du téléphone. Cliquez pour les valider tout de suite.",
+	"Auto-approve answers yes for the customer as soon as a payment is asked, like MTN's sandbox; a stuck fault rule still wins and a customer without enough money still fails.": "La validation auto répond oui à la place du client dès qu'un paiement est demandé, comme la sandbox de MTN ; une règle de panne stuck reste prioritaire et un client sans assez d'argent échoue toujours.",
 }

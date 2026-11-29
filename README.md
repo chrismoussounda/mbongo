@@ -70,6 +70,8 @@ Pushing a tag such as `v0.9.1` publishes that version's image and deploys it to 
 `/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below.
 `MBONGO_AUTO_CUSTOMERS=true` makes any MTN or Airtel Congo number your calls use a customer with
 100 000 XAF (`MBONGO_AUTO_BALANCE`), so you don't have to create them first.
+`MBONGO_AUTO_APPROVE=true` says yes for every customer as soon as a payment is asked, as MTN's sandbox
+does; give `"autoApprove": true` when creating an API user or app to do it for that client only.
 
 ## Use it in place of MTN
 
@@ -132,6 +134,9 @@ Instead of the approve calls above, open `/_mbongo/phone/` and pick a phone. Eve
 holding one or two SIMs (`"sameDeviceAs"` puts a new customer in another number's phone). Payments your
 app asks for pop up on it: approve, refuse, or ignore and let them expire. An SMS arrives for each
 money move, and the page updates by itself.
+
+Or let auto-approve say yes for the customer (`MBONGO_AUTO_APPROVE`, or `"autoApprove"` per client). A
+`stuck` fault rule still wins over it, and a customer without enough money still fails.
 
 See [docs/phone.md](docs/phone.md).
 
