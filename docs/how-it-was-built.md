@@ -79,6 +79,26 @@ operator cannot see, such as the app's own books.
 CI plays two clients against the binary ([checks/e2e](../checks/e2e/report.py)): one makes planted
 mistakes and must get exactly those findings, the other makes none and must get none.
 
+## Against the app its mock had fooled
+
+The earlier app from the start of this page was pointed at Mbongo, unchanged, for one top-up and one
+withdrawal on each operator. Its own mock had said yes to all of it.
+
+- **MTN** went through: the top-up was approved on the phone page, the withdrawal paid out, and the
+  report had nothing to say.
+- **Airtel** did not. The top-up called cash-in, which pays the customer, and the withdrawal called
+  cash-out, which takes from them. Both sent the number with 242, and Mbongo refused them as an
+  unknown customer, as Airtel does. The refusal came as HTTP 200 with `success: false`; the app
+  logged "initiated", left both orders pending for good, and kept the withdrawn amount frozen in the
+  user's wallet. It then polled the top-up's status on the collection path, where a cash-in does not
+  exist.
+
+Mbongo's database showed all of it, but the report showed 0 errors: it had no check for a number sent
+with 242, nor for a client that goes on polling a refused payment. Both are in the report now
+(`country_code_sent`, `refusal_unseen`). The app was fixed on the operators' documented paths, with the
+national number, refusals read from the answer, and callbacks confirmed by a status call; run again,
+it went through on both operators.
+
 ## How it is tested
 
 - Go tests for every package, with the race detector in CI.
@@ -92,4 +112,3 @@ mistakes and must get exactly those findings, the other makes none and must get 
 
 - Airtel compared against its staging environment.
 - MTN's v2 deposit and refund, and Airtel's signed versions (collection v2, disbursement v3).
-- A public demo: hosting is still to be decided.

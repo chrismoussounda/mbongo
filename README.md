@@ -7,7 +7,7 @@ That kind of failure is hard to test. The operators' sandboxes rarely misbehave 
 mocks are too polite: they accept any token, answer "pending" for payments that don't exist, and never
 lose a callback.
 
-Mbongo ("money" in Lingala) will be a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. You
+Mbongo ("money" in Lingala) is a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. You
 point your app at it instead of the real API, and it answers the same way, then fails the way real
 operators fail: lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire
 early. At the end, it tells you what your app got wrong.
@@ -34,6 +34,12 @@ a phone page to approve or refuse what your app asks, and a report says what you
 | 9 | End-to-end checks, demo, write-up | in progress |
 
 How it was built, and how close it is to the real operators: [docs/how-it-was-built.md](docs/how-it-was-built.md).
+
+## Demo
+
+The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com/_mbongo/phone/):
+its phone and report pages are open to look at. Its admin token is not public, so to point your own app
+at Mbongo, run it yourself as below.
 
 ## Run it
 
