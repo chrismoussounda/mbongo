@@ -49,7 +49,10 @@ func siteRoutes(mux *http.ServeMux, version string) {
 	for path, lang := range map[string]i18n.Lang{"/": i18n.EN, "/fr/": i18n.FR} {
 		mux.HandleFunc("GET "+path+"{$}", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = homePages[lang].Execute(w, struct{ Version, Base, Path string }{version, ui.BaseURL(r), path})
+			_ = homePages[lang].Execute(w, struct {
+				Version, Base, Path string
+				Portal              bool
+			}{version, ui.BaseURL(r), path, ui.Portal()})
 		})
 	}
 	for path, contentType := range siteFiles {

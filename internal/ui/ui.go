@@ -18,6 +18,8 @@ var portal atomic.Bool
 // SetPortal shows the sign-in button in the top bar, on the demo only.
 func SetPortal(on bool) { portal.Store(on) }
 
+func Portal() bool { return portal.Load() }
+
 // Add parses the shared templates, "ui-head" and "ui-bar", into a page's own set.
 func Add(t *template.Template) *template.Template {
 	return template.Must(t.Funcs(template.FuncMap{"portal": portal.Load}).ParseFS(files, "ui.html"))

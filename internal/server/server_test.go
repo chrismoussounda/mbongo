@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/chrismoussounda/mbongo/internal/server"
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 type pinger struct{ err error }
@@ -148,6 +149,18 @@ func TestHomeSaysWhatMbongoIs(t *testing.T) {
 			t.Errorf("home page lacks %q", want)
 		}
 	}
+}
+
+func TestHomeOffersAKeyOnTheDemoOnly(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		ui.SetPortal(on)
+		rec := httptest.NewRecorder()
+		newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fr/", nil))
+		if got := strings.Contains(rec.Body.String(), `href="/_mbongo/account/">Obtenir une clé`); got != on {
+			t.Errorf("portal %v: get-a-key link shown = %v", on, got)
+		}
+	}
+	ui.SetPortal(false)
 }
 
 func TestUnknownPathsStayNotFound(t *testing.T) {
