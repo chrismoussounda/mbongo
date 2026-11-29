@@ -60,6 +60,7 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; colo
 .btn, button { font: inherit; font-size: 0.9rem; padding: 0.5rem 0.95rem; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
 .btn.primary, button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+button[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 input, select { font: inherit; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); }
 
 .pill { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 999px; }

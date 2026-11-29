@@ -28,6 +28,27 @@
 
   apply(saved());
 
+  // A second click or Enter would send the form again: money added twice, two tokens.
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (form.method !== "post") return;
+    if (form.dataset.sent) {
+      event.preventDefault();
+      return;
+    }
+    // Not disabled: a disabled submitter would drop its name and value from the form.
+    form.dataset.sent = "1";
+    for (const button of form.querySelectorAll("button")) button.setAttribute("aria-busy", "true");
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    for (const form of document.querySelectorAll("form[data-sent]")) {
+      delete form.dataset.sent;
+      for (const button of form.querySelectorAll("button")) button.removeAttribute("aria-busy");
+    }
+  });
+
   document.addEventListener("DOMContentLoaded", () => {
     apply(saved());
     for (const link of document.querySelectorAll("a[data-back]")) {
