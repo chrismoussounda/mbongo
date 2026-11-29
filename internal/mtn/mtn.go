@@ -176,26 +176,48 @@ func (s *Service) CreateAPIUser(ctx context.Context, subscription, callbackHost,
 
 type APIUser struct {
 	ID, Environment, CallbackHost, APIKey string
-	AutoApprove                           bool
+	AutoApprove, Off                      bool
+	LastToken                             time.Time
 }
 
 // APIUsers lists a subscription's users, oldest first, including those made through /v1_0/apiuser.
 func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser, error) {
-	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key, auto_approve FROM mtn_api_users
-		WHERE subscription = ? ORDER BY rowid`, subscription)
+	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key, auto_approve, off, last_token_at
+		FROM mtn_api_users WHERE subscription = ? ORDER BY rowid`, subscription)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var out []APIUser
 	for rows.Next() {
-		var u APIUser
-		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey, &u.AutoApprove); err != nil {
+		var (
+			u    APIUser
+			last int64
+		)
+		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey, &u.AutoApprove, &u.Off, &last); err != nil {
 			return nil, err
 		}
+		u.LastToken = time.Unix(last, 0).UTC()
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// Off ends the live tokens; back on counts as a token just asked for, so it is not idle.
+func (s *Service) SetOff(ctx context.Context, user string, off bool) error {
+	res, err := s.store.db.ExecContext(ctx, `UPDATE mtn_api_users SET off = ?,
+		last_token_at = CASE WHEN ? THEN last_token_at ELSE ? END WHERE id = ?`, off, off, s.books.Clock().Now().Unix(), user)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if !off {
+		return nil
+	}
+	_, err = s.store.db.ExecContext(ctx, "DELETE FROM mtn_tokens WHERE api_user = ?", user)
+	return err
 }
 
 func (s *Service) SubscriptionOf(ctx context.Context, apiUser string) (string, error) {

@@ -530,3 +530,50 @@ func TestListsTheNumbersAnAPIUserUsed(t *testing.T) {
 		t.Fatalf("another API user: %v", numbers)
 	}
 }
+
+func TestATokenThatOutlivesTheSwitchOffIsRefused(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("mtncongo")
+	if _, err := e.books.DB().Exec("UPDATE mtn_api_users SET off = 1 WHERE id = ?", m.user); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
+		t.Errorf("status = %d", a.status)
+	}
+}
+
+func TestAnAPIUserSwitchedOffGetsNoToken(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	e.clock.Advance(time.Hour)
+	if a := m.token(); a.status != http.StatusOK {
+		t.Fatalf("token: %d", a.status)
+	}
+	users, _ := e.svc.APIUsers(e.ctx, m.sub)
+	if len(users) != 1 || !users[0].LastToken.Equal(e.clock.Now().Truncate(time.Second)) {
+		t.Fatalf("last token: %+v", users)
+	}
+	if err := e.svc.SetOff(e.ctx, m.user, true); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
+		t.Errorf("a token from before: %d", a.status)
+	}
+	if a := m.token(); a.status != http.StatusInternalServerError {
+		t.Errorf("a new token: %d", a.status)
+	}
+	e.clock.Advance(time.Hour)
+	if err := e.svc.SetOff(e.ctx, m.user, false); err != nil {
+		t.Fatal(err)
+	}
+	users, _ = e.svc.APIUsers(e.ctx, m.sub)
+	if users[0].Off || !users[0].LastToken.Equal(e.clock.Now().Truncate(time.Second)) {
+		t.Errorf("back on: %+v", users[0])
+	}
+	if a := m.token(); a.status != http.StatusOK {
+		t.Errorf("token once back on: %d", a.status)
+	}
+	if err := e.svc.SetOff(e.ctx, "nobody", true); !errors.Is(err, mtn.ErrNotFound) {
+		t.Errorf("unknown user: %v", err)
+	}
+}

@@ -51,13 +51,15 @@ type Sender func(ctx context.Context, url string, body []byte) (int, error)
 
 // App is what Airtel's portal gives a partner. A CallbackKey turns on the callback hash.
 type App struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
-	Name         string `json:"name"`
-	CallbackURL  string `json:"callback_url"`
-	CallbackKey  string `json:"callback_key,omitempty"`
-	PIN          string `json:"pin"`
-	AutoApprove  bool   `json:"auto_approve"`
+	ClientID     string    `json:"client_id"`
+	ClientSecret string    `json:"client_secret"`
+	Name         string    `json:"name"`
+	CallbackURL  string    `json:"callback_url"`
+	CallbackKey  string    `json:"callback_key,omitempty"`
+	PIN          string    `json:"pin"`
+	AutoApprove  bool      `json:"auto_approve"`
+	Off          bool      `json:"off,omitempty"`
+	LastToken    time.Time `json:"-"`
 }
 
 // New sends callbacks with send, or by HTTP POST when send is nil.
@@ -162,6 +164,23 @@ func (s *Service) CreateApp(ctx context.Context, app App) (App, error) {
 		app.PIN = defaultPIN
 	}
 	return app, s.store.addApp(ctx, app)
+}
+
+// Off ends the live tokens; back on counts as a token just asked for, so it is not idle.
+func (s *Service) SetOff(ctx context.Context, clientID string, off bool) error {
+	res, err := s.store.db.ExecContext(ctx, `UPDATE airtel_apps SET off = ?,
+		last_token_at = CASE WHEN ? THEN last_token_at ELSE ? END WHERE client_id = ?`, off, off, s.books.Clock().Now().Unix(), clientID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if !off {
+		return nil
+	}
+	_, err = s.store.db.ExecContext(ctx, "DELETE FROM airtel_tokens WHERE client_id = ?", clientID)
+	return err
 }
 
 func (s *Service) App(ctx context.Context, clientID string) (App, error) {

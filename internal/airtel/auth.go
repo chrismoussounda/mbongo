@@ -27,7 +27,7 @@ func (s *Service) issueToken(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, err)
 		return
 	}
-	if err != nil || (in.ClientSecret != nil &&
+	if err != nil || app.Off || (in.ClientSecret != nil &&
 		subtle.ConstantTimeCompare([]byte(app.ClientSecret), []byte(*in.ClientSecret)) != 1) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 		return
@@ -86,6 +86,11 @@ func (s *Service) authorized(next func(http.ResponseWriter, *http.Request, App))
 		app, err := s.store.app(r.Context(), clientID)
 		if err != nil {
 			s.internal(w, err)
+			return
+		}
+		if app.Off {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{
+				"error": "invalid_token", "error_description": "The access token is invalid or expired"})
 			return
 		}
 		next(w, r, app)

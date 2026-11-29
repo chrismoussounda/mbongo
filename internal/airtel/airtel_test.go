@@ -630,3 +630,40 @@ func TestListsTheNumbersAnAppUsed(t *testing.T) {
 		t.Fatalf("another app: %v", numbers)
 	}
 }
+
+func TestATokenThatOutlivesTheSwitchOffIsRefused(t *testing.T) {
+	e := setup(t)
+	m := e.merchant(airtel.App{})
+	if _, err := e.books.DB().Exec("UPDATE airtel_apps SET off = 1 WHERE client_id = ?", m.app.ClientID); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.get("/standard/v1/users/balance"); a.status != http.StatusUnauthorized {
+		t.Errorf("status = %d", a.status)
+	}
+}
+
+func TestAnAppSwitchedOffGetsNoToken(t *testing.T) {
+	e := setup(t)
+	m := e.merchant(airtel.App{})
+	if err := e.svc.SetOff(e.ctx, m.app.ClientID, true); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.get("/standard/v1/users/balance"); a.status != http.StatusUnauthorized {
+		t.Errorf("a token from before: %d", a.status)
+	}
+	if a := e.token(m.app.ClientID, &m.app.ClientSecret); a.status != http.StatusUnauthorized || a.body["error"] != "invalid_client" {
+		t.Errorf("a new token: %d %v", a.status, a.body)
+	}
+	e.clock.Advance(time.Hour)
+	if err := e.svc.SetOff(e.ctx, m.app.ClientID, false); err != nil {
+		t.Fatal(err)
+	}
+	app, _ := e.svc.App(e.ctx, m.app.ClientID)
+	if app.Off || !app.LastToken.Equal(e.clock.Now().Truncate(time.Second)) {
+		t.Errorf("back on: %+v", app)
+	}
+	m.refresh()
+	if a := m.get("/standard/v1/users/balance"); a.status != http.StatusOK {
+		t.Errorf("once back on: %d", a.status)
+	}
+}
