@@ -26,8 +26,14 @@ type Devices interface {
 		number string) (bank.Account, error)
 }
 
+// Owners lets a workspace token act on its own clients, on the public demo.
+type Owners interface {
+	Owns(ctx context.Context, token, operator, client string) bool
+}
+
 type handler struct {
 	token   string
+	owners  Owners
 	devices Devices
 	books   *bank.Bank
 	mtn     *mtn.Service
@@ -37,41 +43,67 @@ type handler struct {
 	logger  *slog.Logger
 }
 
-// Routes does nothing without a token, so the admin API is off unless asked for.
-func Routes(mux *http.ServeMux, token string, books *bank.Bank, m *mtn.Service, a *airtel.Service,
+// Routes does nothing without a token or owners, so the admin API is off unless asked for; the
+// routes that make clients and customers need the admin token itself. owners may be nil.
+func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m *mtn.Service, a *airtel.Service,
 	f *faults.Injector, d Devices, journal *report.Recorder, logger *slog.Logger) {
-	if token == "" {
+	if token == "" && owners == nil {
 		return
 	}
-	h := &handler{token: token, books: books, mtn: m, airtel: a, faults: f, devices: d, journal: journal, logger: logger}
-	mux.HandleFunc("POST /_mbongo/mtn/subscriptions", h.guard(h.subscription))
-	mux.HandleFunc("POST /_mbongo/mtn/api-users", h.guard(h.apiUser))
-	mux.HandleFunc("POST /_mbongo/customers", h.guard(h.customer))
-	mux.HandleFunc("POST /_mbongo/mtn/{user}/fund", h.guard(h.fund))
-	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/approve", h.guard(h.decide(true)))
-	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/refuse", h.guard(h.decide(false)))
-	mux.HandleFunc("POST /_mbongo/rules", h.guard(h.addRule))
-	mux.HandleFunc("GET /_mbongo/rules", h.guard(h.listRules))
-	mux.HandleFunc("DELETE /_mbongo/rules", h.guard(h.removeRule))
-	mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.guard(h.removeRule))
-	mux.HandleFunc("POST /_mbongo/airtel/apps", h.guard(h.airtelApp))
-	mux.HandleFunc("POST /_mbongo/airtel/{client}/fund", h.guard(h.airtelFund))
-	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/approve", h.guard(h.airtelDecide(true)))
-	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/refuse", h.guard(h.airtelDecide(false)))
-	mux.HandleFunc("GET /_mbongo/report", h.guard(h.report))
-	mux.HandleFunc("GET /_mbongo/report/runs", h.guard(h.runs))
-	mux.HandleFunc("POST /_mbongo/report/runs", h.guard(h.newRun))
+	h := &handler{token: token, owners: owners, books: books, mtn: m, airtel: a, faults: f, devices: d, journal: journal, logger: logger}
+	if token != "" {
+		mux.HandleFunc("POST /_mbongo/mtn/subscriptions", h.guard(h.subscription))
+		mux.HandleFunc("POST /_mbongo/mtn/api-users", h.guard(h.apiUser))
+		mux.HandleFunc("POST /_mbongo/customers", h.guard(h.customer))
+		mux.HandleFunc("POST /_mbongo/airtel/apps", h.guard(h.airtelApp))
+		mux.HandleFunc("POST /_mbongo/rules", h.guard(h.addRule))
+		mux.HandleFunc("GET /_mbongo/rules", h.guard(h.listRules))
+		mux.HandleFunc("DELETE /_mbongo/rules", h.guard(h.removeRule))
+		mux.HandleFunc("DELETE /_mbongo/rules/{id}", h.guard(h.removeRule))
+		mux.HandleFunc("GET /_mbongo/report", h.guard(h.report))
+		mux.HandleFunc("GET /_mbongo/report/runs", h.guard(h.runs))
+		mux.HandleFunc("POST /_mbongo/report/runs", h.guard(h.newRun))
+	}
+	mux.HandleFunc("POST /_mbongo/mtn/{user}/fund", h.owner("mtn", "user", h.fund))
+	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/approve", h.owner("mtn", "user", h.decide(true)))
+	mux.HandleFunc("POST /_mbongo/mtn/{user}/requests/{ref}/refuse", h.owner("mtn", "user", h.decide(false)))
+	mux.HandleFunc("POST /_mbongo/airtel/{client}/fund", h.owner("airtel", "client", h.airtelFund))
+	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/approve", h.owner("airtel", "client", h.airtelDecide(true)))
+	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/refuse", h.owner("airtel", "client", h.airtelDecide(false)))
 }
 
 func (h *handler) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) != 1 {
+		if !h.admin(bearer(r)) {
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "admin token required"})
 			return
 		}
 		next(w, r)
 	}
+}
+
+// owner also lets in the workspace token of the client named by the path; another client's
+// answers as a wrong token does, so it tells nothing about who exists.
+func (h *handler) owner(operator, key string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		got := bearer(r)
+		if !h.admin(got) && (h.owners == nil || got == "" || !h.owners.Owns(r.Context(), got, operator, r.PathValue(key))) {
+			reply(w, http.StatusUnauthorized, map[string]string{"error": "admin or workspace token required"})
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (h *handler) admin(token string) bool {
+	return token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(h.token)) == 1
+}
+
+func bearer(r *http.Request) string {
+	if got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return got
+	}
+	return ""
 }
 
 func (h *handler) subscription(w http.ResponseWriter, r *http.Request) {

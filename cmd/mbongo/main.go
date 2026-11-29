@@ -87,10 +87,14 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var owners admin.Owners
+	if site != nil {
+		owners = site
+	}
 	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune}
 	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, func(mux *http.ServeMux) {
-		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), books, momo, airtelMoney, rules, phones, journal, logger)
+		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, books, momo, airtelMoney, rules, phones, journal, logger)
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {

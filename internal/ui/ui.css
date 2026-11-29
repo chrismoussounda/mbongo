@@ -143,3 +143,6 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .ws ul { margin: 0; padding-left: 1.2rem; }
 .ws li { margin: 0.3rem 0; }
 @media (max-width: 40rem) { .ws { padding: 1.1rem; } }
+.ws .once { border: 1px solid var(--amber); border-radius: var(--r-sm); padding: 0.4rem 1rem; margin: 0.75rem 0; }
+.ws .once code { font-size: 0.95rem; overflow-wrap: anywhere; }
+.ws pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; font-size: 0.85rem; }

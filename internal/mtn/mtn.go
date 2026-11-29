@@ -163,6 +163,11 @@ func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser,
 	return out, rows.Err()
 }
 
+func (s *Service) SubscriptionOf(ctx context.Context, apiUser string) (string, error) {
+	u, err := s.store.apiUser(ctx, apiUser)
+	return u.Subscription, err
+}
+
 // Account is where an API user's collections land and its payouts are paid from.
 func (s *Service) Account(ctx context.Context, user string) (bank.Account, error) {
 	return s.store.merchant(ctx, user)

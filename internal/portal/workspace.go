@@ -2,10 +2,13 @@ package portal
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/airtel"
 	"github.com/chrismoussounda/mbongo/internal/i18n"
@@ -21,15 +24,19 @@ type subscription struct {
 type workspace struct {
 	Login, Base string
 	Failed      bool
-	Problem     i18n.Phrase
-	MTN         []subscription
-	Airtel      []airtel.App
+	// NewToken is only set on the answer that created it: the token is shown once.
+	NewToken     string
+	TokenCreated time.Time
+	Problem      i18n.Phrase
+	MTN          []subscription
+	Airtel       []airtel.App
 }
 
 func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/mtn/subscriptions", p.signedIn(p.subscribe))
 	mux.HandleFunc("POST /_mbongo/account/mtn/api-users", p.signedIn(p.addAPIUser))
 	mux.HandleFunc("POST /_mbongo/account/airtel/apps", p.signedIn(p.addApp))
+	mux.HandleFunc("POST /_mbongo/account/token", p.signedIn(p.newToken))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.
@@ -66,6 +73,14 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return ws, err
+	}
+	var created int64
+	err = p.db.QueryRowContext(ctx, "SELECT created_at FROM portal_tokens WHERE user_id = ?", u.ID).Scan(&created)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ws, err
+	}
+	if created > 0 {
+		ws.TokenCreated = time.Unix(created, 0).UTC()
 	}
 	for _, product := range []string{"collection", "disbursement"} {
 		ws.MTN = append(ws.MTN, subscription{Product: product})
@@ -152,6 +167,38 @@ func (p *Portal) addApp(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	p.own(w, r, u, "airtel", "", app.ClientID)
+}
+
+func (p *Portal) newToken(w http.ResponseWriter, r *http.Request, u User) {
+	token := "mbongo_" + random()
+	if _, err := p.db.ExecContext(r.Context(), `INSERT INTO portal_tokens (user_id, hash, created_at) VALUES (?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET hash = excluded.hash, created_at = excluded.created_at`,
+		u.ID, hash(token), p.clock.Now().Unix()); err != nil {
+		p.internal(w, err)
+		return
+	}
+	ws, err := p.workspace(r.Context(), u)
+	if err != nil {
+		p.internal(w, err)
+		return
+	}
+	ws.Base, ws.NewToken = ui.BaseURL(r), token
+	p.render(w, r, http.StatusOK, ws)
+}
+
+func (p *Portal) Owns(ctx context.Context, token, operator, client string) bool {
+	ref := client
+	if operator == "mtn" {
+		sub, err := p.mtn.SubscriptionOf(ctx, client)
+		if err != nil {
+			return false
+		}
+		ref = sub
+	}
+	var one int
+	err := p.db.QueryRowContext(ctx, `SELECT 1 FROM portal_tokens t JOIN portal_clients c ON c.user_id = t.user_id
+		WHERE t.hash = ? AND c.operator = ? AND c.ref = ?`, hash(token), operator, ref).Scan(&one)
+	return err == nil
 }
 
 // callbackHost takes a host or a pasted URL, since MTN only keeps the host of the callback.

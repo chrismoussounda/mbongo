@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -276,5 +277,52 @@ func TestWorkspaceHandsOutKeysToItsOwnerOnly(t *testing.T) {
 	if !strings.Contains(page, "bob") || strings.Contains(page, "Alice app") || strings.Contains(page, "shop.example") ||
 		strings.Contains(page, "Subscription key") {
 		t.Errorf("bob sees alice's keys:\n%s", page)
+	}
+}
+
+func TestTheWorkspaceTokenIsShownOnceAndOwnsTheWorkspacesClients(t *testing.T) {
+	s := newSite(t)
+	ctx := context.Background()
+	alice := []*http.Cookie{s.signIn()}
+	const here = "http://example.com"
+	post := func(path string, form url.Values) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, path, alice, here, form)
+	}
+	post("/_mbongo/account/airtel/apps", url.Values{"name": {"Alice app"}})
+	post("/_mbongo/account/mtn/subscriptions", url.Values{"product": {"collection"}})
+	post("/_mbongo/account/mtn/api-users", url.Values{"product": {"collection"}, "callbackHost": {"alice.example"}})
+
+	created := post("/_mbongo/account/token", nil)
+	token := regexp.MustCompile(`mbongo_[A-Za-z0-9_-]{43}`).FindString(created.Body.String())
+	if created.Code != http.StatusOK || token == "" {
+		t.Fatalf("token page: %d", created.Code)
+	}
+	if again := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); strings.Contains(again, token) || !strings.Contains(again, "Created on 2026-11-29") {
+		t.Error("the token is shown again, or its date is not")
+	}
+
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	airtelID := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	mtnID := regexp.MustCompile(`<tr><td><code>([0-9a-f-]{36})</code></td>`).FindStringSubmatch(page)
+	if airtelID == nil || mtnID == nil {
+		t.Fatalf("ids not found:\n%s", page)
+	}
+	if !s.p.Owns(ctx, token, "airtel", airtelID[1]) || !s.p.Owns(ctx, token, "mtn", mtnID[1]) {
+		t.Error("the token does not own its workspace's clients")
+	}
+	if s.p.Owns(ctx, token, "mtn", airtelID[1]) || s.p.Owns(ctx, "mbongo_nope", "airtel", airtelID[1]) {
+		t.Error("ownership leaks across operators or tokens")
+	}
+
+	s.gh.id, s.gh.login = 7, "bob"
+	bob := []*http.Cookie{s.signIn()}
+	bobToken := regexp.MustCompile(`mbongo_[A-Za-z0-9_-]{43}`).FindString(s.post(http.MethodPost, "/_mbongo/account/token", bob, here, nil).Body.String())
+	if s.p.Owns(ctx, bobToken, "airtel", airtelID[1]) {
+		t.Error("bob's token owns alice's app")
+	}
+
+	post("/_mbongo/account/token", nil)
+	if s.p.Owns(ctx, token, "airtel", airtelID[1]) {
+		t.Error("the replaced token still works")
 	}
 }

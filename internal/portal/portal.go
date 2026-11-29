@@ -55,6 +55,10 @@ var steps = []string{
 		product TEXT NOT NULL,
 		ref TEXT NOT NULL UNIQUE,
 		created_at INTEGER NOT NULL);`,
+	`CREATE TABLE portal_tokens (
+		user_id INTEGER PRIMARY KEY REFERENCES portal_users (id),
+		hash TEXT NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL);`,
 }
 
 type User struct {

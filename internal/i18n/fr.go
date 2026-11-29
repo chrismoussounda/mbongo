@@ -190,4 +190,10 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"Get a key for that product first.":                                          "Obtenez d'abord une clé pour ce produit.",
 	"Give the app a name.":                                                       "Donnez un nom à l'application.",
 	"Give a full callback URL, such as https://app.example.com/airtel/callback.": "Donnez une URL de callback complète, telle que https://app.example.com/airtel/callback.",
+	"Workspace token": "Jeton d'espace",
+	"For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment).": "Pour vos tests et votre CI : il fonctionne sur l'API d'administration de Mbongo, pour vos propres API users MTN et applications Airtel seulement (alimenter un portefeuille, accepter ou refuser un paiement).",
+	"Copy it now: it will not be shown again.":       "Copiez-le maintenant : il ne sera plus affiché.",
+	"Created on %s. Making a new one ends this one.": "Créé le %s. En créer un nouveau met fin à celui-ci.",
+	"Create a token":   "Créer un jeton",
+	"Make a new token": "Créer un nouveau jeton",
 }
