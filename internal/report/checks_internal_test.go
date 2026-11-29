@@ -700,3 +700,56 @@ func TestNoInventedLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAirtelNumberSentWithTheCountryCode(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "242051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	s.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-2", Phone: "242051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	if f := s.expect("country_code_sent", Warning, "AM-1"); !contains(f.Message, "2 Airtel calls") {
+		t.Fatalf("%q", f.Message)
+	}
+}
+
+func TestNationalAirtelAndInternationalMTNNumbersAreFine(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Pending})
+	s.none("country_code_sent")
+
+	o := newScript(t)
+	o.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "242051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	if f := o.expect("country_code_sent", Warning, "AM-1"); !contains(f.Message, "1 Airtel call sent") {
+		t.Fatalf("%q", f.Message)
+	}
+
+	m := newScript(t)
+	m.pay("r1", "o-1", "242061234567", "1000")
+	m.none("country_code_sent")
+}
+
+func TestARefusalTakenForAPendingPayment(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "cashin", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	s.call(Call{Operator: "airtel", Operation: "status", Path: "/standard/v1/payments/AM-1", Reference: "AM-1"})
+	s.expect("refusal_unseen", Warning, "AM-1")
+}
+
+func TestARefusalReadFromTheAnswerIsFine(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	s.none("refusal_unseen")
+
+	r := newScript(t)
+	r.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Refused})
+	r.call(Call{Operator: "airtel", Operation: "collection", Reference: "AM-1", Phone: "051234567",
+		Amount: "1000", Status: 200, Outcome: Pending})
+	r.call(Call{Operator: "airtel", Operation: "status", Path: "/standard/v1/payments/AM-1", Reference: "AM-1",
+		Outcome: Pending})
+	r.none("refusal_unseen")
+}

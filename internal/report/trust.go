@@ -15,6 +15,9 @@ func trust(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 		if f, ok := unfollowed(p); ok {
 			found = append(found, f)
 		}
+		if f, ok := refusalUnseen(p); ok {
+			found = append(found, f)
+		}
 	}
 	return found, nil
 }
@@ -64,6 +67,24 @@ func unfollowed(p *payment) (Finding, bool) {
 		Calls: ids(p.first()),
 		Message: fmt.Sprintf("The %s %s failed, but the client %s. Whatever waits on it may wait for good.",
 			p.operation, p.reference, how)}, true
+}
+
+// refusalUnseen finds a payment refused in its answer that the client went on asking about: it
+// took the refusal for a payment in progress, so whatever waits on it never ends.
+func refusalUnseen(p *payment) (Finding, bool) {
+	last := p.creations[len(p.creations)-1]
+	if last.Outcome != Refused || p.final != "" {
+		return Finding{}, false
+	}
+	for _, c := range p.statuses {
+		if c.At.After(last.At) {
+			return Finding{Check: "refusal_unseen", Group: Trust, Severity: Warning, Reference: p.reference,
+				Calls: ids(last, c),
+				Message: fmt.Sprintf("The %s %s was refused in its answer, yet the client asked for its status afterwards: it took the refusal for a payment in progress. Read the answer's result code, and mark the order failed at once.",
+					p.operation, p.reference)}, true
+		}
+	}
+	return Finding{}, false
 }
 
 var farFuture = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)

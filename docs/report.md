@@ -46,6 +46,7 @@ will cause one sooner or later.
 | `callback_trusted` | warning | A callback said a payment succeeded and no status call followed |
 | `money_unconfirmed` | error | A payment succeeded and the app never learned it: it never asked, or stopped asking while it was pending, and no callback reached it |
 | `failure_unseen` | warning | The same for a payment that failed |
+| `refusal_unseen` | warning | A payment was refused in its answer, and the client asked for its status afterwards: it took the refusal for a payment in progress |
 
 ### Refunds
 
@@ -64,6 +65,7 @@ A failed refund resent with its old reference shows as `failed_retried_same_refe
 | --- | --- | --- |
 | `rate_limit_ignored` | warning | A call sent less than 1 s after a 429 |
 | `callback_failing` | error | The callback endpoint answered other than 2xx, or could not be reached; a callback is sent once and never retried |
+| `country_code_sent` | warning | An Airtel call sent the number with 242; Airtel Congo wants the national number and refuses the other as an unknown customer |
 
 Calls that a rule made fail say so on the page (`rule: answer_lost`), so you can tell Mbongo's doing
 from your app's.
