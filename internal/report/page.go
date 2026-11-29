@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 //go:embed templates/*.html
@@ -24,10 +26,10 @@ const base = "/_mbongo/report/"
 // congo is Brazzaville's time, UTC+1 all year.
 var congo = time.FixedZone("WAT", 60*60)
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{
+var pages = ui.Add(template.Must(template.New("").Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
 	"day":   func(t time.Time) string { return t.In(congo).Format("2 Jan 2006 15:04") },
-}).ParseFS(templateFiles, "templates/*.html"))
+}).ParseFS(templateFiles, "templates/*.html")))
 
 var groupTitles = []struct{ Group, Title string }{
 	{DoubleMoney, "Money moved twice"},

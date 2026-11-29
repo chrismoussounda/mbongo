@@ -1,0 +1,19 @@
+{{define "ui-head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/_mbongo/ui/ui.css">
+<script src="/_mbongo/ui/ui.js"></script>{{end}}
+
+{{define "ui-bar"}}<header class="topbar">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Mbongo</a>
+  <nav class="nav" aria-label="Mbongo">
+    <a href="/"{{if eq . "home"}} aria-current="page"{{end}}>Home</a>
+    <a href="/_mbongo/phone/"{{if eq . "phones"}} aria-current="page"{{end}}>Phones</a>
+    <a href="/_mbongo/report/"{{if eq . "report"}} aria-current="page"{{end}}>Report</a>
+    <a href="https://github.com/chrismoussounda/mbongo#readme">Docs</a>
+  </nav>
+  <button type="button" id="theme" class="mode" hidden>◐ Auto</button>
+</header>{{end}}

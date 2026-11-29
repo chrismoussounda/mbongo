@@ -14,6 +14,7 @@ import (
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/money"
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 //go:embed templates/*.html
@@ -22,9 +23,9 @@ var templateFiles embed.FS
 //go:embed static/*
 var static embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{
+var pages = ui.Add(template.Must(template.New("").Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
-}).ParseFS(templateFiles, "templates/*.html"))
+}).ParseFS(templateFiles, "templates/*.html")))
 
 // congo is Brazzaville's time, UTC+1 all year, so the page needs no time zone database.
 var congo = time.FixedZone("WAT", 60*60)

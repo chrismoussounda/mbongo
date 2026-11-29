@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 //go:embed home.html
@@ -13,7 +15,7 @@ var homePage string
 //go:embed site
 var site embed.FS
 
-var homeTemplate = template.Must(template.New("home").Parse(homePage))
+var homeTemplate = ui.Add(template.Must(template.New("home").Parse(homePage)))
 
 var siteFiles = map[string]string{
 	"/favicon.svg":          "image/svg+xml",

@@ -1,0 +1,26 @@
+// Package ui holds what every Mbongo page shares: the theme, the top bar and the theme switch.
+package ui
+
+import (
+	"embed"
+	"html/template"
+	"net/http"
+)
+
+//go:embed ui.css ui.js ui.html
+var files embed.FS
+
+const base = "/_mbongo/ui/"
+
+// Add parses the shared templates, "ui-head" and "ui-bar", into a page's own set.
+func Add(t *template.Template) *template.Template {
+	return template.Must(t.ParseFS(files, "ui.html"))
+}
+
+func Routes(mux *http.ServeMux) {
+	for _, name := range []string{"ui.css", "ui.js"} {
+		mux.HandleFunc("GET "+base+name, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, files, name)
+		})
+	}
+}
