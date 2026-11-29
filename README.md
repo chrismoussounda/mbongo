@@ -47,9 +47,11 @@ curl localhost:8080/healthz
 With Docker:
 
 ```sh
-docker build -t mbongo .
-docker run --rm -p 8080:8080 mbongo
+docker build --build-arg VERSION=0.9.0 -t mbongo:0.9.0 .
+docker run --rm -p 8080:8080 mbongo:0.9.0
 ```
+
+`VERSION` is what `/healthz` reports; it is `dev` without it. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 `PORT` or `MBONGO_ADDR` changes the address. `MBONGO_DB` is the SQLite file (`mbongo.db` by default,
 `/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below.
