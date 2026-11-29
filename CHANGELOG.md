@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## 0.10.0 (2026-11-29)
+
+- The report flags an Airtel number sent with 242 (`country_code_sent`): Airtel Congo refuses it as an unknown customer.
+- The report flags a client that asks for the status of a payment refused in its answer (`refusal_unseen`): it took
+  the refusal for a payment in progress.
+
 ## 0.9.1 (2026-11-29)
 
 - Images for amd64 and arm64 published on ghcr.io: `docker run ghcr.io/chrismoussounda/mbongo`.
