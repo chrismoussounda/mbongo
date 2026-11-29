@@ -13,7 +13,7 @@ const rateLimitWait = time.Second
 // hygiene holds the checks on how the client uses the API, kept to what the operators state.
 func hygiene(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
 	var found []Finding
-	for _, f := range []func(*traffic) (Finding, bool){rateLimitIgnored, callbacksFailing} {
+	for _, f := range []func(*traffic) (Finding, bool){rateLimitIgnored, callbacksFailing, countryCodeSent} {
 		if finding, ok := f(t); ok {
 			found = append(found, finding)
 		}
@@ -60,6 +60,33 @@ func callbacksFailing(t *traffic) (Finding, bool) {
 	return Finding{Check: "callback_failing", Group: Hygiene, Severity: Error, Reference: first.Reference,
 		Message: fmt.Sprintf("%d of %d callbacks were not taken by the endpoint (first, for %s: %s). A callback is sent once and never retried.",
 			len(failed), len(t.callbacks), first.Reference, why)}, true
+}
+
+// Airtel Congo takes the national number and treats one sent with 242 as an unknown customer.
+func countryCodeSent(t *traffic) (Finding, bool) {
+	if t.operator != "airtel" {
+		return Finding{}, false
+	}
+	var sent []Call
+	for _, c := range t.calls {
+		if len(c.Phone) == 12 && strings.HasPrefix(c.Phone, "242") {
+			sent = append(sent, c)
+		}
+	}
+	if len(sent) == 0 {
+		return Finding{}, false
+	}
+	return Finding{Check: "country_code_sent", Group: Hygiene, Severity: Warning, Reference: sent[0].Reference,
+		Calls: ids(sent...),
+		Message: fmt.Sprintf("%s sent the number with 242 (first: %s). Airtel Congo wants the national number, without the country code: it refuses the other as an unknown customer.",
+			airtelCalls(len(sent)), sent[0].Phone)}, true
+}
+
+func airtelCalls(n int) string {
+	if n == 1 {
+		return "1 Airtel call"
+	}
+	return fmt.Sprintf("%d Airtel calls", n)
 }
 
 // human writes a duration the way people say it: "1 h", "1 min 2 s", "4.5 s".
