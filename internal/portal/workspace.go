@@ -182,6 +182,10 @@ func (p *Portal) addAPIUser(w http.ResponseWriter, r *http.Request, u User) {
 		p.formError(w, r, u, i18n.P("Get a key for that product first."))
 		return
 	}
+	if !p.limited(w, r, u) {
+		return
+	}
+	defer p.creating.Unlock()
 	if _, _, err := p.mtn.CreateAPIUser(r.Context(), key, host, mtn.MTNCongo); err != nil {
 		p.internal(w, err)
 		return
@@ -202,6 +206,10 @@ func (p *Portal) addApp(w http.ResponseWriter, r *http.Request, u User) {
 			return
 		}
 	}
+	if !p.limited(w, r, u) {
+		return
+	}
+	defer p.creating.Unlock()
 	app, err := p.airtel.CreateApp(r.Context(), airtel.App{Name: name, CallbackURL: callback})
 	if err != nil {
 		p.internal(w, err)
@@ -356,6 +364,24 @@ func (p *Portal) showWorkspace(w http.ResponseWriter, r *http.Request, u User, s
 	}
 	ws.Base, ws.Problem = ui.BaseURL(r), problem
 	p.render(w, r, status, ws)
+}
+
+// limited answers the form itself, and returns false, past a limit.
+// limited holds p.creating when it lets the creation go on: the caller unlocks it once done.
+func (p *Portal) limited(w http.ResponseWriter, r *http.Request, u User) bool {
+	p.creating.Lock()
+	why, err := p.allowNew(r.Context(), u, clientIP(r))
+	switch {
+	case errors.Is(err, errLimit):
+		p.creating.Unlock()
+		p.formError(w, r, u, why)
+		return false
+	case err != nil:
+		p.creating.Unlock()
+		p.internal(w, err)
+		return false
+	}
+	return true
 }
 
 func (p *Portal) formError(w http.ResponseWriter, r *http.Request, u User, problem i18n.Phrase) {

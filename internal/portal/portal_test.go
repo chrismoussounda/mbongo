@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -553,5 +554,72 @@ func TestOpensPhonesAndReportsToTheirOwnerOnly(t *testing.T) {
 	s.p.Refuse(w, request(nil, http.MethodPost))
 	if w.Code != http.StatusNotFound {
 		t.Errorf("a refused form: %d", w.Code)
+	}
+}
+
+func TestCapsNewClientsPerWorkspaceAndPerAddress(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	addApp := func(who []*http.Cookie) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/airtel/apps", who, here, url.Values{"name": {"app"}})
+	}
+	alice := []*http.Cookie{s.signIn()}
+	for i := range portal.MaxClients {
+		if w := addApp(alice); w.Code != http.StatusSeeOther {
+			t.Fatalf("app %d: %d", i, w.Code)
+		}
+	}
+	if w := addApp(alice); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "the most the demo allows") {
+		t.Fatalf("one past the workspace's limit: %d", w.Code)
+	}
+	s.post(http.MethodPost, "/_mbongo/account/mtn/subscriptions", alice, here, url.Values{"product": {"collection"}})
+	key := regexp.MustCompile(`Subscription key <code>([0-9a-f]+)</code>`).FindStringSubmatch(s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String())
+	if key == nil {
+		t.Fatal("no subscription key")
+	}
+	if _, err := s.p.NewSandboxUser(httptest.NewRequest(http.MethodPost, "/v1_0/apiuser", nil), key[1]); err == nil {
+		t.Error("a sandbox API user past the workspace's limit")
+	}
+	if done, err := s.p.NewSandboxUser(httptest.NewRequest(http.MethodPost, "/v1_0/apiuser", nil), "not-a-portal-key"); err != nil {
+		t.Errorf("a key the portal did not hand out: %v", err)
+	} else {
+		done()
+	}
+
+	for id := 2; id <= 3; id++ {
+		s.gh.id, s.gh.login = id, "user"
+		who := []*http.Cookie{s.signIn()}
+		for range portal.MaxClientsPerIP - portal.MaxClients {
+			addApp(who)
+		}
+	}
+	if w := addApp([]*http.Cookie{s.signIn()}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "from your network") {
+		t.Fatalf("one past the address's limit: %d", w.Code)
+	}
+	s.clock.Advance(25 * time.Hour)
+	if err := s.p.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w := addApp([]*http.Cookie{s.signIn()}); w.Code != http.StatusSeeOther {
+		t.Errorf("a day later: %d", w.Code)
+	}
+}
+
+func TestClientsMadeTogetherStayWithinTheLimit(t *testing.T) {
+	s := newSite(t)
+	alice := []*http.Cookie{s.signIn()}
+	var wg sync.WaitGroup
+	for range portal.MaxClients + 5 {
+		wg.Go(func() {
+			s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, "http://example.com", url.Values{"name": {"app"}})
+		})
+	}
+	wg.Wait()
+	var n int
+	if err := s.books.DB().QueryRow("SELECT COUNT(*) FROM portal_clients").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != portal.MaxClients {
+		t.Errorf("%d clients, want %d", n, portal.MaxClients)
 	}
 }

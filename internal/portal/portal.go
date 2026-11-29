@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/airtel"
@@ -61,6 +62,10 @@ var steps = []string{
 		user_id INTEGER PRIMARY KEY REFERENCES portal_users (id),
 		hash TEXT NOT NULL UNIQUE,
 		created_at INTEGER NOT NULL);`,
+	`CREATE TABLE portal_creations (
+		ip TEXT NOT NULL,
+		at INTEGER NOT NULL);
+	CREATE INDEX portal_creations_by_ip ON portal_creations (ip, at);`,
 }
 
 type User struct {
@@ -97,6 +102,9 @@ type Portal struct {
 	rules   *faults.Injector
 	journal *report.Recorder
 	logger  *slog.Logger
+	// creating is held from the limits check until the client exists, so requests sent together
+	// cannot all pass.
+	creating sync.Mutex
 }
 
 //go:embed account.html
@@ -135,7 +143,11 @@ func (p *Portal) Routes(mux *http.ServeMux) {
 }
 
 func (p *Portal) Prune(ctx context.Context) error {
-	_, err := p.db.ExecContext(ctx, "DELETE FROM portal_sessions WHERE expires_at <= ?", p.clock.Now().Unix())
+	now := p.clock.Now()
+	if _, err := p.db.ExecContext(ctx, "DELETE FROM portal_sessions WHERE expires_at <= ?", now.Unix()); err != nil {
+		return err
+	}
+	_, err := p.db.ExecContext(ctx, "DELETE FROM portal_creations WHERE at <= ?", now.Add(-ipWindow).Unix())
 	return err
 }
 

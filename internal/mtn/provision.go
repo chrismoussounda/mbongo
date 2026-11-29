@@ -28,6 +28,14 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "RESOURCE_ALREADY_EXIST", "Duplicated reference id. Creation of resource failed.")
 		return
 	}
+	if s.newUser != nil {
+		done, err := s.newUser(r, key)
+		if err != nil {
+			writeError(w, http.StatusForbidden, "RESOURCE_LIMIT_REACHED", err.Error())
+			return
+		}
+		defer done()
+	}
 	if err := s.store.addAPIUser(r.Context(), apiUser{ID: id, Subscription: key,
 		CallbackHost: body.ProviderCallbackHost, Environment: Sandbox}); err != nil {
 		s.internal(w, err)

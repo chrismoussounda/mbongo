@@ -49,6 +49,7 @@ type Service struct {
 	journal *report.Recorder
 	// autoApprove approves every client's requests, for self-hosted copies that skip the phone.
 	autoApprove bool
+	newUser     func(r *http.Request, subscription string) (done func(), err error)
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -103,6 +104,12 @@ func (s *Service) SetAutoApprove(ctx context.Context, user string, on bool) erro
 		return ErrNotFound
 	}
 	return nil
+}
+
+// WithNewUserCheck lets check refuse an API user a sandbox app creates, with the reason to send.
+func (s *Service) WithNewUserCheck(check func(r *http.Request, subscription string) (done func(), err error)) *Service {
+	s.newUser = check
+	return s
 }
 
 func (s *Service) Numbers(ctx context.Context, client string) ([]string, error) {

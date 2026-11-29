@@ -238,4 +238,6 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"New run":                    "Nouvelle session",
 	"The customers' phones, to approve or refuse what your app asks and read their SMS. Only the numbers your clients used show here, and only you can open them.": "Les téléphones des clients, pour accepter ou refuser ce que votre application demande et lire leurs SMS. Seuls les numéros utilisés par vos clients apparaissent ici, et personne d'autre ne peut les ouvrir.",
 	"None yet: a number shows here once your app asks it to pay or pays it.":                                                                                       "Aucun pour l'instant : un numéro apparaît ici dès que votre application lui demande de payer ou le paie.",
+	"Your workspace has %d clients, the most the demo allows.":                                                                                                     "Votre espace a %d clients, le maximum permis par la démo.",
+	"%d clients were made from your network in the last day, the most the demo allows. Try again tomorrow.":                                                        "%d clients ont été créés depuis votre réseau ces dernières 24 heures, le maximum permis par la démo. Réessayez demain.",
 }

@@ -98,6 +98,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if site != nil {
 		owners, gate = site, site
 		phones.WithGate(site)
+		momo.WithNewUserCheck(site.NewSandboxUser)
 	}
 	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune}

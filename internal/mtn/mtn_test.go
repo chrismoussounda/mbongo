@@ -577,3 +577,17 @@ func TestAnAPIUserSwitchedOffGetsNoToken(t *testing.T) {
 		t.Errorf("unknown user: %v", err)
 	}
 }
+
+func TestASandboxAPIUserCanBeRefused(t *testing.T) {
+	e := setup(t)
+	e.svc.WithNewUserCheck(func(*http.Request, string) (func(), error) { return nil, errors.New("too many") })
+	sub, err := e.svc.CreateSubscription(e.ctx, "collection", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref1},
+		map[string]string{"providerCallbackHost": "acme.example"})
+	if a.status != http.StatusForbidden || a.body["message"] != "too many" {
+		t.Fatalf("%d %v", a.status, a.body)
+	}
+}
