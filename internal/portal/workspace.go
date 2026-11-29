@@ -11,14 +11,26 @@ import (
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/airtel"
+	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/i18n"
+	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 type subscription struct {
 	Product, Key string
-	Users        []mtn.APIUser
+	Users        []apiUser
+}
+
+type apiUser struct {
+	mtn.APIUser
+	Balance string
+}
+
+type app struct {
+	airtel.App
+	Balance string
 }
 
 type workspace struct {
@@ -29,7 +41,7 @@ type workspace struct {
 	TokenCreated time.Time
 	Problem      i18n.Phrase
 	MTN          []subscription
-	Airtel       []airtel.App
+	Airtel       []app
 }
 
 func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
@@ -37,6 +49,7 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/mtn/api-users", p.signedIn(p.addAPIUser))
 	mux.HandleFunc("POST /_mbongo/account/airtel/apps", p.signedIn(p.addApp))
 	mux.HandleFunc("POST /_mbongo/account/token", p.signedIn(p.newToken))
+	mux.HandleFunc("POST /_mbongo/account/fund", p.signedIn(p.fund))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.
@@ -92,17 +105,29 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 			if err != nil {
 				return ws, err
 			}
+			var withBalance []apiUser
+			for _, u := range users {
+				a, err := p.mtn.Account(ctx, u.ID)
+				if err != nil {
+					return ws, err
+				}
+				withBalance = append(withBalance, apiUser{u, balance(a)})
+			}
 			for i := range ws.MTN {
 				if ws.MTN[i].Product == c.product {
-					ws.MTN[i].Key, ws.MTN[i].Users = c.ref, users
+					ws.MTN[i].Key, ws.MTN[i].Users = c.ref, withBalance
 				}
 			}
 		case "airtel":
-			app, err := p.airtel.App(ctx, c.ref)
+			a, err := p.airtel.App(ctx, c.ref)
 			if err != nil {
 				return ws, err
 			}
-			ws.Airtel = append(ws.Airtel, app)
+			wallet, err := p.airtel.Account(ctx, c.ref)
+			if err != nil {
+				return ws, err
+			}
+			ws.Airtel = append(ws.Airtel, app{a, balance(wallet)})
 		}
 	}
 	return ws, nil
@@ -187,18 +212,61 @@ func (p *Portal) newToken(w http.ResponseWriter, r *http.Request, u User) {
 }
 
 func (p *Portal) Owns(ctx context.Context, token, operator, client string) bool {
+	owner, ok := p.ownerOf(ctx, operator, client)
+	if !ok {
+		return false
+	}
+	var one int
+	return p.db.QueryRowContext(ctx, "SELECT 1 FROM portal_tokens WHERE hash = ? AND user_id = ?", hash(token), owner).Scan(&one) == nil
+}
+
+func (p *Portal) ownerOf(ctx context.Context, operator, client string) (int64, bool) {
 	ref := client
 	if operator == "mtn" {
 		sub, err := p.mtn.SubscriptionOf(ctx, client)
 		if err != nil {
-			return false
+			return 0, false
 		}
 		ref = sub
 	}
-	var one int
-	err := p.db.QueryRowContext(ctx, `SELECT 1 FROM portal_tokens t JOIN portal_clients c ON c.user_id = t.user_id
-		WHERE t.hash = ? AND c.operator = ? AND c.ref = ?`, hash(token), operator, ref).Scan(&one)
-	return err == nil
+	var owner int64
+	err := p.db.QueryRowContext(ctx, "SELECT user_id FROM portal_clients WHERE operator = ? AND ref = ?", operator, ref).Scan(&owner)
+	return owner, err == nil
+}
+
+func (p *Portal) fund(w http.ResponseWriter, r *http.Request, u User) {
+	operator, client := r.PostFormValue("operator"), r.PostFormValue("client")
+	if owner, ok := p.ownerOf(r.Context(), operator, client); !ok || owner != u.ID {
+		p.formError(w, r, u, i18n.P("That wallet is not in your workspace."))
+		return
+	}
+	account, add := p.airtel.Account, p.airtel.Fund
+	if operator == "mtn" {
+		account, add = p.mtn.Account, p.mtn.Fund
+	}
+	a, err := account(r.Context(), client)
+	if err != nil {
+		p.internal(w, err)
+		return
+	}
+	amount, err := money.Parse(strings.TrimSpace(r.PostFormValue("amount")), a.Currency)
+	if err != nil || amount <= 0 {
+		p.formError(w, r, u, i18n.P("Give a positive amount in %s, such as 100000.", a.Currency))
+		return
+	}
+	if _, err := add(r.Context(), client, amount); err != nil {
+		p.internal(w, err)
+		return
+	}
+	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+}
+
+func balance(a bank.Account) string {
+	s, err := money.Format(a.Balance, a.Currency)
+	if err != nil {
+		return "?"
+	}
+	return s + " " + a.Currency
 }
 
 // callbackHost takes a host or a pasted URL, since MTN only keeps the host of the callback.

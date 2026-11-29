@@ -326,3 +326,34 @@ func TestTheWorkspaceTokenIsShownOnceAndOwnsTheWorkspacesClients(t *testing.T) {
 		t.Error("the replaced token still works")
 	}
 }
+
+func TestAddsMoneyToItsOwnWalletsOnly(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {"Alice app"}})
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	id := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	if id == nil || !strings.Contains(page, `<td class="num">0 XAF</td>`) {
+		t.Fatalf("new app:\n%s", page)
+	}
+	fund := func(who []*http.Cookie, amount string) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/fund", who, here, url.Values{"operator": {"airtel"}, "client": {id[1]}, "amount": {amount}})
+	}
+
+	if w := fund(alice, "250000"); w.Code != http.StatusSeeOther {
+		t.Fatalf("fund: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []string{"", "-5", "12.5", "lots"} {
+		if w := fund(alice, bad); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "positive amount in XAF") {
+			t.Errorf("amount %q: %d", bad, w.Code)
+		}
+	}
+	s.gh.id, s.gh.login = 7, "bob"
+	if w := fund([]*http.Cookie{s.signIn()}, "1000"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not in your workspace") {
+		t.Errorf("bob funds alice's app: %d", w.Code)
+	}
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, `<td class="num">250000 XAF</td>`) {
+		t.Errorf("balance after funding:\n%s", page)
+	}
+}

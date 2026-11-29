@@ -133,7 +133,9 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .ws h3 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 .ws .product { border-top: 1px solid var(--line); padding: 1rem 0 0.25rem; }
 .ws .product p { margin: 0.5rem 0; font-size: 0.9rem; }
-.ws table { margin: 0.5rem 0; display: block; overflow-x: auto; }
+.ws .scroll { overflow-x: auto; margin: 0.5rem 0; }
+.ws table { width: 100%; }
+.ws td, .ws th { white-space: nowrap; }
 .ws td code, .ws .key code { background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: normal; white-space: nowrap; }
 .ws .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
 .ws label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); flex: 1 1 14rem; }
@@ -146,3 +148,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .ws .once { border: 1px solid var(--amber); border-radius: var(--r-sm); padding: 0.4rem 1rem; margin: 0.75rem 0; }
 .ws .once code { font-size: 0.95rem; overflow-wrap: anywhere; }
 .ws pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; font-size: 0.85rem; }
+.ws td.num { white-space: nowrap; text-align: right; }
+.ws .fund { display: flex; gap: 0.4rem; }
+.ws .fund input { width: 7.5rem; padding: 0.35rem 0.5rem; font-size: 0.85rem; }
+.ws .fund button { padding: 0.35rem 0.7rem; font-size: 0.85rem; white-space: nowrap; }

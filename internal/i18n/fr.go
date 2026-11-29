@@ -194,6 +194,10 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment).": "Pour vos tests et votre CI : il fonctionne sur l'API d'administration de Mbongo, pour vos propres API users MTN et applications Airtel seulement (alimenter un portefeuille, accepter ou refuser un paiement).",
 	"Copy it now: it will not be shown again.":       "Copiez-le maintenant : il ne sera plus affiché.",
 	"Created on %s. Making a new one ends this one.": "Créé le %s. En créer un nouveau met fin à celui-ci.",
-	"Create a token":   "Créer un jeton",
-	"Make a new token": "Créer un nouveau jeton",
+	"Create a token":                        "Créer un jeton",
+	"Make a new token":                      "Créer un nouveau jeton",
+	"Amount to add":                         "Montant à ajouter",
+	"Add money":                             "Ajouter de l'argent",
+	"That wallet is not in your workspace.": "Ce portefeuille n'est pas dans votre espace.",
+	"Give a positive amount in %s, such as 100000.": "Donnez un montant positif en %s, tel que 100000.",
 }

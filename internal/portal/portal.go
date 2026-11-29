@@ -98,7 +98,11 @@ type Portal struct {
 //go:embed account.html
 var accountPage string
 
-var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(i18n.Funcs(i18n.EN)).Parse(accountPage))))
+type fundForm struct{ Operator, Client string }
+
+var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
+	"fund": func(operator, client string) fundForm { return fundForm{operator, client} },
+}).Parse(accountPage))))
 
 func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.Service, am *airtel.Service,
 	logger *slog.Logger) (*Portal, error) {
