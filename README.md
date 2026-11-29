@@ -44,7 +44,13 @@ go run ./cmd/mbongo
 curl localhost:8080/healthz
 ```
 
-With Docker:
+With Docker, from the published image (amd64 and arm64):
+
+```sh
+docker run --rm -p 8080:8080 ghcr.io/chrismoussounda/mbongo:latest
+```
+
+Or built from the source:
 
 ```sh
 docker build --build-arg VERSION=0.9.0 -t mbongo:0.9.0 .
@@ -52,6 +58,7 @@ docker run --rm -p 8080:8080 mbongo:0.9.0
 ```
 
 `VERSION` is what `/healthz` reports; it is `dev` without it. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
+Pushing a tag such as `v0.9.1` publishes that version's image and deploys it to the demo.
 
 `PORT` or `MBONGO_ADDR` changes the address. `MBONGO_DB` is the SQLite file (`mbongo.db` by default,
 `/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below.
