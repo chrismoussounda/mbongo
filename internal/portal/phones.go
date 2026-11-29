@@ -4,11 +4,16 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/phone"
 )
 
-type ownClient struct{ operator, id string }
+type ownClient struct {
+	operator, id string
+	off          bool
+	lastToken    time.Time
+}
 
 type phoneLink struct {
 	Operator, Number, URL string
@@ -35,7 +40,11 @@ func (p *Portal) clients(ctx context.Context, u User) ([]ownClient, error) {
 	var out []ownClient
 	for _, c := range refs {
 		if c.operator != "mtn" {
-			out = append(out, c)
+			a, err := p.airtel.App(ctx, c.id)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, ownClient{c.operator, c.id, a.Off, a.LastToken})
 			continue
 		}
 		users, err := p.mtn.APIUsers(ctx, c.id)
@@ -43,7 +52,7 @@ func (p *Portal) clients(ctx context.Context, u User) ([]ownClient, error) {
 			return nil, err
 		}
 		for _, u := range users {
-			out = append(out, ownClient{"mtn", u.ID})
+			out = append(out, ownClient{"mtn", u.ID, u.Off, u.LastToken})
 		}
 	}
 	return out, nil

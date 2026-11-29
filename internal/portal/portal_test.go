@@ -623,3 +623,78 @@ func TestClientsMadeTogetherStayWithinTheLimit(t *testing.T) {
 		t.Errorf("%d clients, want %d", n, portal.MaxClients)
 	}
 }
+
+func TestSwitchesIdleClientsOffAndLetsTheOwnerTurnThemBackOn(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	if _, err := s.books.OpenCustomer(context.Background(), bank.Airtel, "055000001", "XAF", 500); err != nil {
+		t.Fatal(err)
+	}
+	alice := []*http.Cookie{s.signIn()}
+	for _, name := range []string{"busy", "idle"} {
+		s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {name}})
+	}
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	keys := map[string][]string{}
+	for _, name := range []string{"busy", "idle"} {
+		keys[name] = regexp.MustCompile(`<td>` + name + `</td><td><code>([0-9a-f-]{36})</code></td><td><code>([^<]+)</code>`).FindStringSubmatch(page)
+	}
+	s.clock.Advance(20 * 24 * time.Hour)
+	s.collect(keys["busy"][1], keys["busy"][2], "055000001")
+	s.clock.Advance(11 * 24 * time.Hour)
+	if err := s.p.Expire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	busy, _ := s.am.App(context.Background(), keys["busy"][1])
+	idle, _ := s.am.App(context.Background(), keys["idle"][1])
+	if busy.Off || !idle.Off {
+		t.Fatalf("after 31 days: busy off %v, idle off %v", busy.Off, idle.Off)
+	}
+	alice = []*http.Cookie{s.signIn()}
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); strings.Count(page, "Turn back on") != 1 {
+		t.Errorf("one button to turn the idle app back on:\n%s", page)
+	}
+
+	turnOn := func(who []*http.Cookie) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/turn-on", who, here, url.Values{"operator": {"airtel"}, "client": {keys["idle"][1]}})
+	}
+	s.gh.id, s.gh.login = 7, "bob"
+	if w := turnOn([]*http.Cookie{s.signIn()}); w.Code != http.StatusBadRequest {
+		t.Errorf("bob turns alice's app on: %d", w.Code)
+	}
+	if w := turnOn(alice); w.Code != http.StatusSeeOther {
+		t.Fatalf("turn on: %d", w.Code)
+	}
+	s.clock.Advance(2 * time.Hour)
+	if err := s.p.Expire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if idle, _ := s.am.App(context.Background(), keys["idle"][1]); idle.Off {
+		t.Error("switched off again at once")
+	}
+}
+
+func TestOneBrokenWorkspaceDoesNotStopExpiry(t *testing.T) {
+	s := newSite(t)
+	s.gh.id, s.gh.login = 7, "bob"
+	s.signIn()
+	if _, err := s.books.DB().Exec(`INSERT INTO portal_clients (user_id, operator, product, ref, created_at)
+		SELECT id, 'airtel', '', 'gone', 0 FROM portal_users`); err != nil {
+		t.Fatal(err)
+	}
+	s.gh.id, s.gh.login = 1, "alice"
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, "http://example.com", url.Values{"name": {"idle"}})
+	id := regexp.MustCompile(`<td>idle</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(
+		s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String())
+	if id == nil {
+		t.Fatal("no app")
+	}
+	s.clock.Advance(31 * 24 * time.Hour)
+	if err := s.p.Expire(context.Background()); err == nil {
+		t.Error("bob's missing app went unreported")
+	}
+	if idle, _ := s.am.App(context.Background(), id[1]); !idle.Off {
+		t.Error("alice's idle app stayed on")
+	}
+}

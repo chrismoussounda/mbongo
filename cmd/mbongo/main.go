@@ -110,7 +110,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, gate, logger)
 	}}
 	if site != nil {
-		jobs = append(jobs, site.Prune)
+		jobs = append(jobs, site.Prune, site.Expire)
 		routes = append(routes, site.Routes)
 	}
 

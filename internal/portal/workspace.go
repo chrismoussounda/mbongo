@@ -58,6 +58,7 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/rules", p.signedIn(p.addRule))
 	mux.HandleFunc("POST /_mbongo/account/rules/remove", p.signedIn(p.removeRule))
 	mux.HandleFunc("POST /_mbongo/account/runs", p.signedIn(p.newRun))
+	mux.HandleFunc("POST /_mbongo/account/turn-on", p.signedIn(p.turnOn))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.

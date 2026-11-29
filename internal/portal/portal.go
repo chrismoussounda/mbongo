@@ -102,6 +102,9 @@ type Portal struct {
 	rules   *faults.Injector
 	journal *report.Recorder
 	logger  *slog.Logger
+
+	mu      sync.Mutex
+	expired time.Time
 	// creating is held from the limits check until the client exists, so requests sent together
 	// cannot all pass.
 	creating sync.Mutex
@@ -119,6 +122,8 @@ var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(
 	"client":     func(operator, client string, on bool) clientForm { return clientForm{operator, client, on} },
 	"faults":     func() []string { return faults.Faults },
 	"operations": func(operator string) []string { return faults.Operations[operator] },
+	"maxClients": func() int { return MaxClients },
+	"idleDays":   func() int { return int(IdleAfter.Hours() / 24) },
 }).Parse(accountPage))))
 
 func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.Service, am *airtel.Service,

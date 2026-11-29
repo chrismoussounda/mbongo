@@ -240,4 +240,8 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"None yet: a number shows here once your app asks it to pay or pays it.":                                                                                       "Aucun pour l'instant : un numéro apparaît ici dès que votre application lui demande de payer ou le paie.",
 	"Your workspace has %d clients, the most the demo allows.":                                                                                                     "Votre espace a %d clients, le maximum permis par la démo.",
 	"%d clients were made from your network in the last day, the most the demo allows. Try again tomorrow.":                                                        "%d clients ont été créés depuis votre réseau ces dernières 24 heures, le maximum permis par la démo. Réessayez demain.",
+	"A workspace holds up to %d clients. Keys that get no token for %d days switch off; turn them back on here, payments and balances stay.":                       "Un espace contient au plus %d clients. Les clés qui ne demandent aucun jeton pendant %d jours sont désactivées ; réactivez-les ici, les paiements et les soldes restent.",
+	"Keys": "Clés",
+	"Switched off after %d days without a token.": "Désactivées après %d jours sans jeton.",
+	"Turn back on": "Réactiver",
 }

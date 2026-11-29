@@ -20,6 +20,7 @@
     <h1>{{t "Your workspace"}}</h1>
     <p class="muted">{{t "Your own MTN MoMo and Airtel Money test keys. Point your app at %s instead of the operator: it answers the same way and never moves real money." .Base}}</p>
     <p class="muted">{{t "Auto-approve answers yes for the customer as soon as a payment is asked, like MTN's sandbox; a stuck fault rule still wins and a customer without enough money still fails."}}</p>
+    <p class="muted">{{t "A workspace holds up to %d clients. Keys that get no token for %d days switch off; turn them back on here, payments and balances stay." maxClients idleDays}}</p>
   </div>
   <form method="post" action="/_mbongo/auth/logout" class="who">
     <span class="muted">{{t "Signed in with GitHub as %s." .Login}}</span>
@@ -39,8 +40,8 @@
     <p class="key">{{t "Subscription key"}} <code>{{.Key}}</code></p>
     {{with .Users}}
     <div class="scroll"><table>
-      <thead><tr><th>{{t "API user"}}</th><th>{{t "API key"}}</th><th>{{t "Environment"}}</th><th>{{t "Callback host"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
-      <tbody>{{range .}}<tr><td><code>{{.ID}}</code></td><td>{{if .APIKey}}<code>{{.APIKey}}</code>{{else}}<span class="muted">{{t "not made yet"}}</span>{{end}}</td><td>{{.Environment}}</td><td>{{.CallbackHost}}</td><td>{{template "auto" (client "mtn" .ID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "mtn" .ID false)}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>{{t "API user"}}</th><th>{{t "API key"}}</th><th>{{t "Environment"}}</th><th>{{t "Callback host"}}</th><th>{{t "Keys"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
+      <tbody>{{range .}}<tr><td><code>{{.ID}}</code></td><td>{{if .APIKey}}<code>{{.APIKey}}</code>{{else}}<span class="muted">{{t "not made yet"}}</span>{{end}}</td><td>{{.Environment}}</td><td>{{.CallbackHost}}</td><td>{{template "keys" (client "mtn" .ID (not .Off))}}</td><td>{{template "auto" (client "mtn" .ID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "mtn" .ID false)}}</td></tr>{{end}}</tbody>
     </table></div>
     {{end}}
     <p class="muted">{{th "Sandbox (EUR): your app creates its API user with <code>POST /v1_0/apiuser</code>, as with MTN. Congo (XAF): MTN gives you the API user, so create it here."}}</p>
@@ -64,8 +65,8 @@
   <p class="muted">{{t "As on Airtel's developer portal: each app has a client id and secret, and a PIN for payouts."}}</p>
   {{with .Airtel}}
   <div class="scroll"><table>
-    <thead><tr><th>{{t "Name"}}</th><th>{{t "Client id"}}</th><th>{{t "Client secret"}}</th><th>PIN</th><th>{{t "Callback URL"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
-    <tbody>{{range .}}<tr><td>{{.Name}}</td><td><code>{{.ClientID}}</code></td><td><code>{{.ClientSecret}}</code></td><td><code>{{.PIN}}</code></td><td>{{.CallbackURL}}</td><td>{{template "auto" (client "airtel" .ClientID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "airtel" .ClientID false)}}</td></tr>{{end}}</tbody>
+    <thead><tr><th>{{t "Name"}}</th><th>{{t "Client id"}}</th><th>{{t "Client secret"}}</th><th>PIN</th><th>{{t "Callback URL"}}</th><th>{{t "Keys"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Name}}</td><td><code>{{.ClientID}}</code></td><td><code>{{.ClientSecret}}</code></td><td><code>{{.PIN}}</code></td><td>{{.CallbackURL}}</td><td>{{template "keys" (client "airtel" .ClientID (not .Off))}}</td><td>{{template "auto" (client "airtel" .ClientID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "airtel" .ClientID false)}}</td></tr>{{end}}</tbody>
   </table></div>
   {{end}}
   <form method="post" action="/_mbongo/account/airtel/apps" class="row">
@@ -157,6 +158,10 @@
   <input type="hidden" name="on" value="{{if .On}}false{{else}}true{{end}}">
   <button type="submit" role="switch" aria-checked="{{.On}}" title="{{if .On}}{{t "Mbongo says yes for the customer at once. Click to wait for the phone again."}}{{else}}{{t "Payments wait for the customer's yes on the phone page. Click to approve them at once."}}{{end}}">{{if .On}}{{t "On"}}{{else}}{{t "Off"}}{{end}}</button>
 </form>{{end}}
+{{define "keys"}}{{if .On}}{{t "On"}}{{else}}<form method="post" action="/_mbongo/account/turn-on" class="auto">
+  <input type="hidden" name="operator" value="{{.Operator}}"><input type="hidden" name="client" value="{{.Client}}">
+  <button type="submit" title="{{t "Switched off after %d days without a token." idleDays}}">{{t "Turn back on"}}</button>
+</form>{{end}}{{end}}
 {{define "fund"}}<form method="post" action="/_mbongo/account/fund" class="fund">
   <input type="hidden" name="operator" value="{{.Operator}}"><input type="hidden" name="client" value="{{.Client}}">
   <input name="amount" inputmode="decimal" placeholder="100000" aria-label="{{t "Amount to add"}}" required>
