@@ -81,7 +81,7 @@
   <header class="app-bar"><a href="{{$.URL}}?app=messages" aria-label="{{t "Back to messages"}}">‹</a>{{template "avatar" .}}<h1>{{.Sender}}</h1><span class="muted">{{t "SIM %d" .Slot}}</span></header>
   {{with .Messages}}
   <ol class="thread">
-    {{range .}}<li class="bubble{{if .Unread}} unread{{end}}"><p>{{.Body}}</p><time>{{.When}}</time></li>{{end}}
+    {{range .}}<li class="bubble{{if .Unread}} unread{{end}}"><p>{{if and (eq lang "en") .BodyEN}}{{.BodyEN}}{{else}}{{.Body}}{{end}}</p><time>{{.When}}</time></li>{{end}}
   </ol>
   {{else}}<p class="idle">{{t "No messages."}}</p>{{end}}
   {{else}}
@@ -92,7 +92,7 @@
       {{template "avatar" .}}
       <span class="thread-text">
         <span class="who">{{.Sender}} <span class="muted">{{t "SIM %d" .Slot}}</span></span>
-        <span class="last">{{if .Last}}{{.Last}}{{else}}{{t "No messages"}}{{end}}</span>
+        <span class="last">{{if and (eq lang "en") .LastEN}}{{.LastEN}}{{else if .Last}}{{.Last}}{{else}}{{t "No messages"}}{{end}}</span>
       </span>
       {{if .Unread}}<span class="badge">{{.Unread}}</span>{{end}}
     </a></li>

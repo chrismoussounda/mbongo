@@ -2,10 +2,10 @@ package phone
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 // settled writes the SMS the operator sends the customer when a transaction ends.
@@ -27,39 +27,39 @@ func (s *Service) settled(ctx context.Context, t bank.Transaction) {
 			}
 		}
 	}
-	body := smsText(t, who, ref, balance)
-	if body == "" {
+	text, ok := smsText(t, who, ref, balance)
+	if !ok {
 		return
 	}
 	if err := s.store.addSMS(ctx, message{Operator: t.Operator, Number: t.Phone, Sender: senderName(t.Operator),
-		Body: body, At: s.books.Clock().Now()}); err != nil {
+		Body: i18n.FR.T(text.Msg, text.Args...), BodyEN: text.String(), At: s.books.Clock().Now()}); err != nil {
 		s.logger.Error("sms", "transaction", t.ID, "err", err)
 	}
 }
 
-// smsText is empty when the customer would get no SMS: a payout that never reached them.
-func smsText(t bank.Transaction, who, ref, balance string) string {
+// smsText is false when the customer would get no SMS: a payout that never reached them. The
+// operators write in French; the English is for the page in English.
+func smsText(t bank.Transaction, who, ref, balance string) (i18n.Phrase, bool) {
 	amount := smsAmount(t.Amount, t.Currency)
 	if t.Kind == bank.Payout {
 		if t.Status != bank.Successful {
-			return ""
+			return i18n.Phrase{}, false
 		}
-		return fmt.Sprintf("Vous avez reçu %s de %s. Nouveau solde: %s. Ref: %s.", amount, who, balance, ref)
+		return i18n.P("You received %s from %s. New balance: %s. Ref: %s.", amount, who, balance, ref), true
 	}
 	switch t.Status {
 	case bank.Successful:
-		return fmt.Sprintf("Vous avez payé %s à %s. Frais: 0 FCFA. Nouveau solde: %s. Ref: %s.",
-			amount, who, balance, ref)
+		return i18n.P("You paid %s to %s. Fee: 0 FCFA. New balance: %s. Ref: %s.", amount, who, balance, ref), true
 	case bank.Expired:
-		return fmt.Sprintf("La demande de paiement de %s de %s a expiré sans réponse.", amount, who)
+		return i18n.P("The payment request of %s from %s expired without an answer.", amount, who), true
 	}
 	switch t.Reason {
 	case bank.ReasonRefused:
-		return fmt.Sprintf("Vous avez refusé le paiement de %s demandé par %s.", amount, who)
+		return i18n.P("You refused the payment of %s asked by %s.", amount, who), true
 	case bank.ReasonNotEnoughFunds:
-		return fmt.Sprintf("Echec du paiement de %s à %s: solde insuffisant. Solde: %s.", amount, who, balance)
+		return i18n.P("Payment of %s to %s failed: not enough money. Balance: %s.", amount, who, balance), true
 	}
-	return fmt.Sprintf("Echec du paiement de %s à %s.", amount, who)
+	return i18n.P("Payment of %s to %s failed.", amount, who), true
 }
 
 // smsAmount writes 5000 francs as "5 000 FCFA", as the operators' SMS do.

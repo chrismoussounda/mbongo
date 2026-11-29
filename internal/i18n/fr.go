@@ -143,4 +143,11 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"The %s %s succeeded, but the client %s. The money moved and the client's books may not show it.":                                                                                                       "Le %s %s a réussi, mais le client %s. L'argent a bougé et la comptabilité du client ne le montre peut-être pas.",
 	"The %s %s failed, but the client %s. Whatever waits on it may wait for good.":                                                                                                                          "Le %s %s a échoué, mais le client %s. Ce qui en dépend risque d'attendre pour toujours.",
 	"The %s %s was refused in its answer, yet the client asked for its status afterwards: it took the refusal for a payment in progress. Read the answer's result code, and mark the order failed at once.": "Le %s %s a été refusé dans sa réponse, mais le client a ensuite demandé son statut : il a pris le refus pour un paiement en cours. Lisez le code de résultat de la réponse et marquez la commande en échec tout de suite.",
+
+	"You received %s from %s. New balance: %s. Ref: %s.":           "Vous avez reçu %s de %s. Nouveau solde: %s. Ref: %s.",
+	"You paid %s to %s. Fee: 0 FCFA. New balance: %s. Ref: %s.":    "Vous avez payé %s à %s. Frais: 0 FCFA. Nouveau solde: %s. Ref: %s.",
+	"The payment request of %s from %s expired without an answer.": "La demande de paiement de %s de %s a expiré sans réponse.",
+	"You refused the payment of %s asked by %s.":                   "Vous avez refusé le paiement de %s demandé par %s.",
+	"Payment of %s to %s failed: not enough money. Balance: %s.":   "Echec du paiement de %s à %s: solde insuffisant. Solde: %s.",
+	"Payment of %s to %s failed.":                                  "Echec du paiement de %s à %s.",
 }
