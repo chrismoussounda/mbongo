@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/chrismoussounda/mbongo/internal/server"
@@ -128,5 +129,81 @@ func TestHandlersCanStillFlush(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if !rec.flushed {
 		t.Fatal("the real writer was never flushed")
+	}
+}
+
+func TestHomeSaysWhatMbongoIs(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("content type = %q", got)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"never moves real money", `href="/_mbongo/phone/"`, `href="/_mbongo/report/"`, "Version test"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home page lacks %q", want)
+		}
+	}
+}
+
+func TestUnknownPathsStayNotFound(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nothing-here", nil))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestHomeLinksPointToTheAddressUsed(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Host = "mbongo.example"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, req)
+
+	for _, want := range []string{
+		`<link rel="canonical" href="https://mbongo.example/">`,
+		`<meta property="og:image" content="https://mbongo.example/og.png">`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("home page lacks %s", want)
+		}
+	}
+}
+
+func TestSiteFilesAreServed(t *testing.T) {
+	for path, contentType := range map[string]string{
+		"/favicon.svg":          "image/svg+xml",
+		"/favicon.ico":          "image/x-icon",
+		"/apple-touch-icon.png": "image/png",
+		"/icon-192.png":         "image/png",
+		"/icon-512.png":         "image/png",
+		"/og.png":               "image/png",
+		"/manifest.webmanifest": "application/manifest+json",
+		"/robots.txt":           "text/plain; charset=utf-8",
+		"/sitemap.xml":          "application/xml",
+	} {
+		rec := httptest.NewRecorder()
+		newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != contentType || rec.Body.Len() == 0 {
+			t.Errorf("%s: status %d, type %q, %d bytes", path, rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+		}
+	}
+}
+
+func TestRobotsKeepsCrawlersOffTheLivePages(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
+	req.Host = "mbongo.example"
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, req)
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "Disallow: /_mbongo/") || !strings.Contains(body, "Sitemap: http://mbongo.example/sitemap.xml") {
+		t.Errorf("robots.txt = %q", body)
 	}
 }

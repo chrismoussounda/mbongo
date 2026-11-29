@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mbongo: a fake MTN MoMo and Airtel Money operator</title>
+<meta name="description" content="A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville that fails the way real operators fail, then tells you what your app got wrong.">
+<link rel="canonical" href="{{.Base}}/">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mbongo">
+<meta property="og:title" content="Mbongo: a fake MTN MoMo and Airtel Money operator">
+<meta property="og:description" content="Point your app at it instead of the real API. It fails the way real operators fail, then tells you what your app got wrong. No real money.">
+<meta property="og:url" content="{{.Base}}/">
+<meta property="og:image" content="{{.Base}}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Mbongo logo, an M with a coin, beside the words: a fake MTN MoMo and Airtel Money operator that fails like the real ones.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Mbongo",
+ "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows (Docker)",
+ "description": "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, to test payment integrations.",
+ "url": "{{.Base}}/", "softwareVersion": "{{.Version}}", "license": "https://opensource.org/licenses/MIT",
+ "codeRepository": "https://github.com/chrismoussounda/mbongo",
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #e9ecf0; --card: #ffffff; --ink: #1b1f24; --muted: #5d6670; --line: #d9dde2; --accent: #1f6feb;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d1117; --card: #161b22; --ink: #e6edf3; --muted: #9198a1; --line: #30363d; --accent: #4493f8; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); display: grid; place-items: center; padding: 1.5rem; line-height: 1.5; }
+main { width: min(40rem, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 2rem; }
+h1 { font-size: 1.6rem; margin: 0 0 0.25rem; display: flex; align-items: center; gap: 0.6rem; }
+h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.6rem 0 0.5rem; }
+p { margin: 0.5rem 0; }
+a { color: var(--accent); }
+ul { margin: 0.25rem 0; padding-left: 1.2rem; }
+li { margin: 0.3rem 0; }
+.muted { color: var(--muted); }
+.note { border-left: 3px solid var(--accent); padding-left: 0.75rem; }
+footer { margin-top: 1.6rem; font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1><img src="/favicon.svg" alt="" width="40" height="40">Mbongo</h1>
+<p class="muted">"Money" in Lingala.</p>
+
+<p>A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the
+real API: it answers the same way, then fails the way real operators fail (lost answers, late or
+repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app
+got wrong.</p>
+
+<p class="note">It never moves real money and has nothing to do with MTN or Airtel.</p>
+
+<h2>Look around</h2>
+<ul>
+<li><a href="/_mbongo/phone/">Phones</a>: each customer's phone, where payments are approved or refused and SMS arrive.</li>
+<li><a href="/_mbongo/report/">Report</a>: what each integration got wrong.</li>
+</ul>
+
+<h2>Use it</h2>
+<p>This demo's admin token is private. To test your own app, run Mbongo yourself:</p>
+<ul>
+<li><code>docker run --rm -p 8080:8080 ghcr.io/chrismoussounda/mbongo:latest</code></li>
+<li><a href="https://github.com/chrismoussounda/mbongo">Source, setup and docs on GitHub</a></li>
+<li><a href="https://github.com/chrismoussounda/mbongo/blob/main/docs/how-it-was-built.md">How it was built</a></li>
+</ul>
+
+<footer>Version {{.Version}} · <a href="/healthz">health</a></footer>
+</main>
+</body>
+</html>
