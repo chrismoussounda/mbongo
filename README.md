@@ -7,7 +7,7 @@ That kind of failure is hard to test. The operators' sandboxes rarely misbehave 
 mocks are too polite: they accept any token, answer "pending" for payments that don't exist, and never
 lose a callback.
 
-Mbongo ("money" in Lingala) will be a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. You
+Mbongo ("money" in Lingala) is a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. You
 point your app at it instead of the real API, and it answers the same way, then fails the way real
 operators fail: lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire
 early. At the end, it tells you what your app got wrong.
