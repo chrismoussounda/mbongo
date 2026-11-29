@@ -1,7 +1,10 @@
 (() => {
   const key = "mbongo-theme";
   const modes = ["auto", "light", "dark"];
-  const labels = { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark" };
+  const fr = document.documentElement.lang === "fr";
+  const labels = fr
+    ? { auto: "◐ Auto", light: "☀ Clair", dark: "☾ Sombre" }
+    : { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark" };
   const root = document.documentElement;
 
   const saved = () => {
@@ -19,7 +22,7 @@
     const button = document.getElementById("theme");
     if (button) {
       button.textContent = labels[mode];
-      button.setAttribute("aria-label", `Theme: ${mode}. Change`);
+      button.setAttribute("aria-label", fr ? `Thème : ${labels[mode].slice(2)}. Changer` : `Theme: ${labels[mode].slice(2)}. Change`);
     }
   };
 
@@ -27,6 +30,9 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     apply(saved());
+    for (const link of document.querySelectorAll("a[data-back]")) {
+      link.href += "&back=" + encodeURIComponent(location.pathname + location.search);
+    }
     const button = document.getElementById("theme");
     if (!button) return;
     button.hidden = false;

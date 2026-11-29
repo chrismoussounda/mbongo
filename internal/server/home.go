@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
@@ -15,7 +16,7 @@ var homePage string
 //go:embed site
 var site embed.FS
 
-var homeTemplate = ui.Add(template.Must(template.New("home").Parse(homePage)))
+var homePages = i18n.Sets(ui.Add(template.Must(template.New("home").Funcs(i18n.Funcs(i18n.EN)).Parse(homePage))))
 
 var siteFiles = map[string]string{
 	"/favicon.svg":          "image/svg+xml",
@@ -24,6 +25,7 @@ var siteFiles = map[string]string{
 	"/icon-192.png":         "image/png",
 	"/icon-512.png":         "image/png",
 	"/og.png":               "image/png",
+	"/og-fr.png":            "image/png",
 }
 
 const manifest = `{
@@ -42,10 +44,12 @@ const manifest = `{
 `
 
 func siteRoutes(mux *http.ServeMux, version string) {
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = homeTemplate.Execute(w, struct{ Version, Base string }{version, baseURL(r)})
-	})
+	for path, lang := range map[string]i18n.Lang{"/": i18n.EN, "/fr/": i18n.FR} {
+		mux.HandleFunc("GET "+path+"{$}", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_ = homePages[lang].Execute(w, struct{ Version, Base, Path string }{version, baseURL(r), path})
+		})
+	}
 	for path, contentType := range siteFiles {
 		body, err := site.ReadFile("site" + path)
 		if err != nil {
@@ -68,9 +72,16 @@ func siteRoutes(mux *http.ServeMux, version string) {
 	})
 	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
+		base := template.HTMLEscapeString(baseURL(r))
+		alternates := fmt.Sprintf(`<xhtml:link rel="alternate" hreflang="en" href="%[1]s/"/>`+
+			`<xhtml:link rel="alternate" hreflang="fr" href="%[1]s/fr/"/>`+
+			`<xhtml:link rel="alternate" hreflang="x-default" href="%[1]s/"/>`, base)
 		_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>%s/</loc></url></urlset>
-`, template.HTMLEscapeString(baseURL(r)))
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<url><loc>%[1]s/</loc>%[2]s</url>
+<url><loc>%[1]s/fr/</loc>%[2]s</url>
+</urlset>
+`, base, alternates)
 	})
 }
 

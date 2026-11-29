@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
@@ -23,9 +24,9 @@ var templateFiles embed.FS
 //go:embed static/*
 var static embed.FS
 
-var pages = ui.Add(template.Must(template.New("").Funcs(template.FuncMap{
+var pages = i18n.Sets(ui.Add(template.Must(template.New("").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
-}).ParseFS(templateFiles, "templates/*.html")))
+}).ParseFS(templateFiles, "templates/*.html"))))
 
 // congo is Brazzaville's time, UTC+1 all year, so the page needs no time zone database.
 var congo = time.FixedZone("WAT", 60*60)
@@ -305,14 +306,15 @@ func amount(minor int64, currency string) string {
 }
 
 // render writes the whole page or nothing, so a template error is a clean 500.
-func (s *Service) render(w http.ResponseWriter, status int, name string, data any) {
+func (s *Service) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
 	var buf bytes.Buffer
-	if err := pages.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := pages[i18n.FromRequest(r)].ExecuteTemplate(&buf, name, data); err != nil {
 		s.internal(w, err)
 		return
 	}
 	header := w.Header()
 	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Vary", "Cookie, Accept-Language")
 	header.Set("Cache-Control", "no-store")
 	header.Set("Content-Security-Policy",
 		"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")

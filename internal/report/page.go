@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
@@ -26,10 +27,10 @@ const base = "/_mbongo/report/"
 // congo is Brazzaville's time, UTC+1 all year.
 var congo = time.FixedZone("WAT", 60*60)
 
-var pages = ui.Add(template.Must(template.New("").Funcs(template.FuncMap{
+var pages = i18n.Sets(ui.Add(template.Must(template.New("").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
 	"day":   func(t time.Time) string { return t.In(congo).Format("2 Jan 2006 15:04") },
-}).ParseFS(templateFiles, "templates/*.html")))
+}).ParseFS(templateFiles, "templates/*.html"))))
 
 var groupTitles = []struct{ Group, Title string }{
 	{DoubleMoney, "Money moved twice"},
@@ -115,7 +116,7 @@ func (p *page) run(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	}
 	run, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || run <= 0 {
-		p.render(w, http.StatusNotFound, "missing", missingView{What: "No such run."})
+		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "No such run."})
 		return 0, false
 	}
 	return run, true
@@ -141,7 +142,7 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := p.rec.Summarize(r.Context(), run, p.ledgers, "", "")
 	if errors.Is(err, ErrNoRun) {
-		p.render(w, http.StatusNotFound, "missing", missingView{What: "No such run."})
+		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "No such run."})
 		return
 	}
 	if err != nil {
@@ -157,7 +158,7 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 		v.Clients = append(v.Clients, clientRow{ClientReport: c, OperatorName: operatorNames[c.Operator],
 			URL: base + url.PathEscape(c.Operator) + "/" + url.PathEscape(c.Client) + "?run=" + strconv.FormatInt(s.Run.ID, 10)})
 	}
-	p.render(w, http.StatusOK, "index", v)
+	p.render(w, r, http.StatusOK, "index", v)
 }
 
 func (p *page) client(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +169,7 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 	operator, client := r.PathValue("operator"), r.PathValue("client")
 	s, err := p.rec.Summarize(r.Context(), run, p.ledgers, operator, client)
 	if errors.Is(err, ErrNoRun) {
-		p.render(w, http.StatusNotFound, "missing", missingView{What: "No such run."})
+		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "No such run."})
 		return
 	}
 	if err != nil {
@@ -176,7 +177,7 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(s.Clients) == 0 {
-		p.render(w, http.StatusNotFound, "missing", missingView{What: "This client made no call in run " +
+		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "This client made no call in run " +
 			strconv.FormatInt(s.Run.ID, 10) + "."})
 		return
 	}
@@ -222,16 +223,17 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Groups = append(v.Groups, shown)
 	}
-	p.render(w, http.StatusOK, "client", v)
+	p.render(w, r, http.StatusOK, "client", v)
 }
 
-func (p *page) render(w http.ResponseWriter, status int, name string, data any) {
+func (p *page) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
 	var buf bytes.Buffer
-	if err := pages.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := pages[i18n.FromRequest(r)].ExecuteTemplate(&buf, name, data); err != nil {
 		p.fail(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Vary", "Cookie, Accept-Language")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w)

@@ -45,6 +45,7 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; colo
 .nav a[aria-current="page"] { color: var(--link); background: var(--nav-on-bg); font-weight: 600; }
 .mode { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.25rem 0.7rem; cursor: pointer; margin: 0; }
 .mode:hover { color: var(--ink); }
+.mode.lang { text-decoration: none; font-weight: 600; letter-spacing: 0.04em; }
 
 .content { flex: 1; width: 100%; padding: 1.5rem; }
 .content.narrow { display: grid; justify-items: center; align-content: start; }

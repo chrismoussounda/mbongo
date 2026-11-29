@@ -101,7 +101,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, err)
 		return
 	}
-	h.render(w, http.StatusOK, "index", v)
+	h.render(w, r, http.StatusOK, "index", v)
 }
 
 // simPhone opens the phone holding a number, giving the number a phone of its own if needed.
@@ -118,7 +118,7 @@ func (h *handler) simPhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(wallets) == 0 {
-		h.render(w, http.StatusNotFound, "missing", missingView{Operator: operatorName(op), Number: number})
+		h.render(w, r, http.StatusNotFound, "missing", missingView{Operator: operatorName(op), Number: number})
 		return
 	}
 	id, err := h.store.phoneOf(r.Context(), op, number)
@@ -161,7 +161,7 @@ func (h *handler) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Notice = notices[q.Get("notice")]
-	h.render(w, http.StatusOK, "phone", v)
+	h.render(w, r, http.StatusOK, "phone", v)
 }
 
 // notices are the messages a decision leaves on the page after its redirect.

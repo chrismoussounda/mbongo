@@ -1,26 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
 {{template "ui-head"}}
-<title>Mbongo: a fake MTN MoMo and Airtel Money operator</title>
-<meta name="description" content="A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville that fails the way real operators fail, then tells you what your app got wrong.">
-<link rel="canonical" href="{{.Base}}/">
+<title>{{t "Mbongo: a fake MTN MoMo and Airtel Money operator"}}</title>
+<meta name="description" content="{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville that fails the way real operators fail, then tells you what your app got wrong."}}">
+<link rel="canonical" href="{{.Base}}{{.Path}}">
+<link rel="alternate" hreflang="en" href="{{.Base}}/">
+<link rel="alternate" hreflang="fr" href="{{.Base}}/fr/">
+<link rel="alternate" hreflang="x-default" href="{{.Base}}/">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mbongo">
-<meta property="og:title" content="Mbongo: a fake MTN MoMo and Airtel Money operator">
-<meta property="og:description" content="Point your app at it instead of the real API. It fails the way real operators fail, then tells you what your app got wrong. No real money.">
-<meta property="og:url" content="{{.Base}}/">
-<meta property="og:image" content="{{.Base}}/og.png">
+<meta property="og:locale" content="{{if eq lang "fr"}}fr_FR{{else}}en_US{{end}}">
+<meta property="og:locale:alternate" content="{{if eq lang "fr"}}en_US{{else}}fr_FR{{end}}">
+<meta property="og:title" content="{{t "Mbongo: a fake MTN MoMo and Airtel Money operator"}}">
+<meta property="og:description" content="{{t "Point your app at it instead of the real API. It fails the way real operators fail, then tells you what your app got wrong. No real money."}}">
+<meta property="og:url" content="{{.Base}}{{.Path}}">
+<meta property="og:image" content="{{.Base}}/{{t "og.png"}}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Mbongo logo, an M with a coin, beside the words: a fake MTN MoMo and Airtel Money operator that fails like the real ones.">
+<meta property="og:image:alt" content="{{t "The Mbongo logo, an M with a coin, beside the words: a fake MTN MoMo and Airtel Money operator that fails like the real ones."}}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Mbongo",
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Mbongo", "inLanguage": "{{lang}}",
  "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows (Docker)",
- "description": "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, to test payment integrations.",
- "url": "{{.Base}}/", "softwareVersion": "{{.Version}}", "license": "https://opensource.org/licenses/MIT",
+ "description": "{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, to test payment integrations."}}",
+ "url": "{{.Base}}{{.Path}}", "softwareVersion": "{{.Version}}", "license": "https://opensource.org/licenses/MIT",
  "codeRepository": "https://github.com/chrismoussounda/mbongo",
  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
 </script>
@@ -30,31 +35,27 @@
 <main class="content narrow">
 <div class="card home">
 <h1><img src="/favicon.svg" alt="" width="44" height="44">Mbongo</h1>
-<p class="tagline">"Money" in Lingala.</p>
+<p class="tagline">{{t "\"Money\" in Lingala."}}</p>
 
-<p>A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the
-real API: it answers the same way, then fails the way real operators fail (lost answers, late or
-repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app
-got wrong.</p>
+<p>{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the real API: it answers the same way, then fails the way real operators fail (lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app got wrong."}}</p>
 
-<p class="note">It never moves real money and has nothing to do with MTN or Airtel.</p>
+<p class="note">{{t "It never moves real money and has nothing to do with MTN or Airtel."}}</p>
 
-<h2>Look around</h2>
+<h2>{{t "Look around"}}</h2>
 <ul>
-<li><a href="/_mbongo/phone/">Phones</a>: each customer's phone, where payments are approved or refused and SMS arrive.</li>
-<li><a href="/_mbongo/report/">Report</a>: what each integration got wrong.</li>
+<li><a href="/_mbongo/phone/">{{t "Phones"}}</a>{{t ": each customer's phone, where payments are approved or refused and SMS arrive."}}</li>
+<li><a href="/_mbongo/report/">{{t "Report"}}</a>{{t ": what each integration got wrong."}}</li>
 </ul>
 
-<h2>Use it</h2>
-<p>This demo's admin token is private. To test your own app, run Mbongo yourself:</p>
+<h2>{{t "Use it"}}</h2>
+<p>{{t "This demo's admin token is private. To test your own app, run Mbongo yourself:"}}</p>
 <pre><code>docker run --rm -p 8080:8080 ghcr.io/chrismoussounda/mbongo:latest</code></pre>
 <ul>
-<li><a href="https://github.com/chrismoussounda/mbongo">Source, setup and docs on GitHub</a></li>
-<li><a href="https://github.com/chrismoussounda/mbongo/blob/main/docs/how-it-was-built.md">How it was built</a></li>
+<li><a href="https://github.com/chrismoussounda/mbongo">{{t "Source, setup and docs on GitHub"}}</a>{{if eq lang "fr"}} (en anglais){{end}}</li>
+<li><a href="https://github.com/chrismoussounda/mbongo/blob/main/docs/how-it-was-built.md">{{t "How it was built"}}</a>{{if eq lang "fr"}} (en anglais){{end}}</li>
 </ul>
-
 </div>
 </main>
-<footer class="footer">Version {{.Version}} · <a href="/healthz">health</a></footer>
+<footer class="footer">{{t "Version"}} {{.Version}} · <a href="/healthz">{{t "health"}}</a></footer>
 </body>
 </html>

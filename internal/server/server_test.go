@@ -207,3 +207,33 @@ func TestRobotsKeepsCrawlersOffTheLivePages(t *testing.T) {
 		t.Errorf("robots.txt = %q", body)
 	}
 }
+
+func TestHomeInFrenchAtItsOwnAddress(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fr/", nil))
+
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<html lang="fr">`,
+		"Il ne déplace jamais de vrai argent",
+		`<link rel="alternate" hreflang="en" href="http://example.com/">`,
+		`<link rel="alternate" hreflang="x-default" href="http://example.com/">`,
+		`<link rel="canonical" href="http://example.com/fr/">`,
+		`content="http://example.com/og-fr.png"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("French home lacks %s", want)
+		}
+	}
+}
+
+func TestHomeStaysEnglishWhateverTheBrowserSays(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Accept-Language", "fr-FR,fr;q=0.9")
+	rec := httptest.NewRecorder()
+	newServer().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<html lang="en">`) {
+		t.Errorf("status %d; the English home must not switch or redirect", rec.Code)
+	}
+}

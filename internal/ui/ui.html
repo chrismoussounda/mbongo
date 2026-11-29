@@ -8,12 +8,14 @@
 <script src="/_mbongo/ui/ui.js"></script>{{end}}
 
 {{define "ui-bar"}}<header class="topbar">
-  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Mbongo</a>
+  <a class="brand" href="{{if eq lang "fr"}}/fr/{{else}}/{{end}}"><img src="/favicon.svg" alt="" width="28" height="28">Mbongo</a>
   <nav class="nav" aria-label="Mbongo">
-    <a href="/"{{if eq . "home"}} aria-current="page"{{end}}>Home</a>
-    <a href="/_mbongo/phone/"{{if eq . "phones"}} aria-current="page"{{end}}>Phones</a>
-    <a href="/_mbongo/report/"{{if eq . "report"}} aria-current="page"{{end}}>Report</a>
-    <a href="https://github.com/chrismoussounda/mbongo#readme">Docs</a>
+    <a href="{{if eq lang "fr"}}/fr/{{else}}/{{end}}"{{if eq . "home"}} aria-current="page"{{end}}>{{t "Home"}}</a>
+    <a href="/_mbongo/phone/"{{if eq . "phones"}} aria-current="page"{{end}}>{{t "Phones"}}</a>
+    <a href="/_mbongo/report/"{{if eq . "report"}} aria-current="page"{{end}}>{{t "Report"}}</a>
+    <a href="https://github.com/chrismoussounda/mbongo#readme">{{t "Docs"}}</a>
   </nav>
-  <button type="button" id="theme" class="mode" hidden>◐ Auto</button>
+  <a class="mode lang" lang="{{other}}" hreflang="{{other}}" {{if eq . "home"}}href="/_mbongo/lang?to={{other}}&amp;back={{if eq other "fr"}}/fr/{{else}}/{{end}}"{{else}}href="/_mbongo/lang?to={{other}}" data-back{{end}}
+    title="{{if eq other "fr"}}Français{{else}}English{{end}}">{{if eq other "fr"}}FR{{else}}EN{{end}}</a>
+  <button type="button" id="theme" class="mode" hidden>◐ {{t "Auto"}}</button>
 </header>{{end}}
