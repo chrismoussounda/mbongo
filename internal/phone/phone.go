@@ -44,6 +44,20 @@ type Service struct {
 
 	mu      sync.Mutex
 	ignored map[string]time.Time
+
+	gate Gate
+}
+
+// Gate keeps each phone to those who used it; without one, every phone is open.
+type Gate interface {
+	SeesPhone(r *http.Request, sims []SIM) bool
+	// Refuse tells nothing about what exists.
+	Refuse(w http.ResponseWriter, r *http.Request)
+}
+
+func (s *Service) WithGate(g Gate) *Service {
+	s.gate = g
+	return s
 }
 
 // New also starts writing the operators' SMS as transactions end.
@@ -96,6 +110,10 @@ func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 }
 
 func (h *handler) index(w http.ResponseWriter, r *http.Request) {
+	if h.gate != nil {
+		h.gate.Refuse(w, r)
+		return
+	}
 	v, err := h.indexView(r.Context())
 	if err != nil {
 		h.internal(w, err)
@@ -110,6 +128,10 @@ func (h *handler) simPhone(w http.ResponseWriter, r *http.Request) {
 	number := r.PathValue("number")
 	if _, known := h.operators[op]; !known {
 		http.NotFound(w, r)
+		return
+	}
+	if h.gate != nil && !h.gate.SeesPhone(r, []SIM{{Operator: op, Number: number}}) {
+		h.gate.Refuse(w, r)
 		return
 	}
 	wallets, err := h.books.Wallets(r.Context(), op, number)
@@ -130,19 +152,21 @@ func (h *handler) simPhone(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, phoneURL(id), http.StatusSeeOther)
 }
 
-// device reads the phone from the path, answering 404 for one that does not exist.
+// Behind a gate, a missing phone and someone else's answer alike.
 func (h *handler) device(w http.ResponseWriter, r *http.Request) (int64, []SIM, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return 0, nil, false
+	var sims []SIM
+	if err == nil {
+		if sims, err = h.store.sims(r.Context(), id); err != nil {
+			h.internal(w, err)
+			return 0, nil, false
+		}
 	}
-	sims, err := h.store.sims(r.Context(), id)
-	if err != nil {
-		h.internal(w, err)
+	switch {
+	case h.gate != nil && (len(sims) == 0 || !h.gate.SeesPhone(r, sims)):
+		h.gate.Refuse(w, r)
 		return 0, nil, false
-	}
-	if len(sims) == 0 {
+	case len(sims) == 0:
 		http.NotFound(w, r)
 		return 0, nil, false
 	}
@@ -388,6 +412,10 @@ type incoming struct {
 // feed tells the phones list about every new payment waiting on any number, so a browser
 // notification can lead to the right phone.
 func (h *handler) feed(w http.ResponseWriter, r *http.Request) {
+	if h.gate != nil {
+		h.gate.Refuse(w, r)
+		return
+	}
 	rc := http.NewResponseController(w)
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
 		h.logger.Warn("phone feed", "err", err)

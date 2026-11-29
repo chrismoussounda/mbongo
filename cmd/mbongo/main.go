@@ -102,7 +102,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {
-		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, logger)
+		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, nil, logger)
 	}}
 	if site != nil {
 		jobs = append(jobs, site.Prune)

@@ -93,12 +93,20 @@ type missingView struct {
 type page struct {
 	rec     *Recorder
 	ledgers map[string]Ledger
+	gate    Gate
 	logger  *slog.Logger
 }
 
-// Routes serves the report pages, open to anyone who can reach Mbongo like the phone pages.
-func (rec *Recorder) Routes(mux *http.ServeMux, ledgers map[string]Ledger, logger *slog.Logger) {
-	p := &page{rec: rec, ledgers: ledgers, logger: logger}
+// Gate keeps each report to its client's owner; Refuse tells nothing about what exists.
+type Gate interface {
+	SeesClient(r *http.Request, operator, client string) bool
+	Refuse(w http.ResponseWriter, r *http.Request)
+}
+
+// Routes serves the report pages, open to anyone who can reach Mbongo like the phone pages
+// unless gate is set: then the list of clients is closed too.
+func (rec *Recorder) Routes(mux *http.ServeMux, ledgers map[string]Ledger, gate Gate, logger *slog.Logger) {
+	p := &page{rec: rec, ledgers: ledgers, gate: gate, logger: logger}
 	mux.HandleFunc("GET "+base+"static/report.css", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, static, "static/report.css")
 	})
@@ -140,6 +148,10 @@ func (p *page) runLinks(ctx context.Context, scope Scope, current int64, path st
 }
 
 func (p *page) index(w http.ResponseWriter, r *http.Request) {
+	if p.gate != nil {
+		p.gate.Refuse(w, r)
+		return
+	}
 	run, ok := p.run(w, r, Scope{})
 	if !ok {
 		return
@@ -167,6 +179,10 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 
 func (p *page) client(w http.ResponseWriter, r *http.Request) {
 	operator, client := r.PathValue("operator"), r.PathValue("client")
+	if p.gate != nil && !p.gate.SeesClient(r, operator, client) {
+		p.gate.Refuse(w, r)
+		return
+	}
 	scope := Scope{Operator: operator, Client: client}
 	run, ok := p.run(w, r, scope)
 	if !ok {
@@ -185,8 +201,10 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 		p.render(w, r, http.StatusNotFound, "missing", missingView{Run: s.Run.ID})
 		return
 	}
-	v := clientView{Run: s.Run, Report: s.Clients[0], OperatorName: operatorNames[operator], Limits: s.Limits,
-		Back: base + "?run=" + strconv.FormatInt(s.Run.ID, 10)}
+	v := clientView{Run: s.Run, Report: s.Clients[0], OperatorName: operatorNames[operator], Limits: s.Limits}
+	if p.gate == nil {
+		v.Back = base + "?run=" + strconv.FormatInt(s.Run.ID, 10)
+	}
 	if v.Runs, err = p.runLinks(r.Context(), scope, s.Run.ID, r.URL.Path); err != nil {
 		p.fail(w, err)
 		return

@@ -732,3 +732,47 @@ func TestEventsSayWhenThePageChanges(t *testing.T) {
 		t.Fatal("the stream outlived the shutdown")
 	}
 }
+
+type gate struct{ numbers map[string]bool }
+
+func (g gate) SeesPhone(_ *http.Request, sims []phone.SIM) bool {
+	for _, s := range sims {
+		if g.numbers[s.Number] {
+			return true
+		}
+	}
+	return false
+}
+
+func (gate) Refuse(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
+}
+
+func TestAGateKeepsEachPhoneToThoseWhoUsedIt(t *testing.T) {
+	e := setup(t)
+	theirs := e.get("/_mbongo/phone/airtel/" + airtelN).location
+	e.svc.WithGate(gate{numbers: map[string]bool{number: true}})
+	refused := func(path string) {
+		t.Helper()
+		if r := e.get(path); r.status != http.StatusSeeOther || r.location != "/elsewhere" {
+			t.Errorf("%s: %d %s", path, r.status, r.location)
+		}
+	}
+	refused("/_mbongo/phone/")
+	refused("/_mbongo/phone/events")
+	refused("/_mbongo/phone/airtel/" + airtelN)
+	refused("/_mbongo/phone/mtn/242060000000")
+	refused("/_mbongo/phone/p/999")
+	refused(theirs)
+	if r := e.do(http.MethodPost, theirs+"/prompts/1", url.Values{"approve": {"true"}}, nil); r.status != http.StatusSeeOther {
+		t.Errorf("an answer from someone else's phone: %d", r.status)
+	}
+
+	r := e.get(sim)
+	if r.status != http.StatusSeeOther || !strings.HasPrefix(r.location, "/_mbongo/phone/p/") {
+		t.Fatalf("a number it used: %d %s", r.status, r.location)
+	}
+	if page := e.get(r.location); page.status != http.StatusOK {
+		t.Fatalf("its phone: %d", page.status)
+	}
+}

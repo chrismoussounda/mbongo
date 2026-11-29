@@ -11,8 +11,13 @@ import (
 
 func (s *script) page(path string) (int, string, http.Header) {
 	s.t.Helper()
+	return s.gatedPage(nil, path)
+}
+
+func (s *script) gatedPage(g Gate, path string) (int, string, http.Header) {
+	s.t.Helper()
 	mux := http.NewServeMux()
-	s.rec.Routes(mux, map[string]Ledger{"mtn": s.ledger}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.rec.Routes(mux, map[string]Ledger{"mtn": s.ledger}, g, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 	return w.Code, w.Body.String(), w.Header()
@@ -112,5 +117,28 @@ func TestAClientPageShowsOnlyItsOwnTraffic(t *testing.T) {
 		if strings.Contains(body, other) {
 			t.Fatalf("page shows %q", other)
 		}
+	}
+}
+
+type ownerOnly string
+
+func (o ownerOnly) SeesClient(_ *http.Request, _, client string) bool { return client == string(o) }
+
+func (ownerOnly) Refuse(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
+}
+
+func TestAGateKeepsEachReportToItsOwner(t *testing.T) {
+	s := newScript(t)
+	s.pay("r1", "o-1", "242061234567", "1000")
+	s.ends("r1", Successful)
+	for _, path := range []string{"/_mbongo/report/", "/_mbongo/report/mtn/u1"} {
+		if status, _, header := s.gatedPage(ownerOnly("u2"), path); status != http.StatusSeeOther || header.Get("Location") != "/elsewhere" {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+	status, body, _ := s.gatedPage(ownerOnly("u1"), "/_mbongo/report/mtn/u1")
+	if status != http.StatusOK || strings.Contains(body, "All clients") {
+		t.Fatalf("its own report, without the link to every client: %d", status)
 	}
 }

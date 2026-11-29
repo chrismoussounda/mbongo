@@ -60,7 +60,7 @@
 
 {{define "client"}}{{template "head" (or .Report.Name .Report.Client)}}
 <header>
-  <p><a href="{{.Back}}">{{t "All clients"}}</a></p>
+  {{with .Back}}<p><a href="{{.}}">{{t "All clients"}}</a></p>{{end}}
   <h1>{{if .Report.Name}}{{.Report.Name}}{{else}}{{.Report.Client}}{{end}}</h1>
   <p class="muted">{{.OperatorName}} · <code>{{.Report.Client}}</code> · {{t "run %d, started %s" .Run.ID (day .Run.Started)}} ·
     {{t "%d calls, %d callbacks" .Report.Calls .Report.Callbacks}}</p>
