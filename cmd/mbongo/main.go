@@ -91,9 +91,13 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var owners admin.Owners
+	var (
+		owners admin.Owners
+		gate   report.Gate
+	)
 	if site != nil {
-		owners = site
+		owners, gate = site, site
+		phones.WithGate(site)
 	}
 	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune}
@@ -102,7 +106,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {
-		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, nil, logger)
+		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, gate, logger)
 	}}
 	if site != nil {
 		jobs = append(jobs, site.Prune)

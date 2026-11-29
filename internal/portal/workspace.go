@@ -45,6 +45,7 @@ type workspace struct {
 	Clients      []option
 	Rules        []rule
 	Reports      []clientReport
+	Phones       []phoneLink
 }
 
 func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
@@ -141,7 +142,10 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 	if ws.Rules, err = p.ownRules(ctx, ws); err != nil {
 		return ws, err
 	}
-	ws.Reports, err = p.reports(ctx, ws)
+	if ws.Reports, err = p.reports(ctx, ws); err != nil {
+		return ws, err
+	}
+	ws.Phones, err = p.phones(ctx, u)
 	return ws, err
 }
 

@@ -236,4 +236,6 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"(shared with every client)": "(commune à tous les clients)",
 	"Open the report":            "Ouvrir le rapport",
 	"New run":                    "Nouvelle session",
+	"The customers' phones, to approve or refuse what your app asks and read their SMS. Only the numbers your clients used show here, and only you can open them.": "Les téléphones des clients, pour accepter ou refuser ce que votre application demande et lire leurs SMS. Seuls les numéros utilisés par vos clients apparaissent ici, et personne d'autre ne peut les ouvrir.",
+	"None yet: a number shows here once your app asks it to pay or pays it.":                                                                                       "Aucun pour l'instant : un numéro apparaît ici dès que votre application lui demande de payer ou le paie.",
 }

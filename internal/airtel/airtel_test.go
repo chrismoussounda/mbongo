@@ -613,3 +613,20 @@ func TestMissingPINIsAMissingField(t *testing.T) {
 		t.Fatalf("%d %v", a.status, a.body)
 	}
 }
+
+func TestListsTheNumbersAnAppUsed(t *testing.T) {
+	e := setup(t)
+	mine, theirs := e.merchant(airtel.App{Name: "mine"}), e.merchant(airtel.App{Name: "theirs"})
+	e.customer("055000001", 500)
+	e.customer("055000002", 500)
+	mine.post("/merchant/v1/payments/", collection("055000002", "a", 100))
+	mine.post("/merchant/v1/payments/", collection("055000001", "b", 100))
+	mine.post("/merchant/v1/payments/", collection("055000001", "c", 100))
+	numbers, err := e.svc.Numbers(e.ctx, mine.app.ClientID)
+	if err != nil || strings.Join(numbers, ",") != "055000001,055000002" {
+		t.Fatalf("%v %v", numbers, err)
+	}
+	if numbers, _ := e.svc.Numbers(e.ctx, theirs.app.ClientID); len(numbers) != 0 {
+		t.Fatalf("another app: %v", numbers)
+	}
+}

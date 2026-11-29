@@ -6,7 +6,8 @@ user, or an Airtel app.
 
 - **Page:** `/_mbongo/report/` lists the clients of the current run with their errors and warnings;
   each one opens a page with its findings, the calls behind each finding, and its whole traffic. Like
-  the phone pages, it is open to anyone who can reach Mbongo.
+  the phone pages, it is open to anyone who can reach Mbongo. On the public demo the list is closed
+  and each client's page opens only for its owner, from the workspace.
 - **JSON:** `GET /_mbongo/report` on the admin API (`MBONGO_ADMIN_TOKEN`). It always answers 200,
   whatever it finds, so a test reads the counts:
 

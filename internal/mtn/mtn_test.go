@@ -517,3 +517,16 @@ func TestExpiredTokensArePurged(t *testing.T) {
 		t.Fatalf("expired tokens survived: %d left, %v", count(), err)
 	}
 }
+
+func TestListsTheNumbersAnAPIUserUsed(t *testing.T) {
+	e := setup(t)
+	mine, theirs := e.merchant("sandbox"), e.merchant("sandbox")
+	_ = mine.requestToPay(ref1, pay("46733123453", "10", "EUR"), nil)
+	numbers, err := e.svc.Numbers(e.ctx, mine.user)
+	if err != nil || len(numbers) != 1 || numbers[0] != "46733123453" {
+		t.Fatalf("%v %v", numbers, err)
+	}
+	if numbers, _ := e.svc.Numbers(e.ctx, theirs.user); len(numbers) != 0 {
+		t.Fatalf("another API user: %v", numbers)
+	}
+}

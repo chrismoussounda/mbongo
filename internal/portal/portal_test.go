@@ -22,6 +22,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/clock"
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/portal"
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
@@ -68,6 +69,8 @@ type site struct {
 	p       *portal.Portal
 	rules   *faults.Injector
 	journal *report.Recorder
+	books   *bank.Bank
+	am      *airtel.Service
 }
 
 func newSite(t *testing.T) *site {
@@ -104,7 +107,7 @@ func newSite(t *testing.T) *site {
 	}
 	mux := http.NewServeMux()
 	p.Routes(mux)
-	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules, journal: journal}
+	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules, journal: journal, books: books, am: am}
 }
 
 func (s *site) do(method, target string, cookies []*http.Cookie, origin string) *httptest.ResponseRecorder {
@@ -472,5 +475,83 @@ func TestStartsARunForItsOwnClientsOnly(t *testing.T) {
 	}
 	if all, _ := s.journal.Runs(context.Background(), report.Scope{}); len(all) != 2 {
 		t.Errorf("runs after bob: %+v", all)
+	}
+}
+
+func (s *site) collect(clientID, secret, msisdn string) {
+	s.t.Helper()
+	mux := http.NewServeMux()
+	s.am.Routes(mux)
+	call := func(path, token string, body any) map[string]any {
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(raw)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Country", "CG")
+		r.Header.Set("X-Currency", "XAF")
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	token := call("/auth/oauth2/token", "", map[string]string{"client_id": clientID, "client_secret": secret,
+		"grant_type": "client_credentials"})["access_token"].(string)
+	call("/merchant/v1/payments/", token, map[string]any{"reference": "Order 7",
+		"subscriber":  map[string]string{"country": "CG", "currency": "XAF", "msisdn": msisdn},
+		"transaction": map[string]any{"amount": 100, "country": "CG", "currency": "XAF", "id": "t-" + msisdn}})
+}
+
+func TestOpensPhonesAndReportsToTheirOwnerOnly(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	if _, err := s.books.OpenCustomer(context.Background(), bank.Airtel, "055000001", "XAF", 500); err != nil {
+		t.Fatal(err)
+	}
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {"Alice app"}})
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	keys := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code></td><td><code>([^<]+)</code>`).FindStringSubmatch(page)
+	if keys == nil || !strings.Contains(page, "None yet") {
+		t.Fatalf("new app:\n%s", page)
+	}
+	s.collect(keys[1], keys[2], "055000001")
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, `href="/_mbongo/phone/airtel/055000001">Airtel · 055000001`) {
+		t.Errorf("phone not listed:\n%s", page)
+	}
+
+	request := func(cookies []*http.Cookie, method string) *http.Request {
+		r := httptest.NewRequest(method, "/", nil)
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		return r
+	}
+	sim := []phone.SIM{{Operator: bank.Airtel, Number: "055000001"}}
+	if !s.p.SeesPhone(request(alice, http.MethodGet), sim) || !s.p.SeesClient(request(alice, http.MethodGet), "airtel", keys[1]) {
+		t.Error("alice can't open her own phone and report")
+	}
+	if s.p.SeesPhone(request(alice, http.MethodGet), []phone.SIM{{Operator: bank.MTN, Number: "055000001"}}) {
+		t.Error("the same number at another operator")
+	}
+	s.gh.id, s.gh.login = 7, "bob"
+	bob := []*http.Cookie{s.signIn()}
+	for _, who := range [][]*http.Cookie{bob, nil} {
+		if s.p.SeesPhone(request(who, http.MethodGet), sim) || s.p.SeesClient(request(who, http.MethodGet), "airtel", keys[1]) {
+			t.Errorf("%v opens alice's phone or report", who)
+		}
+	}
+
+	w := httptest.NewRecorder()
+	s.p.Refuse(w, request(nil, http.MethodGet))
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/_mbongo/account/" {
+		t.Errorf("a refused page: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = httptest.NewRecorder()
+	s.p.Refuse(w, request(nil, http.MethodPost))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("a refused form: %d", w.Code)
 	}
 }

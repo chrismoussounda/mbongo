@@ -104,7 +104,7 @@
 </section>
 
 {{with .Reports}}
-<section class="card ws">
+<section class="card ws" id="reports">
   <h2>{{t "Reports"}}</h2>
   <p class="muted">{{t "What each client's integration got wrong, run by run. A new run starts that client's report afresh and leaves everyone else's alone."}}</p>
   <div class="scroll"><table>
@@ -113,6 +113,16 @@
   </table></div>
 </section>
 {{end}}
+
+<section class="card ws" id="phones">
+  <h2>{{t "Phones"}}</h2>
+  <p class="muted">{{t "The customers' phones, to approve or refuse what your app asks and read their SMS. Only the numbers your clients used show here, and only you can open them."}}</p>
+  {{with .Phones}}
+  <ul class="phones">{{range .}}<li><a href="{{.URL}}">{{.Operator}} · {{.Number}}</a></li>{{end}}</ul>
+  {{else}}
+  <p class="muted">{{t "None yet: a number shows here once your app asks it to pay or pays it."}}</p>
+  {{end}}
+</section>
 
 <section class="card ws">
   <h2>{{t "Workspace token"}}</h2>
@@ -133,8 +143,8 @@
 <section class="card ws">
   <h2>{{t "Then"}}</h2>
   <ul>
-    <li><a href="/_mbongo/phone/">{{t "Phones"}}</a>{{t ": approve or refuse the payments your app asks for."}}</li>
-    <li><a href="/_mbongo/report/">{{t "Report"}}</a>{{t ": what your integration got wrong."}}</li>
+    <li><a href="#phones">{{t "Phones"}}</a>{{t ": approve or refuse the payments your app asks for."}}</li>
+    <li><a href="#reports">{{t "Report"}}</a>{{t ": what your integration got wrong."}}</li>
     <li><a href="/docs/">{{t "Docs"}}</a>{{t ": every call Mbongo answers, and the failures it can fake."}}</li>
   </ul>
 </section>

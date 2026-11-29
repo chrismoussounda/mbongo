@@ -105,6 +105,23 @@ func (s *Service) SetAutoApprove(ctx context.Context, user string, on bool) erro
 	return nil
 }
 
+func (s *Service) Numbers(ctx context.Context, client string) ([]string, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT DISTINCT party_id FROM mtn_requests WHERE api_user = ? ORDER BY party_id`, client)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	numbers := []string{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, n)
+	}
+	return numbers, rows.Err()
+}
+
 func (s *Service) WithFaults(in *faults.Injector) *Service {
 	s.faults = in
 	return s
