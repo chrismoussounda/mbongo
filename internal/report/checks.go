@@ -3,6 +3,8 @@ package report
 import (
 	"context"
 	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 // Severities: an error loses or double-moves money, or leaves it unaccounted for; a warning is
@@ -29,6 +31,8 @@ type Finding struct {
 	Reference string  `json:"reference,omitempty"`
 	Message   string  `json:"message"`
 	Calls     []int64 `json:"calls,omitempty"`
+	// Text is Message before translation, for the page; the JSON keeps the English.
+	Text i18n.Phrase `json:"-"`
 }
 
 type Target struct {
@@ -201,7 +205,8 @@ func (rec *Recorder) Build(ctx context.Context, run int64, ledgers map[string]Le
 			}
 			r.Findings = append(r.Findings, found...)
 		}
-		for _, f := range r.Findings {
+		for i, f := range r.Findings {
+			r.Findings[i].Message = f.Text.String()
 			if f.Severity == Error {
 				r.Errors++
 			} else {

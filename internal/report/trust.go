@@ -2,8 +2,9 @@ package report
 
 import (
 	"context"
-	"fmt"
 	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 func trust(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
@@ -40,7 +41,7 @@ func trustedCallback(p *payment) (Finding, bool) {
 	}
 	return Finding{Check: "callback_trusted", Group: Trust, Severity: Warning, Reference: p.reference,
 		Calls: ids(p.first()),
-		Message: fmt.Sprintf("The callback said the %s %s succeeded and no status call followed. Anyone can post to a callback URL: ask for the status before handing anything over.",
+		Text: i18n.P("The callback said the %s %s succeeded and no status call followed. Anyone can post to a callback URL: ask for the status before handing anything over.",
 			p.operation, p.reference)}, true
 }
 
@@ -53,19 +54,19 @@ func unfollowed(p *payment) (Finding, bool) {
 	if known := p.learned(farFuture); known == p.final {
 		return Finding{}, false
 	}
-	how := "never asked for its status, and no callback reached it"
+	how := i18n.P("never asked for its status, and no callback reached it")
 	if last, ok := lastStatus(p); ok {
-		how = fmt.Sprintf("stopped asking after %s, when it was still pending", human(last.At.Sub(p.first().At)))
+		how = i18n.P("stopped asking after %s, when it was still pending", human(last.At.Sub(p.first().At)))
 	}
 	if p.final == Successful {
 		return Finding{Check: "money_unconfirmed", Group: Trust, Severity: Error, Reference: p.reference,
 			Calls: ids(p.first()),
-			Message: fmt.Sprintf("The %s %s succeeded, but the client %s. The money moved and the client's books may not show it.",
+			Text: i18n.P("The %s %s succeeded, but the client %s. The money moved and the client's books may not show it.",
 				p.operation, p.reference, how)}, true
 	}
 	return Finding{Check: "failure_unseen", Group: Trust, Severity: Warning, Reference: p.reference,
 		Calls: ids(p.first()),
-		Message: fmt.Sprintf("The %s %s failed, but the client %s. Whatever waits on it may wait for good.",
+		Text: i18n.P("The %s %s failed, but the client %s. Whatever waits on it may wait for good.",
 			p.operation, p.reference, how)}, true
 }
 
@@ -80,7 +81,7 @@ func refusalUnseen(p *payment) (Finding, bool) {
 		if c.At.After(last.At) {
 			return Finding{Check: "refusal_unseen", Group: Trust, Severity: Warning, Reference: p.reference,
 				Calls: ids(last, c),
-				Message: fmt.Sprintf("The %s %s was refused in its answer, yet the client asked for its status afterwards: it took the refusal for a payment in progress. Read the answer's result code, and mark the order failed at once.",
+				Text: i18n.P("The %s %s was refused in its answer, yet the client asked for its status afterwards: it took the refusal for a payment in progress. Read the answer's result code, and mark the order failed at once.",
 					p.operation, p.reference)}, true
 		}
 	}

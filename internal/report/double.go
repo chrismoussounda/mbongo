@@ -2,8 +2,9 @@ package report
 
 import (
 	"context"
-	"fmt"
 	"strings"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 func doubleMoney(_ context.Context, t *traffic, _ Ledger) ([]Finding, error) {
@@ -41,8 +42,8 @@ func paidTwice(t *traffic) []Finding {
 		}
 		found = append(found, Finding{Check: "order_paid_twice", Group: DoubleMoney, Severity: Error,
 			Reference: ps[1].reference, Calls: ids(calls...),
-			Message: fmt.Sprintf("Order %q went through %d times as a %s (references %s): the money moved more than once.",
-				ps[0].first().Order, len(ps), direction(ps[0].operation), strings.Join(refs, ", "))})
+			Text: i18n.P("Order %q went through %d times as a %s (references %s): the money moved more than once.",
+				ps[0].first().Order, len(ps), i18n.P(direction(ps[0].operation)), strings.Join(refs, ", "))})
 	}
 	return found
 }
@@ -85,13 +86,13 @@ func lostAnswerRetried(t *traffic) []Finding {
 			if next.Reference == lost.Reference || checked {
 				break
 			}
-			answer := "no answer"
+			answer := i18n.P("no answer")
 			if lost.Status != 0 {
-				answer = fmt.Sprintf("HTTP %d", lost.Status)
+				answer = i18n.P("HTTP %d", lost.Status)
 			}
 			found = append(found, Finding{Check: "lost_answer_new_reference", Group: DoubleMoney, Severity: Error,
 				Reference: next.Reference, Calls: ids(lost, next),
-				Message: fmt.Sprintf("The %s %s got %s, then was sent again with a new reference %s without asking for the status of the first. The first may have gone through: retry with the same reference, or ask its status first.",
+				Text: i18n.P("The %s %s got %s, then was sent again with a new reference %s without asking for the status of the first. The first may have gone through: retry with the same reference, or ask its status first.",
 					lost.Operation, lost.Reference, answer, next.Reference)})
 			break
 		}
@@ -114,7 +115,7 @@ func failedRetriedWithSameReference(t *traffic) []Finding {
 			}
 			found = append(found, Finding{Check: "failed_retried_same_reference", Group: group, Severity: Warning,
 				Reference: p.reference, Calls: ids(p.first(), again),
-				Message: fmt.Sprintf("The %s %s had failed and was sent again with the same reference. A new attempt needs a new reference; the operator refuses the old one as a duplicate.",
+				Text: i18n.P("The %s %s had failed and was sent again with the same reference. A new attempt needs a new reference; the operator refuses the old one as a duplicate.",
 					p.operation, p.reference)})
 			break
 		}

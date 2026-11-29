@@ -73,7 +73,7 @@
   {{range .Findings}}
   <article class="finding {{.Severity}}">
     <p class="what"><span class="badge {{.Severity}}">{{t .Severity}}</span> <code>{{.Check}}</code>{{with .Reference}} · <code>{{.}}</code>{{end}}</p>
-    <p>{{.Message}}</p>
+    <p>{{tp .Text}}</p>
     {{with .Calls}}<ul class="evidence">{{range .}}<li><code>{{clock .At}} {{.Method}} {{.Path}} → {{if .Status}}{{.Status}}{{else}}{{t "no answer"}}{{end}}{{with .Fault}} ({{t "rule"}}: {{.}}){{end}}</code></li>{{end}}</ul>{{end}}
   </article>
   {{else}}

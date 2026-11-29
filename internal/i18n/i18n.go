@@ -41,7 +41,8 @@ func (l Lang) Other() Lang {
 	return FR
 }
 
-// T translates msg, then formats it with args when there are any.
+// T translates msg, then formats it with args when there are any. A Phrase among the args is
+// translated too.
 func (l Lang) T(msg string, args ...any) string {
 	if l == FR {
 		if fr, ok := french[msg]; ok {
@@ -51,8 +52,25 @@ func (l Lang) T(msg string, args ...any) string {
 	if len(args) == 0 {
 		return msg
 	}
-	return fmt.Sprintf(msg, args...)
+	shown := make([]any, len(args))
+	for i, a := range args {
+		if p, ok := a.(Phrase); ok {
+			a = l.T(p.Msg, p.Args...)
+		}
+		shown[i] = a
+	}
+	return fmt.Sprintf(msg, shown...)
 }
+
+// Phrase is text kept untranslated until a page shows it; its String is the English.
+type Phrase struct {
+	Msg  string
+	Args []any
+}
+
+func P(msg string, args ...any) Phrase { return Phrase{Msg: msg, Args: args} }
+
+func (p Phrase) String() string { return EN.T(p.Msg, p.Args...) }
 
 // HTML translates msg, which may hold markup, and fills it with args escaped as text. Only the
 // catalog's own strings are trusted as HTML.
@@ -102,6 +120,7 @@ func Funcs(l Lang) template.FuncMap {
 	return template.FuncMap{
 		"t":     func(msg string, args ...any) string { return l.T(msg, args...) },
 		"th":    l.HTML,
+		"tp":    func(p Phrase) string { return l.T(p.Msg, p.Args...) },
 		"lang":  func() string { return string(l) },
 		"other": func() string { return string(l.Other()) },
 	}

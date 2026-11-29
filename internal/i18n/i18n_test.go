@@ -73,19 +73,28 @@ func TestSwitchSetsTheCookieAndStaysOnTheSite(t *testing.T) {
 	}
 }
 
-// Every text a template translates has a French entry, so a page never shows English by accident.
+// Every text a template or a Phrase translates has a French entry, so a page never shows English by accident.
 func TestEveryTemplateTextHasAFrenchEntry(t *testing.T) {
+	phrase := regexp.MustCompile(`i18n\.P\(("(?:[^"\\]|\\.)*")`)
 	call := regexp.MustCompile(`\{\{-?\s*th?\s+("(?:[^"\\]|\\.)*")`)
 	root := filepath.Join("..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
+		if err != nil || d.IsDir() {
 			return err
+		}
+		pattern := call
+		switch {
+		case strings.HasSuffix(path, ".html"):
+		case strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go"):
+			pattern = phrase
+		default:
+			return nil
 		}
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		for _, m := range call.FindAllStringSubmatch(string(body), -1) {
+		for _, m := range pattern.FindAllStringSubmatch(string(body), -1) {
 			msg, err := strconv.Unquote(m[1])
 			if err != nil {
 				t.Errorf("%s: %s: %v", path, m[1], err)
