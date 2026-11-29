@@ -23,6 +23,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/portal"
+	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
 type fakeGitHub struct {
@@ -60,12 +61,13 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 }
 
 type site struct {
-	t     *testing.T
-	mux   *http.ServeMux
-	clock *clock.Manual
-	gh    *fakeGitHub
-	p     *portal.Portal
-	rules *faults.Injector
+	t       *testing.T
+	mux     *http.ServeMux
+	clock   *clock.Manual
+	gh      *fakeGitHub
+	p       *portal.Portal
+	rules   *faults.Injector
+	journal *report.Recorder
 }
 
 func newSite(t *testing.T) *site {
@@ -90,15 +92,19 @@ func newSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
+	journal, err := report.New(ctx, books.DB(), c, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := portal.New(ctx, books.DB(), c, portal.Config{ClientID: "id", ClientSecret: "secret",
 		AuthorizeURL: gh.URL + "/login/oauth/authorize", TokenURL: gh.URL + "/login/oauth/access_token", UserURL: gh.URL + "/user"},
-		momo, am, rules, logger)
+		momo, am, rules, journal, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	p.Routes(mux)
-	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules}
+	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules, journal: journal}
 }
 
 func (s *site) do(method, target string, cookies []*http.Cookie, origin string) *httptest.ResponseRecorder {
@@ -206,7 +212,7 @@ func TestSessionsEndAfterAWeek(t *testing.T) {
 }
 
 func TestNeedsTheGitHubApp(t *testing.T) {
-	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil, nil); err == nil {
+	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil, nil, nil); err == nil {
 		t.Error("started without a client id and secret")
 	}
 }
@@ -437,5 +443,34 @@ func TestAddsFaultRulesForItsOwnClientsOnly(t *testing.T) {
 	remove(alice)
 	if left, _ := s.rules.List(context.Background()); len(left) != 0 {
 		t.Fatalf("alice's rule stays: %+v", left)
+	}
+}
+
+func TestStartsARunForItsOwnClientsOnly(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	alice := []*http.Cookie{s.signIn()}
+	s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, url.Values{"name": {"Alice app"}})
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	id := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	if id == nil || !strings.Contains(page, `href="/_mbongo/report/airtel/`+id[1]+`"`) {
+		t.Fatalf("no report link:\n%s", page)
+	}
+	start := func(who []*http.Cookie) *httptest.ResponseRecorder {
+		return s.post(http.MethodPost, "/_mbongo/account/runs", who, here, url.Values{"client": {"airtel " + id[1]}})
+	}
+	if w := start(alice); w.Code != http.StatusSeeOther {
+		t.Fatalf("new run: %d %s", w.Code, w.Body)
+	}
+	runs, _ := s.journal.Runs(context.Background(), report.Scope{Operator: "airtel", Client: id[1]})
+	if len(runs) != 2 || runs[0].Client != id[1] {
+		t.Fatalf("runs: %+v", runs)
+	}
+	s.gh.id, s.gh.login = 7, "bob"
+	if w := start([]*http.Cookie{s.signIn()}); w.Code != http.StatusBadRequest {
+		t.Errorf("bob starts a run for alice's app: %d", w.Code)
+	}
+	if all, _ := s.journal.Runs(context.Background(), report.Scope{}); len(all) != 2 {
+		t.Errorf("runs after bob: %+v", all)
 	}
 }

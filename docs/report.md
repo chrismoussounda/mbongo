@@ -34,7 +34,7 @@ those for everyone, and `GET /_mbongo/report` reads its newest one. Mbongo keeps
 each client, and of everyone, and forgets older ones with their traffic.
 
 On the public demo, a workspace token works on these three routes for its own clients, and must
-name one.
+name one; the workspace page starts a new run per client too.
 
 ## Checks
 

@@ -44,6 +44,7 @@ type workspace struct {
 	Airtel       []app
 	Clients      []option
 	Rules        []rule
+	Reports      []clientReport
 }
 
 func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
@@ -55,6 +56,7 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/auto-approve", p.signedIn(p.autoApprove))
 	mux.HandleFunc("POST /_mbongo/account/rules", p.signedIn(p.addRule))
 	mux.HandleFunc("POST /_mbongo/account/rules/remove", p.signedIn(p.removeRule))
+	mux.HandleFunc("POST /_mbongo/account/runs", p.signedIn(p.newRun))
 }
 
 // signedIn also refuses forms posted from another site; the Lax cookie already stops most.
@@ -136,7 +138,10 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 		}
 	}
 	ws.Clients = clientOptions(ws)
-	ws.Rules, err = p.ownRules(ctx, ws)
+	if ws.Rules, err = p.ownRules(ctx, ws); err != nil {
+		return ws, err
+	}
+	ws.Reports, err = p.reports(ctx, ws)
 	return ws, err
 }
 

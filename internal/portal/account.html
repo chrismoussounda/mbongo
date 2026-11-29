@@ -103,9 +103,20 @@
   {{end}}
 </section>
 
+{{with .Reports}}
+<section class="card ws">
+  <h2>{{t "Reports"}}</h2>
+  <p class="muted">{{t "What each client's integration got wrong, run by run. A new run starts that client's report afresh and leaves everyone else's alone."}}</p>
+  <div class="scroll"><table>
+    <thead><tr><th>{{t "Client"}}</th><th>{{t "Current run"}}</th><th></th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Label}}</td><td class="num">{{.Run.ID}}{{if not .Run.Client}} <span class="muted">{{t "(shared with every client)"}}</span>{{end}}</td><td><a href="{{.URL}}">{{t "Open the report"}}</a></td><td><form method="post" action="/_mbongo/account/runs"><input type="hidden" name="client" value="{{.Value}}"><button type="submit">{{t "New run"}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+
 <section class="card ws">
   <h2>{{t "Workspace token"}}</h2>
-  <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules)."}}</p>
+  <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules, start report runs)."}}</p>
   {{with .NewToken}}
   <div class="once" role="status">
     <p><strong>{{t "Copy it now: it will not be shown again."}}</strong></p>
