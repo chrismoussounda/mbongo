@@ -29,6 +29,25 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 	}
 }
 
+func (s *Service) caller(r *http.Request, _ []byte) string {
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/token/"):
+		id, _, _ := r.BasicAuth()
+		return id
+	case strings.HasPrefix(r.URL.Path, "/v1_0/apiuser"):
+		if id := r.PathValue("id"); id != "" {
+			return id
+		}
+		return r.Header.Get("X-Reference-Id")
+	}
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	user, _, _, err := s.store.token(r.Context(), token)
+	if err != nil {
+		return ""
+	}
+	return user
+}
+
 func (s *Service) authorized(product string, next func(http.ResponseWriter, *http.Request, apiUser)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("Ocp-Apim-Subscription-Key")

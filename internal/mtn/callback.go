@@ -17,7 +17,7 @@ func (s *Service) notify(req request) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	rule, _, err := s.faults.Take(ctx, "mtn", faults.Callback, req.PartyID)
+	rule, _, err := s.faults.Take(ctx, "mtn", faults.Callback, req.APIUser, req.PartyID)
 	cancel()
 	if err != nil {
 		s.logger.Error("callback rule", "err", err)

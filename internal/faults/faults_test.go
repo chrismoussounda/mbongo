@@ -2,6 +2,7 @@ package faults_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -28,7 +29,12 @@ func setup(t *testing.T) (*faults.Injector, context.Context) {
 
 func take(t *testing.T, in *faults.Injector, operator, operation, phone string) string {
 	t.Helper()
-	r, found, err := in.Take(context.Background(), operator, operation, phone)
+	return takeFor(t, in, operator, operation, "", phone)
+}
+
+func takeFor(t *testing.T, in *faults.Injector, operator, operation, client, phone string) string {
+	t.Helper()
+	r, found, err := in.Take(context.Background(), operator, operation, client, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +108,7 @@ func TestUnknownFaultAndClearAll(t *testing.T) {
 		t.Fatalf("%+v", rules)
 	}
 	var none *faults.Injector
-	if _, found, err := none.Take(ctx, "mtn", "", ""); found || err != nil {
+	if _, found, err := none.Take(ctx, "mtn", "", "", ""); found || err != nil {
 		t.Fatal("a nil injector fails nothing")
 	}
 }
@@ -142,5 +148,48 @@ func TestCallbackRulesStayApart(t *testing.T) {
 	}
 	if _, err := in.Add(ctx, faults.Rule{Operator: "mtn", Operation: "transfer", Fault: faults.CallbackTwice}); err == nil {
 		t.Fatal("a callback fault on a request")
+	}
+}
+
+func TestARuleForOneClientLeavesTheOthersAlone(t *testing.T) {
+	in, ctx := setup(t)
+	if _, err := in.Add(ctx, faults.Rule{Operator: "airtel", Client: "a", Fault: faults.Maintenance, Times: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if got := takeFor(t, in, "airtel", "collection", "b", "055"); got != "" {
+		t.Fatalf("client b got a's rule: %q", got)
+	}
+	if got := takeFor(t, in, "airtel", "collection", "", "055"); got != "" {
+		t.Fatalf("an unknown caller got a's rule: %q", got)
+	}
+	if got := takeFor(t, in, "airtel", "collection", "a", "055"); got != faults.Maintenance {
+		t.Fatalf("client a: %q", got)
+	}
+	_, _ = in.Add(ctx, faults.Rule{Operator: "airtel", Fault: faults.RateLimited, Times: 0})
+	if got := takeFor(t, in, "airtel", "collection", "b", "055"); got != faults.RateLimited {
+		t.Fatalf("a rule for every client: %q", got)
+	}
+	if got := takeFor(t, in, "airtel", "collection", "a", "055"); got != faults.Maintenance {
+		t.Fatalf("a's own rule goes first: %q", got)
+	}
+}
+
+func TestRefusesARuleThatCouldNeverApply(t *testing.T) {
+	in, ctx := setup(t)
+	for _, r := range []faults.Rule{
+		{Operator: "orange", Fault: faults.Slow},
+		{Operator: "mtn", Operation: "cashout", Fault: faults.Slow},
+		{Operator: "mtn", Fault: faults.Ambiguous},
+		{Operator: "mtn", Fault: faults.Slow, Times: -1},
+		{Operator: "mtn", Fault: faults.Slow, Delay: -time.Second},
+	} {
+		var bad faults.Invalid
+		if _, err := in.Add(ctx, r); !errors.As(err, &bad) || bad.Reason == "" {
+			t.Errorf("%+v: %v", r, err)
+		}
+	}
+	r, err := in.Add(ctx, faults.Rule{Operator: "mtn", Fault: faults.Slow})
+	if err != nil || r.Delay != faults.DefaultSlow {
+		t.Fatalf("%+v %v", r, err)
 	}
 }

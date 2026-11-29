@@ -121,3 +121,18 @@ func TestAirtelRefusalsAndLostAnswer(t *testing.T) {
 		t.Fatalf("the payment was made all the same: %v", s.body)
 	}
 }
+
+func TestARuleForOneAppLeavesTheOthersAlone(t *testing.T) {
+	e := setup(t)
+	mine, theirs := e.merchant(airtel.App{Name: "mine"}), e.merchant(airtel.App{Name: "theirs"})
+	e.rule(faults.Rule{Client: mine.app.ClientID, Fault: faults.Maintenance, Times: 2})
+	if a := theirs.get("/standard/v1/users/balance"); a.status != http.StatusOK {
+		t.Fatalf("the other app: %d %v", a.status, a.body)
+	}
+	if a := mine.get("/standard/v1/users/balance"); a.status != http.StatusServiceUnavailable {
+		t.Fatalf("the app the rule names: %d %v", a.status, a.body)
+	}
+	if a := e.token(mine.app.ClientID, &mine.app.ClientSecret); a.status != http.StatusServiceUnavailable {
+		t.Fatalf("its token call: %d %v", a.status, a.body)
+	}
+}

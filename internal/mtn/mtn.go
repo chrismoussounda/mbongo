@@ -114,7 +114,7 @@ func (s *Service) WithFaults(in *faults.Injector) *Service {
 // apiuser, token, balance, accountholder, a payment operation, or status.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h http.HandlerFunc) {
-		mux.Handle(pattern, s.journal.Wrap("mtn", operation, s.describe, s.faults.Wrap("mtn", operation, answers{}, h)))
+		mux.Handle(pattern, s.journal.Wrap("mtn", operation, s.describe, s.faults.Wrap("mtn", operation, answers{}, s.caller, h)))
 	}
 	handle("POST /v1_0/apiuser", "apiuser", s.createAPIUser)
 	handle("GET /v1_0/apiuser/{id}", "apiuser", s.getAPIUser)

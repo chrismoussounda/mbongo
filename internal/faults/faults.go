@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/migrate"
@@ -44,24 +45,38 @@ const (
 // Callback is the operation callback rules match.
 const Callback = "callback"
 
-var (
-	ErrUnknownFault = errors.New("faults: unknown fault")
-	ErrNotFound     = errors.New("faults: no such rule")
-	ErrOperation    = errors.New("faults: callback faults go with the callback operation, and only they do")
+var ErrNotFound = errors.New("faults: no such rule")
+
+type Invalid struct{ Reason string }
+
+func (e Invalid) Error() string { return "faults: " + e.Reason }
+
+// Operations lists the operations a rule can name, as each operator's Routes call them.
+var Operations = map[string][]string{
+	"mtn": {"apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance",
+		"accountholder", Callback},
+	"airtel": {"token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance",
+		"user", Callback},
+}
+
+const (
+	DefaultSlow = 30 * time.Second
+	DefaultLate = time.Minute
 )
 
 var callbackFaults = map[string]bool{CallbackTwice: true, CallbackLate: true, CallbackNever: true,
 	CallbackBeforeAnswer: true}
 
-var known = map[string]bool{AnswerLost: true, ErrorAfterMoney: true, Slow: true, RateLimited: true,
-	Maintenance: true, TokenRevoked: true, Stuck: true, Ambiguous: true, CallbackTwice: true,
-	CallbackLate: true, CallbackNever: true, CallbackBeforeAnswer: true}
+// Faults lists every fault, in the order docs/faults.md gives them.
+var Faults = []string{AnswerLost, ErrorAfterMoney, Slow, RateLimited, Maintenance, TokenRevoked, Stuck, Ambiguous,
+	CallbackNever, CallbackTwice, CallbackLate, CallbackBeforeAnswer}
 
-// Rule applies Fault to the operator's requests that match Operation and Phone (empty matches
-// any), Times times, or until cleared when Times is 0.
+// Rule applies Fault to the operator's requests that match Client, Operation and Phone (empty
+// matches any), Times times, or until cleared when Times is 0.
 type Rule struct {
 	ID        int64         `json:"id"`
 	Operator  string        `json:"operator"`
+	Client    string        `json:"client,omitempty"`
 	Operation string        `json:"operation,omitempty"`
 	Phone     string        `json:"phone,omitempty"`
 	Fault     string        `json:"fault"`
@@ -89,36 +104,44 @@ CREATE TABLE fault_rules (
 );
 `
 
+const clientColumn = `ALTER TABLE fault_rules ADD COLUMN client TEXT NOT NULL DEFAULT '';`
+
 // Injector keeps the rules. A nil Injector never fails anything.
 type Injector struct {
 	db *sql.DB
 }
 
 func New(ctx context.Context, db *sql.DB) (*Injector, error) {
-	if err := migrate.Run(ctx, db, "faults", []string{schema}); err != nil {
+	if err := migrate.Run(ctx, db, "faults", []string{schema, clientColumn}); err != nil {
 		return nil, err
 	}
 	return &Injector{db: db}, nil
 }
 
-// Add saves a rule. A callback fault always goes with the callback operation, so a rule for
-// requests is never used up by a callback, nor the other way round.
+// Add saves a rule, or refuses one that could never apply with an Invalid. A callback fault
+// always goes with the callback operation, so a rule for requests is never used up by a
+// callback, nor the other way round.
 func (in *Injector) Add(ctx context.Context, r Rule) (Rule, error) {
-	if !known[r.Fault] {
-		return r, ErrUnknownFault
-	}
 	if callbackFaults[r.Fault] && r.Operation == "" {
 		r.Operation = Callback
 	}
-	if callbackFaults[r.Fault] != (r.Operation == Callback) {
-		return r, ErrOperation
+	if err := check(r); err != nil {
+		return r, err
+	}
+	if r.Delay == 0 {
+		switch r.Fault {
+		case Slow:
+			r.Delay = DefaultSlow
+		case CallbackLate:
+			r.Delay = DefaultLate
+		}
 	}
 	remaining := r.Times
 	if remaining == 0 {
 		remaining = -1
 	}
-	res, err := in.db.ExecContext(ctx, `INSERT INTO fault_rules (operator, operation, phone, fault, delay_ms, remaining)
-		VALUES (?, ?, ?, ?, ?, ?)`, r.Operator, r.Operation, r.Phone, r.Fault, r.Delay.Milliseconds(), remaining)
+	res, err := in.db.ExecContext(ctx, `INSERT INTO fault_rules (operator, client, operation, phone, fault, delay_ms, remaining)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, r.Operator, r.Client, r.Operation, r.Phone, r.Fault, r.Delay.Milliseconds(), remaining)
 	if err != nil {
 		return r, err
 	}
@@ -126,9 +149,31 @@ func (in *Injector) Add(ctx context.Context, r Rule) (Rule, error) {
 	return r, err
 }
 
+func check(r Rule) error {
+	ops, ok := Operations[r.Operator]
+	switch {
+	case !ok:
+		return Invalid{"operator must be mtn or airtel"}
+	case !slices.Contains(Faults, r.Fault):
+		return Invalid{"unknown fault; see docs/faults.md"}
+	case r.Fault == Ambiguous && r.Operator != "airtel":
+		return Invalid{"ambiguous is Airtel's TA status; MTN has none"}
+	case r.Operation != "" && !slices.Contains(ops, r.Operation):
+		return Invalid{"unknown operation for this operator; see docs/faults.md"}
+	case callbackFaults[r.Fault] != (r.Operation == Callback):
+		return Invalid{"callback faults take the operation callback, other faults another one"}
+	case r.Times < 0:
+		return Invalid{"times must be 0 (until cleared) or more"}
+	case r.Delay < 0:
+		return Invalid{"delaySeconds can't be negative"}
+	}
+	return nil
+}
+
+const columns = "id, operator, client, operation, phone, fault, delay_ms, remaining"
+
 func (in *Injector) List(ctx context.Context) ([]Rule, error) {
-	rows, err := in.db.QueryContext(ctx, `SELECT id, operator, operation, phone, fault, delay_ms, remaining
-		FROM fault_rules ORDER BY id`)
+	rows, err := in.db.QueryContext(ctx, "SELECT "+columns+" FROM fault_rules ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -142,6 +187,14 @@ func (in *Injector) List(ctx context.Context) ([]Rule, error) {
 		rules = append(rules, r)
 	}
 	return rules, rows.Err()
+}
+
+func (in *Injector) Get(ctx context.Context, id int64) (Rule, error) {
+	r, err := scan(in.db.QueryRowContext(ctx, "SELECT "+columns+" FROM fault_rules WHERE id = ?", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
 }
 
 // Remove deletes one rule, or all of them when id is 0.
@@ -161,8 +214,9 @@ func (in *Injector) Remove(ctx context.Context, id int64) error {
 }
 
 // Take uses up one application of the oldest rule matching the request, if any. A rule naming
-// a phone or an operation goes before one that matches anything.
-func (in *Injector) Take(ctx context.Context, operator, operation, phone string) (Rule, bool, error) {
+// a client, a phone or an operation goes before one that matches anything. client is empty
+// when the request carries no credentials Mbongo knows.
+func (in *Injector) Take(ctx context.Context, operator, operation, client, phone string) (Rule, bool, error) {
 	if in == nil {
 		return Rule{}, false, nil
 	}
@@ -171,11 +225,11 @@ func (in *Injector) Take(ctx context.Context, operator, operation, phone string)
 		return Rule{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	r, err := scan(tx.QueryRowContext(ctx, `SELECT id, operator, operation, phone, fault, delay_ms, remaining
-		FROM fault_rules
+	r, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM fault_rules
 		WHERE operator = ? AND (operation = ? OR (operation = '' AND ? != 'callback'))
-		AND phone IN ('', ?) AND remaining != 0
-		ORDER BY (phone != '') + (operation != '') DESC, id LIMIT 1`, operator, operation, operation, phone))
+		AND client IN ('', ?) AND phone IN ('', ?) AND remaining != 0
+		ORDER BY (client != '') + (phone != '') + (operation != '') DESC, id LIMIT 1`,
+		operator, operation, operation, client, phone))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Rule{}, false, nil
 	}
@@ -202,7 +256,7 @@ func scan(s scanner) (Rule, error) {
 		r     Rule
 		delay int64
 	)
-	err := s.Scan(&r.ID, &r.Operator, &r.Operation, &r.Phone, &r.Fault, &delay, &r.Times)
+	err := s.Scan(&r.ID, &r.Operator, &r.Client, &r.Operation, &r.Phone, &r.Fault, &delay, &r.Times)
 	if r.Times < 0 {
 		r.Times = 0
 	}
@@ -234,16 +288,19 @@ type Answers interface {
 
 const maxBody = 64 << 10
 
+// Who names the client a request comes from, from its credentials, before the operator checks them.
+type Who func(r *http.Request, body []byte) string
+
 // Wrap applies the matching rule to one of the operator's routes. The phone is read from the
 // first 64 KiB of the body, wherever the operator puts it; the handler still gets all of it.
-func (in *Injector) Wrap(operator, operation string, answers Answers, next http.Handler) http.Handler {
+func (in *Injector) Wrap(operator, operation string, answers Answers, who Who, next http.Handler) http.Handler {
 	if in == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peek, _ := io.ReadAll(io.LimitReader(r.Body, maxBody))
 		r.Body = readCloser{io.MultiReader(bytes.NewReader(peek), r.Body), r.Body}
-		rule, found, err := in.Take(r.Context(), operator, operation, Phone(peek))
+		rule, found, err := in.Take(r.Context(), operator, operation, who(r, peek), Phone(peek))
 		if err != nil {
 			answers.Internal(w)
 			return

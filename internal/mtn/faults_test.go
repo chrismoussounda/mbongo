@@ -155,3 +155,25 @@ func TestCallbackRules(t *testing.T) {
 		t.Fatalf("before the answer: %d callbacks when the answer came", n)
 	}
 }
+
+func TestARuleForOneAPIUserLeavesTheOthersAlone(t *testing.T) {
+	e := setup(t)
+	mine, theirs := e.merchant("sandbox"), e.merchant("sandbox")
+	cb := map[string]string{"X-Callback-Url": "https://acme.example/cb"}
+	e.rule(faults.Rule{Client: mine.user, Operation: faults.Callback, Fault: faults.CallbackNever, Times: 2})
+	_ = theirs.requestToPay(ref1, pay("46733123453", "10", "EUR"), cb)
+	if n := e.callbackCount(); n != 1 {
+		t.Fatalf("the other API user: %d callbacks", n)
+	}
+	_ = mine.requestToPay("0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f", pay("46733123453", "10", "EUR"), cb)
+	if n := e.callbackCount(); n != 1 {
+		t.Fatalf("the API user the rule names: %d callbacks", n)
+	}
+	e.rule(faults.Rule{Client: mine.user, Operation: "token", Fault: faults.Maintenance})
+	if a := theirs.token(); a.status != http.StatusOK {
+		t.Fatalf("the other API user's token: %d", a.status)
+	}
+	if a := mine.token(); a.status != http.StatusServiceUnavailable {
+		t.Fatalf("its token call: %d", a.status)
+	}
+}

@@ -114,7 +114,7 @@ func (s *Service) WithFaults(in *faults.Injector) *Service {
 // or user.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h http.Handler) {
-		mux.Handle(pattern, s.journal.Wrap("airtel", operation, s.describe, s.faults.Wrap("airtel", operation, answers{}, h)))
+		mux.Handle(pattern, s.journal.Wrap("airtel", operation, s.describe, s.faults.Wrap("airtel", operation, answers{}, s.caller, h)))
 	}
 	handle("POST /auth/oauth2/token", "token", http.HandlerFunc(s.issueToken))
 	routes := []struct {

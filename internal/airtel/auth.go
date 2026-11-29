@@ -42,6 +42,22 @@ func (s *Service) issueToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Service) caller(r *http.Request, body []byte) string {
+	if r.URL.Path == "/auth/oauth2/token" {
+		var in struct {
+			ClientID string `json:"client_id"`
+		}
+		_ = json.Unmarshal(body, &in)
+		return in.ClientID
+	}
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	client, err := s.store.tokenOwner(r.Context(), token, s.books.Clock().Now())
+	if err != nil {
+		return ""
+	}
+	return client
+}
+
 // authorized checks the token, then the country and currency headers every call carries.
 func (s *Service) authorized(next func(http.ResponseWriter, *http.Request, App)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
