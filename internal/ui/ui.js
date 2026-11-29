@@ -33,6 +33,15 @@
     for (const link of document.querySelectorAll("a[data-back]")) {
       link.href += "&back=" + encodeURIComponent(location.pathname + location.search);
     }
+    const account = document.getElementById("account");
+    if (account) {
+      fetch("/_mbongo/auth/me", { credentials: "same-origin" })
+        .then((res) => (res.status === 200 ? res.json() : null))
+        .then((me) => {
+          if (me) account.textContent = me.login;
+        })
+        .catch(() => {});
+    }
     const button = document.getElementById("theme");
     if (!button) return;
     button.hidden = false;

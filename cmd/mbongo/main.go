@@ -23,8 +23,10 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/phone"
+	"github.com/chrismoussounda/mbongo/internal/portal"
 	"github.com/chrismoussounda/mbongo/internal/report"
 	"github.com/chrismoussounda/mbongo/internal/server"
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -81,25 +83,35 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 
+	site, err := portalFor(ctx, getenv, books, logger)
+	if err != nil {
+		return err
+	}
+	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
+		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune}
+	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, func(mux *http.ServeMux) {
+		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), books, momo, airtelMoney, rules, phones, journal, logger)
+	}, func(mux *http.ServeMux) {
+		phones.Routes(ctx, mux)
+	}, func(mux *http.ServeMux) {
+		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, logger)
+	}}
+	if site != nil {
+		jobs = append(jobs, site.Prune)
+		routes = append(routes, site.Routes)
+	}
+
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	swept := make(chan struct{})
 	go func() {
 		defer close(swept)
-		janitor.Run(sweepCtx, time.Second, func(err error) { logger.Error("housekeeping", "err", err) },
-			func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
-			momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune)
+		janitor.Run(sweepCtx, time.Second, func(err error) { logger.Error("housekeeping", "err", err) }, jobs...)
 	}()
 	defer func() { stopSweep(); <-swept }()
 
 	srv := &http.Server{
-		Addr: address(getenv),
-		Handler: server.New(logger, version, books, momo.Routes, airtelMoney.Routes, func(mux *http.ServeMux) {
-			admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), books, momo, airtelMoney, rules, phones, journal, logger)
-		}, func(mux *http.ServeMux) {
-			phones.Routes(ctx, mux)
-		}, func(mux *http.ServeMux) {
-			journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, logger)
-		}),
+		Addr:              address(getenv),
+		Handler:           server.New(logger, version, books, routes...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		// Long enough for the slow answers Mbongo will fake on purpose.
@@ -133,6 +145,30 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	}
 	logger.Info("stopped")
 	return nil
+}
+
+// portalFor opens the sign-in portal when MBONGO_PORTAL is true, as on the public demo.
+func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank, logger *slog.Logger) (*portal.Portal, error) {
+	raw := getenv("MBONGO_PORTAL")
+	if raw == "" {
+		return nil, nil
+	}
+	on, err := strconv.ParseBool(raw)
+	if err != nil {
+		return nil, fmt.Errorf("MBONGO_PORTAL must be true or false, not %q", raw)
+	}
+	if !on {
+		return nil, nil
+	}
+	site, err := portal.New(ctx, books.DB(), books.Clock(), portal.Config{
+		ClientID:     getenv("MBONGO_GITHUB_CLIENT_ID"),
+		ClientSecret: getenv("MBONGO_GITHUB_CLIENT_SECRET"),
+	}, logger)
+	if err != nil {
+		return nil, err
+	}
+	ui.SetPortal(true)
+	return site, nil
 }
 
 func address(getenv func(string) string) string {

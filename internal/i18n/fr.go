@@ -9,6 +9,7 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"Auto":                "Auto",
 	"Version":             "Version",
 	"health":              "état",
+	"Sign in":             "Se connecter",
 	"Overview":            "Présentation",
 	"This page on GitHub": "Cette page sur GitHub",
 
@@ -153,4 +154,11 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"You refused the payment of %s asked by %s.":                   "Vous avez refusé le paiement de %s demandé par %s.",
 	"Payment of %s to %s failed: not enough money. Balance: %s.":   "Echec du paiement de %s à %s: solde insuffisant. Solde: %s.",
 	"Payment of %s to %s failed.":                                  "Echec du paiement de %s à %s.",
+
+	"Account":        "Compte",
+	"Sign-in failed": "Échec de la connexion",
+	"GitHub did not confirm who you are. Try again.": "GitHub n'a pas confirmé votre identité. Réessayez.",
+	"Sign in with GitHub":                            "Se connecter avec GitHub",
+	"Signed in with GitHub as %s.":                   "Connecté avec GitHub en tant que %s.",
+	"Sign out":                                       "Se déconnecter",
 }

@@ -88,6 +88,9 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .tile p, .use p { margin: 0; color: var(--muted); font-size: 0.92rem; }
 .use pre { background: var(--code-bg); border-radius: var(--r-sm); padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.75rem 0 0; }
 
+.mode.account { text-decoration: none; font-weight: 600; color: var(--link); }
+.mode.account[aria-current="page"] { background: var(--nav-on-bg); border-color: transparent; }
+.account form { margin-top: 1rem; }
 .mode.gh { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
 
 .content.docs { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: start; }

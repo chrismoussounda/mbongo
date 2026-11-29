@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+{{template "ui-head"}}
+<meta name="robots" content="noindex">
+<title>{{t "Account"}} · Mbongo</title>
+</head>
+<body>
+{{template "ui-bar" "account"}}
+<main class="content">
+<div class="card account">
+{{if .Error}}
+<h1>{{t "Sign-in failed"}}</h1>
+<p class="muted">{{t "GitHub did not confirm who you are. Try again."}}</p>
+<p><a class="btn primary" href="/_mbongo/auth/github">{{t "Sign in with GitHub"}}</a></p>
+{{else}}
+<h1>{{t "Account"}}</h1>
+<p class="muted">{{t "Signed in with GitHub as %s." .Login}}</p>
+<form method="post" action="/_mbongo/auth/logout"><button type="submit">{{t "Sign out"}}</button></form>
+{{end}}
+</div>
+</main>
+</body>
+</html>

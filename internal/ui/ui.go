@@ -5,6 +5,7 @@ import (
 	"embed"
 	"html/template"
 	"net/http"
+	"sync/atomic"
 )
 
 //go:embed ui.css ui.js ui.html
@@ -12,9 +13,14 @@ var files embed.FS
 
 const base = "/_mbongo/ui/"
 
+var portal atomic.Bool
+
+// SetPortal shows the sign-in button in the top bar, on the demo only.
+func SetPortal(on bool) { portal.Store(on) }
+
 // Add parses the shared templates, "ui-head" and "ui-bar", into a page's own set.
 func Add(t *template.Template) *template.Template {
-	return template.Must(t.ParseFS(files, "ui.html"))
+	return template.Must(t.Funcs(template.FuncMap{"portal": portal.Load}).ParseFS(files, "ui.html"))
 }
 
 func Routes(mux *http.ServeMux) {
