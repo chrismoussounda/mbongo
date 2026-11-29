@@ -15,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chrismoussounda/mbongo/internal/airtel"
 	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/clock"
+	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/portal"
 )
 
@@ -24,10 +26,12 @@ type fakeGitHub struct {
 	*httptest.Server
 	challenge string
 	exchanged url.Values
+	id        int
+	login     string
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	f := &fakeGitHub{}
+	f := &fakeGitHub{id: 42, login: "octocat"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
@@ -45,7 +49,7 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "login": "octocat", "email": "never@stored.example"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": f.id, "login": f.login, "email": "never@stored.example"})
 	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -69,9 +73,18 @@ func newSite(t *testing.T) *site {
 	}
 	t.Cleanup(func() { _ = books.Close() })
 	gh := newFakeGitHub(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	momo, err := mtn.New(ctx, books, logger, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	am, err := airtel.New(ctx, books, logger, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := portal.New(ctx, books.DB(), c, portal.Config{ClientID: "id", ClientSecret: "secret",
 		AuthorizeURL: gh.URL + "/login/oauth/authorize", TokenURL: gh.URL + "/login/oauth/access_token", UserURL: gh.URL + "/user"},
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
+		momo, am, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +94,14 @@ func newSite(t *testing.T) *site {
 }
 
 func (s *site) do(method, target string, cookies []*http.Cookie, origin string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, target, nil)
+	return s.post(method, target, cookies, origin, nil)
+}
+
+func (s *site) post(method, target string, cookies []*http.Cookie, origin string, form url.Values) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+	if form != nil {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
@@ -178,7 +198,83 @@ func TestSessionsEndAfterAWeek(t *testing.T) {
 }
 
 func TestNeedsTheGitHubApp(t *testing.T) {
-	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil); err == nil {
+	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil); err == nil {
 		t.Error("started without a client id and secret")
+	}
+}
+
+func TestWorkspaceHandsOutKeysToItsOwnerOnly(t *testing.T) {
+	s := newSite(t)
+	alice := []*http.Cookie{s.signIn()}
+	const here = "http://example.com"
+	form := func(kv ...string) url.Values {
+		v := url.Values{}
+		for i := 0; i < len(kv); i += 2 {
+			v.Set(kv[i], kv[i+1])
+		}
+		return v
+	}
+
+	for range 2 {
+		if w := s.post(http.MethodPost, "/_mbongo/account/mtn/subscriptions", alice, here, form("product", "collection")); w.Code != http.StatusSeeOther {
+			t.Fatalf("subscribe: %d %s", w.Code, w.Body)
+		}
+	}
+	if w := s.post(http.MethodPost, "/_mbongo/account/mtn/api-users", alice, here, form("product", "collection", "callbackHost", "shop.example")); w.Code != http.StatusSeeOther {
+		t.Fatalf("api user: %d %s", w.Code, w.Body)
+	}
+	if w := s.post(http.MethodPost, "/_mbongo/account/mtn/api-users", alice, here, form("product", "collection", "callbackHost", "https://Pasted.Example/momo/cb")); w.Code != http.StatusSeeOther {
+		t.Fatalf("api user from a pasted URL: %d %s", w.Code, w.Body)
+	}
+	if w := s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, here, form("name", "Alice app", "callbackUrl", "https://alice.example/cb")); w.Code != http.StatusSeeOther {
+		t.Fatalf("airtel app: %d %s", w.Code, w.Body)
+	}
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	if strings.Count(page, "Subscription key") != 1 || !strings.Contains(page, "shop.example") || !strings.Contains(page, "mtncongo") ||
+		!strings.Contains(page, "<td>pasted.example</td>") || !strings.Contains(page, "Alice app") || !strings.Contains(page, "<code>1234</code>") {
+		t.Fatalf("alice's workspace:\n%s", page)
+	}
+
+	for _, bad := range []struct {
+		path string
+		form url.Values
+		want string
+	}{
+		{"/_mbongo/account/mtn/api-users", form("product", "disbursement", "callbackHost", "shop.example"), "Get a key for that product first."},
+		{"/_mbongo/account/mtn/api-users", form("product", "collection", "callbackHost", "not a host"), "Give a callback host"},
+		{"/_mbongo/account/mtn/api-users", form("product", "collection", "callbackHost", "shop"), "Give a callback host"},
+		{"/_mbongo/account/mtn/api-users", form("product", "collection", "callbackHost", "ftp://shop.example"), "Give a callback host"},
+		{"/_mbongo/account/airtel/apps", form("name", "x", "callbackUrl", "https://not a host/cb"), "Give a full callback URL"},
+		{"/_mbongo/account/airtel/apps", form("name", ""), "Give the app a name."},
+		{"/_mbongo/account/airtel/apps", form("name", "x", "callbackUrl", "javascript:alert(1)"), "Give a full callback URL"},
+	} {
+		if w := s.post(http.MethodPost, bad.path, alice, here, bad.form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), bad.want) {
+			t.Errorf("%s %v: %d", bad.path, bad.form, w.Code)
+		}
+	}
+	if w := s.post(http.MethodPost, "/_mbongo/account/airtel/apps", alice, "https://evil.example", form("name", "x")); w.Code != http.StatusForbidden {
+		t.Errorf("cross-site form: %d", w.Code)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/_mbongo/account/airtel/apps", strings.NewReader(form("name", "From the page").Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Origin", "null")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.AddCookie(alice[0])
+	w := httptest.NewRecorder()
+	s.mux.ServeHTTP(w, r)
+	if w.Code != http.StatusSeeOther {
+		t.Errorf("a browser posting from the no-referrer page was refused: %d", w.Code)
+	}
+	if w := s.post(http.MethodPost, "/_mbongo/account/airtel/apps", nil, here, form("name", "x")); w.Code != http.StatusSeeOther ||
+		w.Header().Get("Location") != "/_mbongo/auth/github" {
+		t.Errorf("signed out form: %d %s", w.Code, w.Header().Get("Location"))
+	}
+
+	s.gh.id, s.gh.login = 7, "bob"
+	bob := []*http.Cookie{s.signIn()}
+	page = s.do(http.MethodGet, "/_mbongo/account/", bob, "").Body.String()
+	if !strings.Contains(page, "bob") || strings.Contains(page, "Alice app") || strings.Contains(page, "shop.example") ||
+		strings.Contains(page, "Subscription key") {
+		t.Errorf("bob sees alice's keys:\n%s", page)
 	}
 }

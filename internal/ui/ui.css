@@ -120,3 +120,26 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .doc blockquote { margin: 0.8rem 0; padding-left: 0.9rem; border-left: 3px solid var(--amber); color: var(--muted); }
 .doc hr { border: none; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 @media (max-width: 40rem) { .doc { padding: 1.1rem; } }
+
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-content: start; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.page-head h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
+.page-head p { margin: 0; max-width: 46rem; }
+.who { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
+.problem { margin: 0; padding: 0.7rem 1rem; border-radius: var(--r-sm); color: var(--bad); background: var(--bad-bg); }
+.ws { padding: 1.5rem 2rem; }
+.ws h2 { font-size: 1.15rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 0.3rem; }
+.ws > p { margin: 0 0 1rem; }
+.ws h3 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+.ws .product { border-top: 1px solid var(--line); padding: 1rem 0 0.25rem; }
+.ws .product p { margin: 0.5rem 0; font-size: 0.9rem; }
+.ws table { margin: 0.5rem 0; display: block; overflow-x: auto; }
+.ws td code, .ws .key code { background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: normal; white-space: nowrap; }
+.ws .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
+.ws label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); flex: 1 1 14rem; }
+.ws label.wide { flex: 3 1 20rem; }
+.ws .row input { width: 100%; }
+.ws .row button { flex: none; }
+.ws ul { margin: 0; padding-left: 1.2rem; }
+.ws li { margin: 0.3rem 0; }
+@media (max-width: 40rem) { .ws { padding: 1.1rem; } }

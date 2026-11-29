@@ -20,9 +20,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chrismoussounda/mbongo/internal/airtel"
 	"github.com/chrismoussounda/mbongo/internal/clock"
 	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/migrate"
+	"github.com/chrismoussounda/mbongo/internal/mtn"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
@@ -47,6 +49,12 @@ var steps = []string{
 		hash TEXT PRIMARY KEY,
 		user_id INTEGER NOT NULL REFERENCES portal_users (id),
 		expires_at INTEGER NOT NULL);`,
+	`CREATE TABLE portal_clients (
+		user_id INTEGER NOT NULL REFERENCES portal_users (id),
+		operator TEXT NOT NULL,
+		product TEXT NOT NULL,
+		ref TEXT NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL);`,
 }
 
 type User struct {
@@ -78,6 +86,8 @@ type Portal struct {
 	clock  clock.Clock
 	cfg    Config
 	client *http.Client
+	mtn    *mtn.Service
+	airtel *airtel.Service
 	logger *slog.Logger
 }
 
@@ -86,14 +96,16 @@ var accountPage string
 
 var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(i18n.Funcs(i18n.EN)).Parse(accountPage))))
 
-func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, logger *slog.Logger) (*Portal, error) {
+func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.Service, am *airtel.Service,
+	logger *slog.Logger) (*Portal, error) {
 	if cfg.ClientID == "" || cfg.ClientSecret == "" {
 		return nil, errors.New("portal: MBONGO_GITHUB_CLIENT_ID and MBONGO_GITHUB_CLIENT_SECRET are required")
 	}
 	if err := migrate.Run(ctx, db, "portal", steps); err != nil {
 		return nil, err
 	}
-	return &Portal{db: db, clock: c, cfg: cfg.withDefaults(), client: &http.Client{Timeout: 10 * time.Second}, logger: logger}, nil
+	return &Portal{db: db, clock: c, cfg: cfg.withDefaults(), client: &http.Client{Timeout: 10 * time.Second},
+		mtn: momo, airtel: am, logger: logger}, nil
 }
 
 func (p *Portal) Routes(mux *http.ServeMux) {
@@ -102,6 +114,7 @@ func (p *Portal) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/auth/logout", p.logout)
 	mux.HandleFunc("GET /_mbongo/auth/me", p.me)
 	mux.HandleFunc("GET "+accountPath+"{$}", p.account)
+	p.workspaceRoutes(mux)
 }
 
 func (p *Portal) Prune(ctx context.Context) error {
@@ -279,12 +292,12 @@ func (p *Portal) account(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/_mbongo/auth/github", http.StatusFound)
 		return
 	}
-	p.render(w, r, http.StatusOK, struct{ Login, Error string }{Login: u.Login})
+	p.showWorkspace(w, r, u, http.StatusOK, i18n.Phrase{})
 }
 
 func (p *Portal) fail(w http.ResponseWriter, r *http.Request, status int, what string, err error) {
 	p.logger.Warn("github sign-in failed", "step", what, "err", err)
-	p.render(w, r, status, struct{ Login, Error string }{Error: "failed"})
+	p.render(w, r, status, workspace{Failed: true})
 }
 
 func (p *Portal) render(w http.ResponseWriter, r *http.Request, status int, data any) {

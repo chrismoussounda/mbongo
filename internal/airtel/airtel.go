@@ -129,6 +129,10 @@ func (s *Service) CreateApp(ctx context.Context, app App) (App, error) {
 	return app, s.store.addApp(ctx, app)
 }
 
+func (s *Service) App(ctx context.Context, clientID string) (App, error) {
+	return s.store.app(ctx, clientID)
+}
+
 func (s *Service) Account(ctx context.Context, clientID string) (bank.Account, error) {
 	return s.books.FindAccount(ctx, bank.Airtel, bank.MerchantAccount, clientID, currency)
 }

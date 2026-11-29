@@ -3,22 +3,86 @@
 <head>
 {{template "ui-head"}}
 <meta name="robots" content="noindex">
-<title>{{t "Account"}} · Mbongo</title>
+<title>{{t "Your workspace"}} · Mbongo</title>
 </head>
 <body>
 {{template "ui-bar" "account"}}
-<main class="content">
-<div class="card account">
-{{if .Error}}
+<main class="content workspace">
+{{if .Failed}}
+<div class="card">
 <h1>{{t "Sign-in failed"}}</h1>
 <p class="muted">{{t "GitHub did not confirm who you are. Try again."}}</p>
 <p><a class="btn primary" href="/_mbongo/auth/github">{{t "Sign in with GitHub"}}</a></p>
-{{else}}
-<h1>{{t "Account"}}</h1>
-<p class="muted">{{t "Signed in with GitHub as %s." .Login}}</p>
-<form method="post" action="/_mbongo/auth/logout"><button type="submit">{{t "Sign out"}}</button></form>
-{{end}}
 </div>
+{{else}}
+<header class="page-head">
+  <div>
+    <h1>{{t "Your workspace"}}</h1>
+    <p class="muted">{{t "Your own MTN MoMo and Airtel Money test keys. Point your app at %s instead of the operator: it answers the same way and never moves real money." .Base}}</p>
+  </div>
+  <form method="post" action="/_mbongo/auth/logout" class="who">
+    <span class="muted">{{t "Signed in with GitHub as %s." .Login}}</span>
+    <button type="submit">{{t "Sign out"}}</button>
+  </form>
+</header>
+
+{{with .Problem.Msg}}<p class="problem" role="alert">{{tp $.Problem}}</p>{{end}}
+
+<section class="card ws">
+  <h2>MTN MoMo</h2>
+  <p class="muted">{{th "As on MTN's developer portal: one subscription key per product, sent as <code>Ocp-Apim-Subscription-Key</code>."}}</p>
+  {{range .MTN}}
+  <div class="product">
+    <h3>{{if eq .Product "collection"}}{{t "Collections"}}{{else}}{{t "Payouts (disbursement)"}}{{end}}</h3>
+    {{if .Key}}
+    <p class="key">{{t "Subscription key"}} <code>{{.Key}}</code></p>
+    {{with .Users}}
+    <table>
+      <thead><tr><th>{{t "API user"}}</th><th>{{t "API key"}}</th><th>{{t "Environment"}}</th><th>{{t "Callback host"}}</th></tr></thead>
+      <tbody>{{range .}}<tr><td><code>{{.ID}}</code></td><td>{{if .APIKey}}<code>{{.APIKey}}</code>{{else}}<span class="muted">{{t "not made yet"}}</span>{{end}}</td><td>{{.Environment}}</td><td>{{.CallbackHost}}</td></tr>{{end}}</tbody>
+    </table>
+    {{end}}
+    <p class="muted">{{th "Sandbox (EUR): your app creates its API user with <code>POST /v1_0/apiuser</code>, as with MTN. Congo (XAF): MTN gives you the API user, so create it here."}}</p>
+    <form method="post" action="/_mbongo/account/mtn/api-users" class="row">
+      <input type="hidden" name="product" value="{{.Product}}">
+      <label class="wide">{{t "Callback host"}} <input name="callbackHost" placeholder="app.example.com" inputmode="url" autocomplete="off" spellcheck="false" required></label>
+      <button type="submit">{{t "Create a mtncongo API user"}}</button>
+    </form>
+    {{else}}
+    <form method="post" action="/_mbongo/account/mtn/subscriptions">
+      <input type="hidden" name="product" value="{{.Product}}">
+      <button type="submit" class="primary">{{t "Get a subscription key"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+
+<section class="card ws">
+  <h2>Airtel Money</h2>
+  <p class="muted">{{t "As on Airtel's developer portal: each app has a client id and secret, and a PIN for payouts."}}</p>
+  {{with .Airtel}}
+  <table>
+    <thead><tr><th>{{t "Name"}}</th><th>{{t "Client id"}}</th><th>{{t "Client secret"}}</th><th>PIN</th><th>{{t "Callback URL"}}</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Name}}</td><td><code>{{.ClientID}}</code></td><td><code>{{.ClientSecret}}</code></td><td><code>{{.PIN}}</code></td><td>{{.CallbackURL}}</td></tr>{{end}}</tbody>
+  </table>
+  {{end}}
+  <form method="post" action="/_mbongo/account/airtel/apps" class="row">
+    <label>{{t "Name"}} <input name="name" placeholder="My shop" autocomplete="off" required></label>
+    <label class="wide">{{t "Callback URL (optional)"}} <input name="callbackUrl" type="url" placeholder="https://app.example.com/airtel/callback" autocomplete="off" spellcheck="false"></label>
+    <button type="submit" class="primary">{{t "Create an app"}}</button>
+  </form>
+</section>
+
+<section class="card ws">
+  <h2>{{t "Then"}}</h2>
+  <ul>
+    <li><a href="/_mbongo/phone/">{{t "Phones"}}</a>{{t ": approve or refuse the payments your app asks for."}}</li>
+    <li><a href="/_mbongo/report/">{{t "Report"}}</a>{{t ": what your integration got wrong."}}</li>
+    <li><a href="/docs/">{{t "Docs"}}</a>{{t ": every call Mbongo answers, and the failures it can fake."}}</li>
+  </ul>
+</section>
+{{end}}
 </main>
 </body>
 </html>

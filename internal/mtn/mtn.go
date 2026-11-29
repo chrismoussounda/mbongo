@@ -140,6 +140,29 @@ func (s *Service) CreateAPIUser(ctx context.Context, subscription, callbackHost,
 	return id, key, err
 }
 
+type APIUser struct {
+	ID, Environment, CallbackHost, APIKey string
+}
+
+// APIUsers lists a subscription's users, oldest first, including those made through /v1_0/apiuser.
+func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key FROM mtn_api_users
+		WHERE subscription = ? ORDER BY rowid`, subscription)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []APIUser
+	for rows.Next() {
+		var u APIUser
+		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // Account is where an API user's collections land and its payouts are paid from.
 func (s *Service) Account(ctx context.Context, user string) (bank.Account, error) {
 	return s.store.merchant(ctx, user)

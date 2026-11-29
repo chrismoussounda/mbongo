@@ -1,0 +1,219 @@
+package portal
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/chrismoussounda/mbongo/internal/airtel"
+	"github.com/chrismoussounda/mbongo/internal/i18n"
+	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/ui"
+)
+
+type subscription struct {
+	Product, Key string
+	Users        []mtn.APIUser
+}
+
+type workspace struct {
+	Login, Base string
+	Failed      bool
+	Problem     i18n.Phrase
+	MTN         []subscription
+	Airtel      []airtel.App
+}
+
+func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /_mbongo/account/mtn/subscriptions", p.signedIn(p.subscribe))
+	mux.HandleFunc("POST /_mbongo/account/mtn/api-users", p.signedIn(p.addAPIUser))
+	mux.HandleFunc("POST /_mbongo/account/airtel/apps", p.signedIn(p.addApp))
+}
+
+// signedIn also refuses forms posted from another site; the Lax cookie already stops most.
+func (p *Portal) signedIn(next func(http.ResponseWriter, *http.Request, User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if crossSite.Check(r) != nil {
+			http.Error(w, "cross-site form refused", http.StatusForbidden)
+			return
+		}
+		u, ok := p.User(r)
+		if !ok {
+			http.Redirect(w, r, "/_mbongo/auth/github", http.StatusSeeOther)
+			return
+		}
+		next(w, r, u)
+	}
+}
+
+func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
+	ws := workspace{Login: u.Login}
+	rows, err := p.db.QueryContext(ctx, `SELECT operator, product, ref FROM portal_clients WHERE user_id = ? ORDER BY rowid`, u.ID)
+	if err != nil {
+		return ws, err
+	}
+	defer func() { _ = rows.Close() }()
+	type client struct{ operator, product, ref string }
+	var clients []client
+	for rows.Next() {
+		var c client
+		if err := rows.Scan(&c.operator, &c.product, &c.ref); err != nil {
+			return ws, err
+		}
+		clients = append(clients, c)
+	}
+	if err := rows.Err(); err != nil {
+		return ws, err
+	}
+	for _, product := range []string{"collection", "disbursement"} {
+		ws.MTN = append(ws.MTN, subscription{Product: product})
+	}
+	for _, c := range clients {
+		switch c.operator {
+		case "mtn":
+			users, err := p.mtn.APIUsers(ctx, c.ref)
+			if err != nil {
+				return ws, err
+			}
+			for i := range ws.MTN {
+				if ws.MTN[i].Product == c.product {
+					ws.MTN[i].Key, ws.MTN[i].Users = c.ref, users
+				}
+			}
+		case "airtel":
+			app, err := p.airtel.App(ctx, c.ref)
+			if err != nil {
+				return ws, err
+			}
+			ws.Airtel = append(ws.Airtel, app)
+		}
+	}
+	return ws, nil
+}
+
+func (p *Portal) subscriptionKey(ctx context.Context, u User, product string) (string, error) {
+	var key string
+	err := p.db.QueryRowContext(ctx, `SELECT ref FROM portal_clients WHERE user_id = ? AND operator = 'mtn' AND product = ?`,
+		u.ID, product).Scan(&key)
+	return key, err
+}
+
+func (p *Portal) subscribe(w http.ResponseWriter, r *http.Request, u User) {
+	product := r.PostFormValue("product")
+	if _, err := p.subscriptionKey(r.Context(), u, product); err == nil {
+		http.Redirect(w, r, accountPath, http.StatusSeeOther)
+		return
+	}
+	// One partner per workspace, so its payouts can refund its own collections.
+	key, err := p.mtn.CreateSubscription(r.Context(), product, "portal-"+strconv.FormatInt(u.ID, 10))
+	if err != nil {
+		p.formError(w, r, u, i18n.P("Choose collection or disbursement."))
+		return
+	}
+	p.own(w, r, u, "mtn", product, key)
+}
+
+func (p *Portal) addAPIUser(w http.ResponseWriter, r *http.Request, u User) {
+	host, ok := callbackHost(r.PostFormValue("callbackHost"))
+	if !ok {
+		p.formError(w, r, u, i18n.P("Give a callback host, such as app.example.com, or a URL on it."))
+		return
+	}
+	key, err := p.subscriptionKey(r.Context(), u, r.PostFormValue("product"))
+	if err != nil {
+		p.formError(w, r, u, i18n.P("Get a key for that product first."))
+		return
+	}
+	if _, _, err := p.mtn.CreateAPIUser(r.Context(), key, host, mtn.MTNCongo); err != nil {
+		p.internal(w, err)
+		return
+	}
+	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+}
+
+func (p *Portal) addApp(w http.ResponseWriter, r *http.Request, u User) {
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	callback := strings.TrimSpace(r.PostFormValue("callbackUrl"))
+	if name == "" {
+		p.formError(w, r, u, i18n.P("Give the app a name."))
+		return
+	}
+	if callback != "" {
+		if c, err := url.Parse(callback); err != nil || (c.Scheme != "https" && c.Scheme != "http") || !validHost(c.Hostname()) {
+			p.formError(w, r, u, i18n.P("Give a full callback URL, such as https://app.example.com/airtel/callback."))
+			return
+		}
+	}
+	app, err := p.airtel.CreateApp(r.Context(), airtel.App{Name: name, CallbackURL: callback})
+	if err != nil {
+		p.internal(w, err)
+		return
+	}
+	p.own(w, r, u, "airtel", "", app.ClientID)
+}
+
+// callbackHost takes a host or a pasted URL, since MTN only keeps the host of the callback.
+func callbackHost(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			return "", false
+		}
+		raw = u.Hostname()
+	}
+	host := strings.ToLower(raw)
+	return host, validHost(host)
+}
+
+// validHost accepts a DNS name with a dot (RFC 1123 labels), an IPv4 address or localhost.
+func validHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	labels := strings.Split(host, ".")
+	if len(host) > 253 || len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range l {
+			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (p *Portal) own(w http.ResponseWriter, r *http.Request, u User, operator, product, ref string) {
+	if _, err := p.db.ExecContext(r.Context(), `INSERT INTO portal_clients (user_id, operator, product, ref, created_at)
+		VALUES (?, ?, ?, ?, ?)`, u.ID, operator, product, ref, p.clock.Now().Unix()); err != nil {
+		p.internal(w, err)
+		return
+	}
+	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+}
+
+func (p *Portal) showWorkspace(w http.ResponseWriter, r *http.Request, u User, status int, problem i18n.Phrase) {
+	ws, err := p.workspace(r.Context(), u)
+	if err != nil {
+		p.internal(w, err)
+		return
+	}
+	ws.Base, ws.Problem = ui.BaseURL(r), problem
+	p.render(w, r, status, ws)
+}
+
+func (p *Portal) formError(w http.ResponseWriter, r *http.Request, u User, problem i18n.Phrase) {
+	p.showWorkspace(w, r, u, http.StatusBadRequest, problem)
+}
+
+func (p *Portal) internal(w http.ResponseWriter, err error) {
+	p.logger.Error("portal", "err", err)
+	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+}
