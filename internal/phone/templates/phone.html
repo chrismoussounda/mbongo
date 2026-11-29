@@ -4,18 +4,18 @@
   <header class="status-bar">
     <span class="tray">
       <time data-clock>{{.Clock}}</time>
-      <button type="button" id="alerts" class="alerts" hidden aria-label="Turn on payment alerts">Alerts</button>
+      <button type="button" id="alerts" class="alerts" hidden aria-label="{{t "Turn on payment alerts"}}">{{t "Alerts"}}</button>
     </span>
     <span class="tray">
       <span class="sims">
-        {{range .SIMs}}<span class="sim" title="SIM {{.Slot}}: {{.Operator}} {{.Number}}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{{.Slot}}</span>{{end}}
+        {{range .SIMs}}<span class="sim" title="{{t "SIM %d: %s %s" .Slot .Operator .Number}}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{{.Slot}}</span>{{end}}
       </span>
       <span class="battery" aria-hidden="true"><span class="battery-fill"></span><span class="battery-level">82</span></span>
     </span>
   </header>
 
   <div class="screen" id="screen">
-    {{with .Notice.Text}}<p class="notice{{if $.Notice.Error}} error{{end}}" role="status">{{.}}</p>{{end}}
+    {{with .Notice.Text}}<p class="notice{{if $.Notice.Error}} error{{end}}" role="status">{{t .}}</p>{{end}}
 
     {{if .Messages}}{{template "messages" .}}
     {{else if .Current}}{{template "wallet" .}}
@@ -23,34 +23,34 @@
   </div>
 
   <section id="prompt" data-tx="{{with .Prompt}}{{.ID}}{{end}}"
-    data-title="{{with .Prompt}}{{.Payee}} asks you to pay {{.Amount}}{{end}}" data-body="{{with .Prompt}}{{.SIM}}{{end}}">
+    data-title="{{with .Prompt}}{{t "%s asks you to pay %s" .Payee .Amount}}{{end}}" data-body="{{with .Prompt}}{{.SIM}}{{end}}">
     {{with .Prompt}}
     <div class="overlay">
       <div class="ussd" role="dialog" aria-modal="true" aria-labelledby="prompt-text">
         <p class="sim-label">{{.SIM}}</p>
-        <p id="prompt-text"><strong>{{.Payee}}</strong> asks you to pay <strong class="amount">{{.Amount}}</strong>.</p>
+        <p id="prompt-text">{{th "<strong>%s</strong> asks you to pay <strong class=\"amount\">%s</strong>." .Payee .Amount}}</p>
         {{with .Message}}<p class="message">{{.}}</p>{{end}}
         <p class="timer">
-          {{if .NoLimit}}No time limit
-          {{else}}Expires at {{clock .ExpiresAt}}, <span data-left="{{.SecondsLeft}}"></span>{{end}}
+          {{if .NoLimit}}{{t "No time limit"}}
+          {{else}}{{t "Expires at %s," (clock .ExpiresAt)}} <span data-left="{{.SecondsLeft}}"></span>{{end}}
         </p>
         <form method="post" action="{{.Action}}">
           <input type="hidden" name="app" value="{{$.App}}">
           <div class="buttons">
-            <button name="action" value="approve" class="primary" autofocus>Approve</button>
-            <button name="action" value="refuse">Refuse</button>
-            <button name="action" value="ignore" class="link">Ignore</button>
+            <button name="action" value="approve" class="primary" autofocus>{{t "Approve"}}</button>
+            <button name="action" value="refuse">{{t "Refuse"}}</button>
+            <button name="action" value="ignore" class="link">{{t "Ignore"}}</button>
           </div>
         </form>
-        {{if $.Waiting}}<p class="muted queue">{{$.Waiting}} more waiting after this one.</p>{{end}}
+        {{if $.Waiting}}<p class="muted queue">{{t "%d more waiting after this one." $.Waiting}}</p>{{end}}
       </div>
     </div>
     {{end}}
   </section>
 
-  <nav class="home-bar"><a href="{{.URL}}" aria-label="Home screen"><span></span></a></nav>
+  <nav class="home-bar"><a href="{{.URL}}" aria-label="{{t "Home screen"}}"><span></span></a></nav>
 </main>
-<p class="below"><a href="/_mbongo/phone/">All phones</a></p>
+<p class="below"><a href="/_mbongo/phone/">{{t "All phones"}}</a></p>
 </div>
 <script src="/_mbongo/phone/static/phone.js"></script>
 {{template "foot"}}{{end}}
@@ -61,14 +61,14 @@
   <div class="apps">
     <a class="app" href="{{.URL}}?app=messages">
       <span class="icon icon-messages" aria-hidden="true">✉</span>
-      <span>Messages</span>
-      {{if .Unread}}<span class="badge" aria-label="{{.Unread}} unread">{{.Unread}}</span>{{end}}
+      <span>{{t "Messages"}}</span>
+      {{if .Unread}}<span class="badge" aria-label="{{t "%d unread" .Unread}}">{{.Unread}}</span>{{end}}
     </a>
     {{range .SIMs}}
     <a class="app" href="{{$.URL}}?app={{.App}}">
       <span class="icon icon-{{.Key}}" aria-hidden="true">{{if eq .Key "mtn"}}MoMo{{else}}airtel{{end}}</span>
       <span>{{.Operator}}</span>
-      {{with .Approvals}}<span class="badge" aria-label="{{len .}} waiting">{{len .}}</span>{{end}}
+      {{with .Approvals}}<span class="badge" aria-label="{{t "%d waiting" (len .)}}">{{len .}}</span>{{end}}
     </a>
     {{end}}
   </div>
@@ -78,21 +78,21 @@
 {{define "messages"}}
 <div class="app-screen">
   {{with .Current}}
-  <header class="app-bar"><a href="{{$.URL}}?app=messages" aria-label="Back to messages">‹</a>{{template "avatar" .}}<h1>{{.Sender}}</h1><span class="muted">SIM {{.Slot}}</span></header>
+  <header class="app-bar"><a href="{{$.URL}}?app=messages" aria-label="{{t "Back to messages"}}">‹</a>{{template "avatar" .}}<h1>{{.Sender}}</h1><span class="muted">{{t "SIM %d" .Slot}}</span></header>
   {{with .Messages}}
   <ol class="thread">
     {{range .}}<li class="bubble{{if .Unread}} unread{{end}}"><p>{{.Body}}</p><time>{{.When}}</time></li>{{end}}
   </ol>
-  {{else}}<p class="idle">No messages.</p>{{end}}
+  {{else}}<p class="idle">{{t "No messages."}}</p>{{end}}
   {{else}}
-  <header class="app-bar"><a href="{{.URL}}" aria-label="Home screen">‹</a><h1>Messages</h1></header>
+  <header class="app-bar"><a href="{{.URL}}" aria-label="{{t "Home screen"}}">‹</a><h1>{{t "Messages"}}</h1></header>
   <ul class="threads">
     {{range .SIMs}}
     <li><a href="{{$.URL}}?app=messages&amp;sim={{.Slot}}">
       {{template "avatar" .}}
       <span class="thread-text">
-        <span class="who">{{.Sender}} <span class="muted">SIM {{.Slot}}</span></span>
-        <span class="last">{{if .Last}}{{.Last}}{{else}}No messages{{end}}</span>
+        <span class="who">{{.Sender}} <span class="muted">{{t "SIM %d" .Slot}}</span></span>
+        <span class="last">{{if .Last}}{{.Last}}{{else}}{{t "No messages"}}{{end}}</span>
       </span>
       {{if .Unread}}<span class="badge">{{.Unread}}</span>{{end}}
     </a></li>
@@ -105,34 +105,34 @@
 {{define "wallet"}}
 {{with .Current}}
 <div class="app-screen">
-  <header class="app-bar"><a href="{{$.URL}}" aria-label="Home screen">‹</a><h1>{{.Operator}}</h1><span class="muted">{{.Number}}</span></header>
-  {{range .Wallets}}<p class="balance"><span class="muted">Balance</span> {{.Balance}}</p>{{end}}
+  <header class="app-bar"><a href="{{$.URL}}" aria-label="{{t "Home screen"}}">‹</a><h1>{{.Operator}}</h1><span class="muted">{{.Number}}</span></header>
+  {{range .Wallets}}<p class="balance"><span class="muted">{{t "Balance"}}</span> {{.Balance}}</p>{{end}}
 
-  <h2>Approvals</h2>
+  <h2>{{t "Approvals"}}</h2>
   {{with .Approvals}}
   <ul class="approvals">
     {{range .}}
     <li>
       <span><strong>{{.Payee}}</strong> {{.Amount}}</span>
-      <form method="post" action="{{.Action}}"><input type="hidden" name="app" value="{{$.App}}"><button name="action" value="show" class="link">Open</button></form>
+      <form method="post" action="{{.Action}}"><input type="hidden" name="app" value="{{$.App}}"><button name="action" value="show" class="link">{{t "Open"}}</button></form>
     </li>
     {{end}}
   </ul>
-  {{else}}<p class="muted">Nothing waiting.</p>{{end}}
+  {{else}}<p class="muted">{{t "Nothing waiting."}}</p>{{end}}
 
-  <h2>History</h2>
+  <h2>{{t "History"}}</h2>
   {{with .History}}
   <ol class="history">
     {{range .}}
     <li>
-      <span class="what">{{.What}}</span>
+      <span class="what">{{t .What}}</span>
       <span class="amount {{if .Incoming}}in{{else}}out{{end}}">{{if .Incoming}}+{{else}}−{{end}}{{.Amount}}</span>
       <span class="muted">{{.When}}</span>
-      <span class="state state-{{.State}}">{{.Status}}</span>
+      <span class="state state-{{.State}}">{{t .Status}}</span>
     </li>
     {{end}}
   </ol>
-  {{else}}<p class="muted">Nothing yet.</p>{{end}}
+  {{else}}<p class="muted">{{t "Nothing yet."}}</p>{{end}}
 </div>
 {{end}}
 {{end}}

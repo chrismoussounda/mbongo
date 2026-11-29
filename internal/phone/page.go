@@ -223,7 +223,7 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 		return sv, nil, err
 	}
 	for _, t := range history {
-		l := line{When: t.CreatedAt.In(congo).Format("02 Jan 15:04"), Amount: amount(t.Amount, t.Currency)}
+		l := line{When: t.CreatedAt.In(congo).Format("02/01 15:04"), Amount: amount(t.Amount, t.Currency)}
 		l.State, l.Status = state(t)
 		if t.Kind == bank.Payout {
 			l.What, l.Incoming = "Received", true
@@ -238,7 +238,7 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 	}
 	for i := len(inbox) - 1; i >= 0; i-- {
 		m := inbox[i]
-		sv.Messages = append(sv.Messages, sms{When: m.At.In(congo).Format("02 Jan 15:04"), Body: m.Body, Unread: !m.Read})
+		sv.Messages = append(sv.Messages, sms{When: m.At.In(congo).Format("02/01 15:04"), Body: m.Body, Unread: !m.Read})
 		if !m.Read {
 			sv.Unread++
 		}

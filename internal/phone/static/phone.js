@@ -1,4 +1,5 @@
 (() => {
+  const fr = document.documentElement.lang === "fr";
   const notify = (title, body, tag, url) => {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const n = new Notification(title, { body, tag });
@@ -22,7 +23,7 @@
     const incoming = document.getElementById("incoming");
     new EventSource(list.dataset.feed).addEventListener("prompt", (event) => {
       const p = JSON.parse(event.data);
-      const title = `${p.number}: ${p.payee} asks ${p.amount}`;
+      const title = fr ? `${p.number} : ${p.payee} demande ${p.amount}` : `${p.number}: ${p.payee} asks ${p.amount}`;
       notify(title, p.operator, p.url, p.url);
       const item = document.createElement("li");
       const link = document.createElement("a");
@@ -41,7 +42,8 @@
     for (const el of document.querySelectorAll("[data-left]")) {
       if (!el.dataset.until) el.dataset.until = Date.now() + Number(el.dataset.left) * 1000;
       const left = Math.max(0, Math.round((Number(el.dataset.until) - Date.now()) / 1000));
-      el.textContent = left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "expired";
+      const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      el.textContent = left > 0 ? (fr ? `encore ${clock}` : `${clock} left`) : fr ? "expiré" : "expired";
       if (left === 0) {
         for (const button of el.closest(".ussd").querySelectorAll("button")) button.disabled = true;
       }

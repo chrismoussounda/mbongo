@@ -54,6 +54,16 @@ func (l Lang) T(msg string, args ...any) string {
 	return fmt.Sprintf(msg, args...)
 }
 
+// HTML translates msg, which may hold markup, and fills it with args escaped as text. Only the
+// catalog's own strings are trusted as HTML.
+func (l Lang) HTML(msg string, args ...any) template.HTML {
+	escaped := make([]any, len(args))
+	for i, a := range args {
+		escaped[i] = template.HTMLEscapeString(fmt.Sprint(a))
+	}
+	return template.HTML(l.T(msg, escaped...)) //nolint:gosec // the catalog is ours; args are escaped
+}
+
 // FromRequest is the visitor's language for a page that has one URL for both: the cookie they
 // set, else what their browser prefers, else English.
 func FromRequest(r *http.Request) Lang {
@@ -91,6 +101,7 @@ func fromAcceptLanguage(header string) Lang {
 func Funcs(l Lang) template.FuncMap {
 	return template.FuncMap{
 		"t":     func(msg string, args ...any) string { return l.T(msg, args...) },
+		"th":    l.HTML,
 		"lang":  func() string { return string(l) },
 		"other": func() string { return string(l.Other()) },
 	}

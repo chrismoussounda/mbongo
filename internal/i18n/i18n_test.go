@@ -75,7 +75,7 @@ func TestSwitchSetsTheCookieAndStaysOnTheSite(t *testing.T) {
 
 // Every text a template translates has a French entry, so a page never shows English by accident.
 func TestEveryTemplateTextHasAFrenchEntry(t *testing.T) {
-	call := regexp.MustCompile(`\{\{-?\s*t\s+("(?:[^"\\]|\\.)*")`)
+	call := regexp.MustCompile(`\{\{-?\s*th?\s+("(?:[^"\\]|\\.)*")`)
 	root := filepath.Join("..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {

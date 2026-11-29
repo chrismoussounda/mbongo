@@ -29,7 +29,7 @@ var congo = time.FixedZone("WAT", 60*60)
 
 var pages = i18n.Sets(ui.Add(template.Must(template.New("").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
-	"day":   func(t time.Time) string { return t.In(congo).Format("2 Jan 2006 15:04") },
+	"day":   func(t time.Time) string { return t.In(congo).Format("2006-01-02 15:04") },
 }).ParseFS(templateFiles, "templates/*.html"))))
 
 var groupTitles = []struct{ Group, Title string }{
@@ -85,7 +85,10 @@ type clientView struct {
 	Back         string
 }
 
-type missingView struct{ What string }
+type missingView struct {
+	What string
+	Run  int64
+}
 
 type page struct {
 	rec     *Recorder
@@ -177,8 +180,7 @@ func (p *page) client(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(s.Clients) == 0 {
-		p.render(w, r, http.StatusNotFound, "missing", missingView{What: "This client made no call in run " +
-			strconv.FormatInt(s.Run.ID, 10) + "."})
+		p.render(w, r, http.StatusNotFound, "missing", missingView{Run: s.Run.ID})
 		return
 	}
 	v := clientView{Run: s.Run, Report: s.Clients[0], OperatorName: operatorNames[operator], Limits: s.Limits,
