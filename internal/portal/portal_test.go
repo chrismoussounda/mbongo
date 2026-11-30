@@ -537,11 +537,23 @@ func TestOpensPhonesAndReportsToTheirOwnerOnly(t *testing.T) {
 	if s.p.SeesPhone(request(alice, http.MethodGet), []phone.SIM{{Operator: bank.MTN, Number: "055000001"}}) {
 		t.Error("the same number at another operator")
 	}
+	if sims, ok := s.p.Phones(request(alice, http.MethodGet)); !ok || len(sims) != 1 || sims[0] != sim[0] {
+		t.Errorf("alice's phones: %v %v", sims, ok)
+	}
+	if scopes, ok := s.p.Clients(request(alice, http.MethodGet)); !ok || len(scopes) != 1 ||
+		scopes[0] != (report.Scope{Operator: "airtel", Client: keys[1]}) {
+		t.Errorf("alice's clients: %v %v", scopes, ok)
+	}
 	s.gh.id, s.gh.login = 7, "bob"
 	bob := []*http.Cookie{s.signIn()}
 	for _, who := range [][]*http.Cookie{bob, nil} {
 		if s.p.SeesPhone(request(who, http.MethodGet), sim) || s.p.SeesClient(request(who, http.MethodGet), "airtel", keys[1]) {
 			t.Errorf("%v opens alice's phone or report", who)
+		}
+		sims, signedIn := s.p.Phones(request(who, http.MethodGet))
+		scopes, _ := s.p.Clients(request(who, http.MethodGet))
+		if len(sims) != 0 || len(scopes) != 0 || signedIn != (who != nil) {
+			t.Errorf("%v lists %v and %v, signed in %v", who, sims, scopes, signedIn)
 		}
 	}
 

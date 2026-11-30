@@ -17,18 +17,24 @@
 {{end}}
 
 {{define "index"}}{{template "head" "Phones"}}
-<main class="card phones" data-feed="/_mbongo/phone/events">
+{{if .Gated}}<main class="card phones">
+  <h1>{{t "Phones"}}</h1>
+  <p class="muted">{{t "The phones of the numbers your clients have used."}}</p>
+  {{else}}<main class="card phones" data-feed="/_mbongo/phone/events">
   <h1>{{t "Phones"}}</h1>
   <p class="muted">{{t "A payment asked of any number pops up here and as a browser notification."}}
     <button type="button" id="alerts" class="alerts" hidden>{{t "Turn on alerts"}}</button></p>
   <ul id="incoming" class="incoming"></ul>
+  {{end}}
   {{with .Phones}}
   <ul class="customers">
     {{range .}}<li><a href="{{.URL}}">{{range $i, $s := .SIMs}}{{if $i}} + {{end}}{{$s}}{{end}}</a></li>{{end}}
   </ul>
+  {{else}}{{if .Gated}}
+  <p>{{t "No phone yet. A number gets one when one of your clients asks it for a payment."}}</p>
   {{else}}
   <p>{{th "No customers yet. Open one with <code>POST /_mbongo/customers</code> (admin API), or start Mbongo with <code>MBONGO_AUTO_CUSTOMERS=true</code> so any number the API uses gets a phone."}}</p>
-  {{end}}
+  {{end}}{{end}}
 </main>
 <script src="/_mbongo/phone/static/phone.js"></script>
 {{template "foot"}}{{end}}

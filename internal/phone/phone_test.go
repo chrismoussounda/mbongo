@@ -752,6 +752,15 @@ func (g gate) SeesPhone(_ *http.Request, sims []phone.SIM) bool {
 	return false
 }
 
+// Phones has nothing for a gate without numbers, as for someone signed out.
+func (g gate) Phones(*http.Request) ([]phone.SIM, bool) {
+	var sims []phone.SIM
+	for n := range g.numbers {
+		sims = append(sims, phone.SIM{Operator: bank.MTN, Number: n}, phone.SIM{Operator: bank.Airtel, Number: n})
+	}
+	return sims, g.numbers != nil
+}
+
 func (gate) Refuse(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
 }
@@ -766,7 +775,10 @@ func TestAGateKeepsEachPhoneToThoseWhoUsedIt(t *testing.T) {
 			t.Errorf("%s: %d %s", path, r.status, r.location)
 		}
 	}
-	refused("/_mbongo/phone/")
+	if list := e.get("/_mbongo/phone/"); list.status != http.StatusOK || !strings.Contains(list.body, number) ||
+		strings.Contains(list.body, airtelN) || strings.Contains(list.body, "data-feed") {
+		t.Errorf("the list of its own phones: %d\n%s", list.status, list.body)
+	}
 	refused("/_mbongo/phone/events")
 	refused("/_mbongo/phone/airtel/" + airtelN)
 	refused("/_mbongo/phone/mtn/242060000000")
@@ -783,4 +795,6 @@ func TestAGateKeepsEachPhoneToThoseWhoUsedIt(t *testing.T) {
 	if page := e.get(r.location); page.status != http.StatusOK {
 		t.Fatalf("its phone: %d", page.status)
 	}
+	e.svc.WithGate(gate{})
+	refused("/_mbongo/phone/")
 }

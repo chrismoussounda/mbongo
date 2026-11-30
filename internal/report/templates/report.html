@@ -42,16 +42,7 @@
   <p>{{template "counts" .}}</p>
 </header>
 {{with .Clients}}
-<table class="clients">
-  <thead><tr><th>{{t "Client"}}</th><th>{{t "Operator"}}</th><th>{{t "Calls"}}</th><th>{{t "Callbacks"}}</th><th>{{t "Findings"}}</th></tr></thead>
-  <tbody>
-  {{range .}}<tr>
-    <td><a href="{{.URL}}">{{if .Name}}{{.Name}}{{else}}{{.Client}}{{end}}</a>{{if .Name}}<br><code class="muted">{{.Client}}</code>{{end}}</td>
-    <td>{{.OperatorName}}</td><td>{{.Calls}}</td><td>{{.Callbacks}}</td>
-    <td>{{if or .Errors .Warnings}}{{template "counts" .}}{{else}}<span class="pill ok">{{t "clean"}}</span>{{end}}</td>
-  </tr>{{end}}
-  </tbody>
-</table>
+{{template "clients" .}}
 {{else}}
 <p>{{t "No client has called Mbongo in this run yet."}}</p>
 {{end}}
@@ -106,6 +97,31 @@
   {{else}}<p class="muted">{{t "None sent."}}</p>{{end}}
 </section>
 {{template "limits" .Limits}}
+{{template "foot"}}{{end}}
+
+{{define "clients"}}
+<table class="clients">
+  <thead><tr><th>{{t "Client"}}</th><th>{{t "Operator"}}</th><th>{{t "Calls"}}</th><th>{{t "Callbacks"}}</th><th>{{t "Findings"}}</th></tr></thead>
+  <tbody>
+  {{range .}}<tr>
+    <td>{{if or .Calls .Callbacks}}<a href="{{.URL}}">{{end}}{{if .Name}}{{.Name}}{{else}}{{.Client}}{{end}}{{if or .Calls .Callbacks}}</a>{{end}}{{if .Name}}<br><code class="muted">{{.Client}}</code>{{end}}</td>
+    <td>{{.OperatorName}}</td><td>{{.Calls}}</td><td>{{.Callbacks}}</td>
+    <td>{{if or .Errors .Warnings}}{{template "counts" .}}{{else if not (or .Calls .Callbacks)}}<span class="muted">{{t "no calls yet"}}</span>{{else}}<span class="pill ok">{{t "clean"}}</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{define "mine"}}{{template "head" "Integration report"}}
+<header>
+  <h1>{{t "Integration report"}}</h1>
+  <p class="muted">{{t "Your clients, each in its latest run."}}</p>
+</header>
+{{with .Clients}}
+{{template "clients" .}}
+{{else}}
+<p>{{t "Your workspace has no client yet."}}</p>
+{{end}}
 {{template "foot"}}{{end}}
 
 {{define "missing"}}{{template "head" "Not found"}}

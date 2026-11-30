@@ -51,6 +51,8 @@ type Service struct {
 // Gate keeps each phone to those who used it; without one, every phone is open.
 type Gate interface {
 	SeesPhone(r *http.Request, sims []SIM) bool
+	// Phones are the SIMs the visitor may see; false refuses the list.
+	Phones(r *http.Request) ([]SIM, bool)
 	// Refuse tells nothing about what exists.
 	Refuse(w http.ResponseWriter, r *http.Request)
 }
@@ -110,11 +112,19 @@ func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 }
 
 func (h *handler) index(w http.ResponseWriter, r *http.Request) {
+	var keep map[SIM]bool
 	if h.gate != nil {
-		h.gate.Refuse(w, r)
-		return
+		sims, ok := h.gate.Phones(r)
+		if !ok {
+			h.gate.Refuse(w, r)
+			return
+		}
+		keep = map[SIM]bool{}
+		for _, s := range sims {
+			keep[SIM{Operator: s.Operator, Number: s.Number}] = true
+		}
 	}
-	v, err := h.indexView(r.Context())
+	v, err := h.indexView(r.Context(), keep)
 	if err != nil {
 		h.internal(w, err)
 		return

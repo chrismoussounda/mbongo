@@ -6,7 +6,9 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/phone"
+	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
 type ownClient struct {
@@ -104,6 +106,40 @@ func (p *Portal) SeesPhone(r *http.Request, sims []phone.SIM) bool {
 		}
 	}
 	return false
+}
+
+func (p *Portal) Phones(r *http.Request) ([]phone.SIM, bool) {
+	u, ok := p.User(r)
+	if !ok {
+		return nil, false
+	}
+	links, err := p.phones(r.Context(), u)
+	if err != nil {
+		p.logger.Error("portal phones", "err", err)
+		return nil, false
+	}
+	sims := make([]phone.SIM, len(links))
+	for i, l := range links {
+		sims[i] = phone.SIM{Operator: bank.Operator(l.op), Number: l.Number}
+	}
+	return sims, true
+}
+
+func (p *Portal) Clients(r *http.Request) ([]report.Scope, bool) {
+	u, ok := p.User(r)
+	if !ok {
+		return nil, false
+	}
+	clients, err := p.clients(r.Context(), u)
+	if err != nil {
+		p.logger.Error("portal clients", "err", err)
+		return nil, false
+	}
+	scopes := make([]report.Scope, len(clients))
+	for i, c := range clients {
+		scopes[i] = report.Scope{Operator: c.operator, Client: c.id}
+	}
+	return scopes, true
 }
 
 func (p *Portal) SeesClient(r *http.Request, operator, client string) bool {

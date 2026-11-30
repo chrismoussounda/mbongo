@@ -34,6 +34,12 @@ var french = map[string]string{ //nolint:gosec // page texts that mention a toke
 	"Get a key": "Obtenir une clé",
 	"Sign in with GitHub to <a href=\"/_mbongo/account/\">get your own MTN and Airtel test keys</a> on this demo, free. Or run Mbongo yourself:": "Connectez-vous avec GitHub pour <a href=\"/_mbongo/account/\">obtenir vos propres clés de test MTN et Airtel</a> sur cette démo, gratuitement. Ou lancez Mbongo vous-même :",
 
+	"The phones of the numbers your clients have used.":                               "Les téléphones des numéros que vos clients ont utilisés.",
+	"No phone yet. A number gets one when one of your clients asks it for a payment.": "Aucun téléphone pour l'instant. Un numéro en reçoit un quand l'un de vos clients lui demande un paiement.",
+	"Your clients, each in its latest run.":                                           "Vos clients, chacun dans sa dernière session.",
+	"no calls yet":                                                                    "aucun appel pour l'instant",
+	"Your workspace has no client yet.":                                               "Votre espace n'a pas encore de client.",
+
 	"Mbongo phone": "téléphone Mbongo",
 	"Phone":        "Téléphone",
 	"A payment asked of any number pops up here and as a browser notification.": "Un paiement demandé à n'importe quel numéro s'affiche ici et en notification du navigateur.",
