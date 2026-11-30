@@ -96,12 +96,10 @@ func (s *store) link(ctx context.Context, token string) (Link, error) {
 	return l, err
 }
 
-func (s *store) live(ctx context.Context, token string, now time.Time) (Link, error) {
-	l, err := s.link(ctx, token)
-	if err == nil && !now.Before(l.ExpiresAt) {
-		return l, errNoLink
-	}
-	return l, err
+func (s *store) extend(ctx context.Context, token string, until time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE phone_links SET expires_at = ? WHERE hash = ?",
+		until.UTC().Format(bank.TimeLayout), tokenHash(token))
+	return err
 }
 
 // PruneLinks drops links past their cap, which no payment can extend any more.

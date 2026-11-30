@@ -595,6 +595,17 @@ func TestOpensPhonesAndReportsToTheirOwnerOnly(t *testing.T) {
 		}
 	}
 
+	wallet, err := s.am.Account(context.Background(), keys[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine, err := s.p.Merchants(context.Background(), 1); err != nil || len(mine) != 1 || !mine[wallet.ID] {
+		t.Errorf("alice's merchant wallets: %v %v", mine, err)
+	}
+	if theirs, err := s.p.Merchants(context.Background(), 2); err != nil || len(theirs) != 0 {
+		t.Errorf("bob's merchant wallets: %v %v", theirs, err)
+	}
+
 	w := httptest.NewRecorder()
 	s.p.Refuse(w, request(nil, http.MethodGet))
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/_mbongo/account/" {

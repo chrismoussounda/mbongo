@@ -1,0 +1,38 @@
+{{define "embed"}}<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{t "Mbongo phone"}}</title>
+<link rel="stylesheet" href="/_mbongo/phone/static/embed.css">
+{{with .Style}}<style nonce="{{$.Nonce}}">{{.}}</style>{{end}}
+</head>
+<body>
+<main class="embed" data-events="{{.URL}}/events" data-origin="{{.Origin}}">
+  <section id="prompt" data-tx="{{with .Prompt}}{{.ID}}{{end}}">
+    {{with .Prompt}}
+    <div class="ussd" role="dialog" aria-labelledby="prompt-text">
+      <p class="sim-label">{{.SIM}}</p>
+      <p id="prompt-text">{{th "<strong>%s</strong> asks you to pay <strong class=\"amount\">%s</strong>." .Payee .Amount}}</p>
+      {{with .Message}}<p class="message">{{.}}</p>{{end}}
+      <p class="timer">
+        {{if .NoLimit}}{{t "No time limit"}}
+        {{else}}{{t "Expires at %s," (clock .ExpiresAt)}} <span data-left="{{.SecondsLeft}}"></span>{{end}}
+      </p>
+      <form method="post" action="{{.Action}}">
+        {{with $.Lang}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+        {{with $.Appearance}}<input type="hidden" name="appearance" value="{{.}}">{{end}}
+        <div class="buttons">
+          <button name="action" value="approve" class="primary">{{t "Approve"}}</button>
+          <button name="action" value="refuse">{{t "Refuse"}}</button>
+          <button name="action" value="ignore" class="link">{{t "Ignore"}}</button>
+        </div>
+      </form>
+      {{if $.Waiting}}<p class="queue">{{t "%d more waiting after this one." $.Waiting}}</p>{{end}}
+    </div>
+    {{end}}
+  </section>
+</main>
+</body>
+</html>{{end}}

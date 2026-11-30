@@ -14,6 +14,10 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/clock"
 )
 
+type nothingWaits struct{ Operator }
+
+func (nothingWaits) Prompts(context.Context, string) ([]bank.Prompt, error) { return nil, nil }
+
 func linkService(t *testing.T) (*Service, *clock.Manual) {
 	t.Helper()
 	c := clock.NewManual(time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC))
@@ -22,7 +26,7 @@ func linkService(t *testing.T) (*Service, *clock.Manual) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = books.Close() })
-	s, err := New(context.Background(), books, map[bank.Operator]Operator{bank.MTN: nil, bank.Airtel: nil},
+	s, err := New(context.Background(), books, map[bank.Operator]Operator{bank.MTN: nothingWaits{}, bank.Airtel: nothingWaits{}},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -84,12 +88,12 @@ func TestALinkLastsOneApprovalWindowAndIsPrunedAfterItsCap(t *testing.T) {
 	}
 
 	c.Advance(5*time.Minute - time.Second)
-	got, err := s.store.live(ctx, token, c.Now())
+	got, _, err := s.visible(ctx, token)
 	if err != nil || got.Workspace != 7 || got.Operator != bank.Airtel || got.Number != "055000001" {
 		t.Fatalf("before the end: %+v %v", got, err)
 	}
 	c.Advance(time.Second)
-	if _, err := s.store.live(ctx, token, c.Now()); !errors.Is(err, errNoLink) {
+	if _, _, err := s.visible(ctx, token); !errors.Is(err, errNoLink) {
 		t.Fatalf("at the end: %v", err)
 	}
 	if err := s.PruneLinks(ctx); err != nil {

@@ -216,13 +216,7 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 	}
 	var prompts []prompt
 	for _, p := range waiting {
-		pv := prompt{ID: p.ID, Payee: p.Payee, Message: p.Message, Amount: amount(p.Amount, p.Currency),
-			ExpiresAt: p.ExpiresAt, SIM: "SIM " + strconv.Itoa(sim.Slot) + " · " + operatorName(sim.Operator)}
-		if left := p.ExpiresAt.Sub(now); left > 24*time.Hour {
-			pv.NoLimit = true
-		} else {
-			pv.SecondsLeft = max(1, int(left.Round(time.Second).Seconds()))
-		}
+		pv := promptOf(p, "SIM "+strconv.Itoa(sim.Slot)+" · "+operatorName(sim.Operator), now)
 		prompts = append(prompts, pv)
 		sv.Approvals = append(sv.Approvals, pv)
 	}
@@ -255,6 +249,17 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 		sv.Last, sv.LastEN = inbox[0].Body, inbox[0].BodyEN
 	}
 	return sv, prompts, nil
+}
+
+func promptOf(p bank.Prompt, label string, now time.Time) prompt {
+	pv := prompt{ID: p.ID, Payee: p.Payee, Message: p.Message, Amount: amount(p.Amount, p.Currency),
+		ExpiresAt: p.ExpiresAt, SIM: label}
+	if left := p.ExpiresAt.Sub(now); left > 24*time.Hour {
+		pv.NoLimit = true
+	} else {
+		pv.SecondsLeft = max(1, int(left.Round(time.Second).Seconds()))
+	}
+	return pv
 }
 
 func state(t bank.Transaction) (key, words string) {

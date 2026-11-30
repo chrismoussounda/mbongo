@@ -87,6 +87,26 @@ func (p *Portal) phones(ctx context.Context, u User) ([]phoneLink, error) {
 	return links, nil
 }
 
+func (p *Portal) Merchants(ctx context.Context, workspace int64) (map[int64]bool, error) {
+	clients, err := p.clients(ctx, User{ID: workspace})
+	if err != nil {
+		return nil, err
+	}
+	mine := map[int64]bool{}
+	for _, c := range clients {
+		account := p.airtel.Account
+		if c.operator == "mtn" {
+			account = p.mtn.Account
+		}
+		a, err := account(ctx, c.id)
+		if err != nil {
+			return nil, err
+		}
+		mine[a.ID] = true
+	}
+	return mine, nil
+}
+
 // SeesPhone lets a visitor open a phone holding a number one of their clients has used.
 func (p *Portal) SeesPhone(r *http.Request, sims []phone.SIM) bool {
 	u, ok := p.User(r)

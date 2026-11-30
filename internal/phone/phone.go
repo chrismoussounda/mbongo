@@ -45,7 +45,8 @@ type Service struct {
 	mu      sync.Mutex
 	ignored map[string]time.Time
 
-	gate Gate
+	gate       Gate
+	workspaces Workspaces
 }
 
 // Gate keeps each phone to those who used it; without one, every phone is open.
@@ -98,7 +99,7 @@ type handler struct {
 func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 	h := &handler{Service: s, stopping: ctx.Done()}
 	csrf := http.NewCrossOriginProtection()
-	for _, file := range []string{"phone.css", "phone.js"} {
+	for _, file := range []string{"phone.css", "phone.js", "embed.css"} {
 		mux.HandleFunc("GET "+base+"static/"+file, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, static, "static/"+file)
 		})
@@ -109,6 +110,9 @@ func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base+"p/{id}", h.page)
 	mux.HandleFunc("GET "+base+"p/{id}/events", h.events)
 	mux.Handle("POST "+base+"p/{id}/prompts/{tx}", csrf.Handler(http.HandlerFunc(h.answer)))
+	mux.HandleFunc("GET "+embedBase+"{token}", h.embed)
+	mux.HandleFunc("GET "+embedBase+"{token}/events", h.embedEvents)
+	mux.Handle("POST "+embedBase+"{token}/prompts/{tx}", csrf.Handler(http.HandlerFunc(h.embedAnswer)))
 }
 
 func (h *handler) index(w http.ResponseWriter, r *http.Request) {
@@ -322,13 +326,17 @@ func (h *handler) events(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.stream(w, r, func(ctx context.Context) (string, error) { return h.fingerprint(ctx, sims) })
+}
+
+func (h *handler) stream(w http.ResponseWriter, r *http.Request, fingerprint func(context.Context) (string, error)) {
 	rc := http.NewResponseController(w)
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
 		h.logger.Warn("phone events", "err", err)
 	}
 	changes, stop := h.books.Watch()
 	defer stop()
-	last, err := h.fingerprint(r.Context(), sims)
+	last, err := fingerprint(r.Context())
 	if err != nil {
 		h.internal(w, err)
 		return
@@ -352,7 +360,7 @@ func (h *handler) events(w http.ResponseWriter, r *http.Request) {
 		case <-beat.C:
 			msg = ": ping\n\n"
 		case <-changes:
-			now, err := h.fingerprint(r.Context(), sims)
+			now, err := fingerprint(r.Context())
 			if err != nil {
 				if r.Context().Err() == nil {
 					h.logger.Error("phone events", "err", err)
