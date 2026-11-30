@@ -143,7 +143,9 @@ money move, and the page updates by itself.
 Or let auto-approve say yes for the customer (`MBONGO_AUTO_APPROVE`, or `"autoApprove"` per client). A
 `stuck` fault rule still wins over it, and a customer without enough money still fails.
 
-See [docs/phone.md](docs/phone.md).
+To approve without leaving your app, let it show the prompt in a frame of its own page: your server
+asks `POST /_mbongo/phone-links` for a short-lived link, and `embed.js` shows the frame. See
+[docs/phone.md](docs/phone.md) and [docs/embed.md](docs/embed.md).
 
 ## Make it fail
 

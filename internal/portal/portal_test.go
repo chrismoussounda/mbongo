@@ -317,6 +317,10 @@ func TestTheWorkspaceTokenIsShownOnceAndOwnsTheWorkspacesClients(t *testing.T) {
 	if again := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); strings.Contains(again, token) || !strings.Contains(again, "Created on 2026-11-29") {
 		t.Error("the token is shown again, or its date is not")
 	}
+	if page := created.Body.String(); !strings.Contains(page, `&lt;script src="http://example.com/_mbongo/embed.js"&gt;`) ||
+		!strings.Contains(page, "curl -X POST http://example.com/_mbongo/phone-links") {
+		t.Errorf("the embed card:\n%s", page)
+	}
 
 	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
 	airtelID := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
