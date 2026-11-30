@@ -99,7 +99,7 @@ type handler struct {
 func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 	h := &handler{Service: s, stopping: ctx.Done()}
 	csrf := http.NewCrossOriginProtection()
-	for _, file := range []string{"phone.css", "phone.js", "embed.css"} {
+	for _, file := range []string{"phone.css", "phone.js", "embed.css", "frame.js"} {
 		mux.HandleFunc("GET "+base+"static/"+file, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, static, "static/"+file)
 		})
@@ -110,6 +110,10 @@ func (s *Service) Routes(ctx context.Context, mux *http.ServeMux) {
 	mux.HandleFunc("GET "+base+"p/{id}", h.page)
 	mux.HandleFunc("GET "+base+"p/{id}/events", h.events)
 	mux.Handle("POST "+base+"p/{id}/prompts/{tx}", csrf.Handler(http.HandlerFunc(h.answer)))
+	mux.HandleFunc("GET /_mbongo/embed.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		http.ServeFileFS(w, r, static, "static/embed.js")
+	})
 	mux.HandleFunc("GET "+embedBase+"{token}", h.embed)
 	mux.HandleFunc("GET "+embedBase+"{token}/events", h.embedEvents)
 	mux.Handle("POST "+embedBase+"{token}/prompts/{tx}", csrf.Handler(http.HandlerFunc(h.embedAnswer)))

@@ -88,6 +88,15 @@ func TestAnEmbedShowsAndAnswersOnlyItsWorkspacesPrompts(t *testing.T) {
 		t.Errorf("after the answer:\n%s", r.body)
 	}
 
+	later := e.collectFor("kitemo", 0)
+	r = e.post(link+"/prompts/"+later.ID, url.Values{"action": {"ignore"}})
+	if r.status != http.StatusSeeOther || r.location != link || e.status(later.ID) != bank.Pending {
+		t.Errorf("ignored: %d %s %s", r.status, r.location, e.status(later.ID))
+	}
+	if r := e.get(r.location); strings.Contains(r.body, `class="ussd"`) || strings.Contains(r.body, `role="status"`) {
+		t.Errorf("after ignoring:\n%s", r.body)
+	}
+
 	if r := e.get(e.link(0)); !strings.Contains(r.body, theirs.ID) {
 		t.Errorf("an admin link shows every client's prompt:\n%s", r.body)
 	}
@@ -227,5 +236,22 @@ func TestAnEmbedSaysWhenItsPromptsChange(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no event for a new prompt")
+	}
+}
+
+func TestTheEmbedScriptsTalkOnlyToTheLinksOrigin(t *testing.T) {
+	e := setup(t)
+	r := e.get("/_mbongo/embed.js")
+	if r.status != http.StatusOK || !strings.Contains(r.header.Get("Content-Type"), "javascript") ||
+		!strings.Contains(r.body, "event.origin !== src.origin") || !strings.Contains(r.body, "event.source !== frame.contentWindow") {
+		t.Fatalf("embed.js: %d %v\n%s", r.status, r.header, r.body)
+	}
+	r = e.get("/_mbongo/phone/static/frame.js")
+	if r.status != http.StatusOK || !strings.Contains(r.body, "main.dataset.origin);") {
+		t.Fatalf("frame.js: %d\n%s", r.status, r.body)
+	}
+	if r := e.get(e.link(0)); !strings.Contains(r.body, `data-origin="https://kitemo.example"`) ||
+		!strings.Contains(r.body, `<script src="/_mbongo/phone/static/frame.js">`) {
+		t.Errorf("the embed page:\n%s", r.body)
 	}
 }
