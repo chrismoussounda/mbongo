@@ -30,7 +30,7 @@
 
 {{with .Problem.Msg}}<p class="problem" role="alert">{{tp $.Problem}}</p>{{end}}
 
-<section class="card ws">
+<section class="card ws" id="mtn">
   <h2>MTN MoMo</h2>
   <p class="muted">{{th "As on MTN's developer portal: one subscription key per product, sent as <code>Ocp-Apim-Subscription-Key</code>."}}</p>
   {{range .MTN}}
@@ -60,7 +60,7 @@
   {{end}}
 </section>
 
-<section class="card ws">
+<section class="card ws" id="airtel">
   <h2>Airtel Money</h2>
   <p class="muted">{{t "As on Airtel's developer portal: each app has a client id and secret, and a PIN for payouts."}}</p>
   {{with .Airtel}}
@@ -76,7 +76,7 @@
   </form>
 </section>
 
-<section class="card ws">
+<section class="card ws" id="rules">
   <h2>{{t "Fault rules"}}</h2>
   <p class="muted">{{th "Make one of your clients fail the way operators fail: a lost answer, a 503, a payment stuck in progress, a callback that never comes. Other clients are not touched. Each fault is described in <a href=\"/docs/faults\">the docs</a>."}}</p>
   {{with .Rules}}
@@ -125,7 +125,7 @@
   {{end}}
 </section>
 
-<section class="card ws">
+<section class="card ws" id="token">
   <h2>{{t "Workspace token"}}</h2>
   <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules, start report runs)."}}</p>
   {{with .NewToken}}

@@ -89,7 +89,7 @@ func (p *Portal) addRule(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, "rules")
 }
 
 func (p *Portal) removeRule(w http.ResponseWriter, r *http.Request, u User) {
@@ -107,5 +107,5 @@ func (p *Portal) removeRule(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, "rules")
 }

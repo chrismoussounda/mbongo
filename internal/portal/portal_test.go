@@ -344,6 +344,43 @@ func TestTheWorkspaceTokenIsShownOnceAndOwnsTheWorkspacesClients(t *testing.T) {
 	}
 }
 
+func TestEachFormReturnsToItsOwnSection(t *testing.T) {
+	s := newSite(t)
+	const here = "http://example.com"
+	alice := []*http.Cookie{s.signIn()}
+	lands := func(path string, form url.Values, section string) {
+		t.Helper()
+		if w := s.post(http.MethodPost, path, alice, here, form); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/_mbongo/account/#"+section {
+			t.Errorf("%s: %d %q\n%s", path, w.Code, w.Header().Get("Location"), w.Body)
+		}
+	}
+	lands("/_mbongo/account/airtel/apps", url.Values{"name": {"Alice app"}}, "airtel")
+	lands("/_mbongo/account/mtn/subscriptions", url.Values{"product": {"collection"}}, "mtn")
+	lands("/_mbongo/account/mtn/subscriptions", url.Values{"product": {"collection"}}, "mtn")
+	lands("/_mbongo/account/mtn/api-users", url.Values{"product": {"collection"}, "callbackHost": {"app.example.com"}}, "mtn")
+	page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
+	id := regexp.MustCompile(`<td>Alice app</td><td><code>([0-9a-f-]{36})</code>`).FindStringSubmatch(page)
+	if id == nil {
+		t.Fatalf("new app:\n%s", page)
+	}
+	for _, section := range []string{"mtn", "airtel", "rules", "reports", "phones", "token"} {
+		if !strings.Contains(page, `id="`+section+`"`) {
+			t.Errorf("no section %q", section)
+		}
+	}
+	app := url.Values{"operator": {"airtel"}, "client": {id[1]}}
+	lands("/_mbongo/account/fund", url.Values{"operator": app["operator"], "client": app["client"], "amount": {"1000"}}, "airtel")
+	lands("/_mbongo/account/auto-approve", url.Values{"operator": app["operator"], "client": app["client"], "on": {"true"}}, "airtel")
+	lands("/_mbongo/account/turn-on", app, "airtel")
+	lands("/_mbongo/account/rules", url.Values{"client": {"airtel " + id[1]}, "fault": {"maintenance"}, "times": {"0"}}, "rules")
+	rules, _ := s.rules.List(context.Background())
+	if len(rules) != 1 {
+		t.Fatalf("rules: %+v", rules)
+	}
+	lands("/_mbongo/account/rules/remove", url.Values{"id": {strconv.FormatInt(rules[0].ID, 10)}}, "rules")
+	lands("/_mbongo/account/runs", url.Values{"client": {"airtel " + id[1]}}, "reports")
+}
+
 func TestAddsMoneyToItsOwnWalletsOnly(t *testing.T) {
 	s := newSite(t)
 	const here = "http://example.com"
