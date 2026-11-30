@@ -709,15 +709,23 @@ func TestEventsSayWhenThePageChanges(t *testing.T) {
 		}
 	}
 
-	if _, err := e.books.OpenCustomer(e.ctx, bank.MTN, "242069999999", "XAF", 5); err != nil {
-		t.Fatal(err)
-	}
 	e.collect(100)
 	if l := next(); l != "event: change" {
 		t.Fatalf("after a new prompt: %q", l)
 	}
 	if l := next(); l != "data: " {
 		t.Fatalf("data line: %q", l)
+	}
+	// A change read halfway through its commit can come as two events.
+	for quiet := false; !quiet; {
+		select {
+		case <-lines:
+		case <-time.After(500 * time.Millisecond):
+			quiet = true
+		}
+	}
+	if _, err := e.books.OpenCustomer(e.ctx, bank.MTN, "242069999999", "XAF", 5); err != nil {
+		t.Fatal(err)
 	}
 	if l := next(); l != "" {
 		t.Fatalf("another number's wallet changed this page: %q", l)
