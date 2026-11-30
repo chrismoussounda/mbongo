@@ -43,5 +43,5 @@ func (p *Portal) newRun(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, "reports")
 }

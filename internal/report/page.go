@@ -100,6 +100,8 @@ type page struct {
 // Gate keeps each report to its client's owner; Refuse tells nothing about what exists.
 type Gate interface {
 	SeesClient(r *http.Request, operator, client string) bool
+	// Clients are the visitor's own clients; false refuses the list.
+	Clients(r *http.Request) ([]Scope, bool)
 	Refuse(w http.ResponseWriter, r *http.Request)
 }
 
@@ -149,7 +151,7 @@ func (p *page) runLinks(ctx context.Context, scope Scope, current int64, path st
 
 func (p *page) index(w http.ResponseWriter, r *http.Request) {
 	if p.gate != nil {
-		p.gate.Refuse(w, r)
+		p.mine(w, r)
 		return
 	}
 	run, ok := p.run(w, r, Scope{})
@@ -175,6 +177,36 @@ func (p *page) index(w http.ResponseWriter, r *http.Request) {
 			URL: base + url.PathEscape(c.Operator) + "/" + url.PathEscape(c.Client) + "?run=" + strconv.FormatInt(s.Run.ID, 10)})
 	}
 	p.render(w, r, http.StatusOK, "index", v)
+}
+
+// mine lists the visitor's own clients, each in the latest run it sees, since runs can belong
+// to one client.
+func (p *page) mine(w http.ResponseWriter, r *http.Request) {
+	scopes, ok := p.gate.Clients(r)
+	if !ok {
+		p.gate.Refuse(w, r)
+		return
+	}
+	var rows []clientRow
+	for _, scope := range scopes {
+		row := clientRow{ClientReport: ClientReport{Operator: scope.Operator, Client: scope.Client},
+			OperatorName: operatorNames[scope.Operator], URL: base + url.PathEscape(scope.Operator) + "/" + url.PathEscape(scope.Client)}
+		s, err := p.rec.Summarize(r.Context(), 0, p.ledgers, scope.Operator, scope.Client)
+		if err != nil && !errors.Is(err, ErrNoRun) {
+			p.fail(w, err)
+			return
+		}
+		if len(s.Clients) > 0 {
+			row.ClientReport = s.Clients[0]
+		} else if l, ok := p.ledgers[scope.Operator]; ok {
+			if row.Name, err = l.ClientName(r.Context(), scope.Client); err != nil {
+				p.fail(w, err)
+				return
+			}
+		}
+		rows = append(rows, row)
+	}
+	p.render(w, r, http.StatusOK, "mine", indexView{Clients: rows})
 }
 
 func (p *page) client(w http.ResponseWriter, r *http.Request) {

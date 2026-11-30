@@ -41,6 +41,8 @@ type phoneLink struct {
 
 type indexView struct {
 	Phones []phoneLink
+	// Gated pages leave out the feed: it carries every number's payments.
+	Gated bool
 }
 
 type missingView struct {
@@ -103,18 +105,24 @@ type phoneView struct {
 	Messages bool
 }
 
-func (s *Service) indexView(ctx context.Context) (indexView, error) {
-	var v indexView
+// A nil keep shows every phone.
+func (s *Service) indexView(ctx context.Context, keep map[SIM]bool) (indexView, error) {
+	v := indexView{Gated: keep != nil}
+	shown := func(sim SIM) bool { return keep == nil || keep[SIM{Operator: sim.Operator, Number: sim.Number}] }
 	phones, err := s.store.phones(ctx)
 	if err != nil {
 		return v, err
 	}
 	for _, p := range phones {
 		link := phoneLink{URL: phoneURL(p.ID)}
+		visible := false
 		for _, sim := range p.SIMs {
 			link.SIMs = append(link.SIMs, operatorName(sim.Operator)+" "+sim.Number)
+			visible = visible || shown(sim)
 		}
-		v.Phones = append(v.Phones, link)
+		if visible {
+			v.Phones = append(v.Phones, link)
+		}
 	}
 	placed := map[SIM]bool{}
 	for _, p := range phones {
@@ -128,7 +136,7 @@ func (s *Service) indexView(ctx context.Context) (indexView, error) {
 	}
 	for _, c := range customers {
 		key := SIM{Operator: c.Operator, Number: c.Name}
-		if placed[key] {
+		if placed[key] || !shown(key) {
 			continue
 		}
 		placed[key] = true

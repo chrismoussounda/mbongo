@@ -160,7 +160,7 @@ func (p *Portal) subscriptionKey(ctx context.Context, u User, product string) (s
 func (p *Portal) subscribe(w http.ResponseWriter, r *http.Request, u User) {
 	product := r.PostFormValue("product")
 	if _, err := p.subscriptionKey(r.Context(), u, product); err == nil {
-		http.Redirect(w, r, accountPath, http.StatusSeeOther)
+		back(w, r, "mtn")
 		return
 	}
 	// One partner per workspace, so its payouts can refund its own collections.
@@ -191,7 +191,7 @@ func (p *Portal) addAPIUser(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, "mtn")
 }
 
 func (p *Portal) addApp(w http.ResponseWriter, r *http.Request, u User) {
@@ -283,7 +283,7 @@ func (p *Portal) fund(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, sectionOf(operator))
 }
 
 func (p *Portal) autoApprove(w http.ResponseWriter, r *http.Request, u User) {
@@ -301,7 +301,7 @@ func (p *Portal) autoApprove(w http.ResponseWriter, r *http.Request, u User) {
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, sectionOf(operator))
 }
 
 func balance(a bank.Account) string {
@@ -354,7 +354,19 @@ func (p *Portal) own(w http.ResponseWriter, r *http.Request, u User, operator, p
 		p.internal(w, err)
 		return
 	}
-	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+	back(w, r, sectionOf(operator))
+}
+
+// back returns to the account page at the section the form was in, not at its top.
+func back(w http.ResponseWriter, r *http.Request, section string) {
+	http.Redirect(w, r, accountPath+"#"+section, http.StatusSeeOther)
+}
+
+func sectionOf(operator string) string {
+	if operator == "mtn" {
+		return "mtn"
+	}
+	return "airtel"
 }
 
 func (p *Portal) showWorkspace(w http.ResponseWriter, r *http.Request, u User, status int, problem i18n.Phrase) {

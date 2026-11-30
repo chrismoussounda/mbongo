@@ -124,20 +124,49 @@ type ownerOnly string
 
 func (o ownerOnly) SeesClient(_ *http.Request, _, client string) bool { return client == string(o) }
 
+// Clients has no client for an empty owner, as for someone signed out.
+func (o ownerOnly) Clients(*http.Request) ([]Scope, bool) {
+	return []Scope{{Operator: "mtn", Client: string(o)}}, o != ""
+}
+
 func (ownerOnly) Refuse(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
+}
+
+func TestAClientWithOnlyACallbackKeepsItsLink(t *testing.T) {
+	s := newScript(t)
+	if err := s.rec.Callback(t.Context(), Callback{Operator: "mtn", Client: "u3", Reference: "late",
+		HTTPStatus: 200, At: s.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := s.page("/_mbongo/report/")
+	if !strings.Contains(body, `href="/_mbongo/report/mtn/u3?run=1"`) || strings.Contains(body, "no calls yet") {
+		t.Fatalf("a callback-only client:\n%s", body)
+	}
 }
 
 func TestAGateKeepsEachReportToItsOwner(t *testing.T) {
 	s := newScript(t)
 	s.pay("r1", "o-1", "242061234567", "1000")
 	s.ends("r1", Successful)
-	for _, path := range []string{"/_mbongo/report/", "/_mbongo/report/mtn/u1"} {
-		if status, _, header := s.gatedPage(ownerOnly("u2"), path); status != http.StatusSeeOther || header.Get("Location") != "/elsewhere" {
-			t.Errorf("%s: %d", path, status)
+	for _, c := range []struct {
+		owner ownerOnly
+		path  string
+	}{{"u2", "/_mbongo/report/mtn/u1"}, {"", "/_mbongo/report/"}} {
+		if status, _, header := s.gatedPage(c.owner, c.path); status != http.StatusSeeOther || header.Get("Location") != "/elsewhere" {
+			t.Errorf("%q on %s: %d", c.owner, c.path, status)
 		}
 	}
-	status, body, _ := s.gatedPage(ownerOnly("u1"), "/_mbongo/report/mtn/u1")
+	status, body, _ := s.gatedPage(ownerOnly("u2"), "/_mbongo/report/")
+	if status != http.StatusOK || !strings.Contains(body, "<td>name of u2<br>") || strings.Contains(body, "/_mbongo/report/mtn/") ||
+		!strings.Contains(body, "no calls yet") {
+		t.Fatalf("another owner's list: %d\n%s", status, body)
+	}
+	status, body, _ = s.gatedPage(ownerOnly("u1"), "/_mbongo/report/")
+	if status != http.StatusOK || !strings.Contains(body, `href="/_mbongo/report/mtn/u1"`) || !strings.Contains(body, "<td>1</td>") {
+		t.Fatalf("its own list, with its call: %d\n%s", status, body)
+	}
+	status, body, _ = s.gatedPage(ownerOnly("u1"), "/_mbongo/report/mtn/u1")
 	if status != http.StatusOK || strings.Contains(body, "All clients") {
 		t.Fatalf("its own report, without the link to every client: %d", status)
 	}
