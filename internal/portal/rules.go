@@ -109,3 +109,9 @@ func (p *Portal) removeRule(w http.ResponseWriter, r *http.Request, u User) {
 	}
 	back(w, r, "rules")
 }
+
+func (p *Portal) Workspace(ctx context.Context, token string) (int64, bool) {
+	var id int64
+	err := p.db.QueryRowContext(ctx, "SELECT user_id FROM portal_tokens WHERE hash = ?", hash(token)).Scan(&id)
+	return id, err == nil
+}

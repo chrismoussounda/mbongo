@@ -68,7 +68,7 @@ type store struct {
 const addEnglishSMS = `ALTER TABLE sms ADD COLUMN body_en TEXT NOT NULL DEFAULT ''`
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "phone", []string{schema, addEnglishSMS}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "phone", []string{schema, addEnglishSMS, linksSchema}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil

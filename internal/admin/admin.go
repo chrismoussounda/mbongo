@@ -20,16 +20,19 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
-// Devices opens a new customer with the SIM in the phone of another number.
+// Devices opens a new customer with the SIM in the phone of another number, and lets a number's
+// prompts show inside another site.
 type Devices interface {
 	OpenInPhoneOf(ctx context.Context, op bank.Operator, newNumber, currency string, balance int64,
 		number string) (bank.Account, error)
+	NewLink(ctx context.Context, l phone.Link) (string, phone.Link, error)
 }
 
 // Owners lets a workspace token act on its own clients, on the public demo.
 type Owners interface {
 	Owns(ctx context.Context, token, operator, client string) bool
 	Known(ctx context.Context, token string) bool
+	Workspace(ctx context.Context, token string) (int64, bool)
 }
 
 type handler struct {
@@ -68,6 +71,7 @@ func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/fund", h.owner("airtel", "client", h.airtelFund))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/approve", h.owner("airtel", "client", h.airtelDecide(true)))
 	mux.HandleFunc("POST /_mbongo/airtel/{client}/payments/{id}/refuse", h.owner("airtel", "client", h.airtelDecide(false)))
+	mux.HandleFunc("POST /_mbongo/phone-links", h.scoped(h.phoneLink))
 	mux.HandleFunc("GET /_mbongo/report", h.scoped(h.report))
 	mux.HandleFunc("GET /_mbongo/report/runs", h.scoped(h.runs))
 	mux.HandleFunc("POST /_mbongo/report/runs", h.scoped(h.newRun))

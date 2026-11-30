@@ -373,6 +373,32 @@ func (o owners) Known(_ context.Context, token string) bool {
 	return false
 }
 
+func (o owners) Workspace(ctx context.Context, token string) (int64, bool) {
+	return 1, o.Known(ctx, token)
+}
+
+func TestPhoneLinksForTheAdminAndWorkspaceTokens(t *testing.T) {
+	e := setup(t, adminToken, owners{"ws airtel someone": true})
+	link := map[string]string{"operator": "mtn", "number": "242061234567", "origin": "https://kitemo.example/"}
+	for _, token := range []string{adminToken, "ws"} {
+		status, body := e.tokenCall(http.MethodPost, "/_mbongo/phone-links", token, link)
+		got, _ := body.(map[string]any)
+		url, _ := got["url"].(string)
+		if status != http.StatusCreated || !strings.HasPrefix(url, e.server.URL+"/_mbongo/embed/") ||
+			got["origin"] != "https://kitemo.example" || got["expiresAt"] != "2026-11-27T09:05:00Z" {
+			t.Errorf("%s: %d %v", token, status, body)
+		}
+	}
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/phone-links", "nobody", link); status != http.StatusUnauthorized {
+		t.Errorf("unknown token: %d", status)
+	}
+	link["origin"] = "http://kitemo.example"
+	if status, body := e.tokenCall(http.MethodPost, "/_mbongo/phone-links", "ws", link); status != http.StatusBadRequest ||
+		!strings.Contains(body.(map[string]any)["error"].(string), "origin") {
+		t.Errorf("plain http origin: %d %v", status, body)
+	}
+}
+
 func TestAWorkspaceTokenKeepsToTheRulesOfItsOwnClients(t *testing.T) {
 	o := owners{}
 	e := setup(t, adminToken, o)
