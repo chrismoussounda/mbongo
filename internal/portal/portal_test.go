@@ -519,7 +519,8 @@ func TestOpensPhonesAndReportsToTheirOwnerOnly(t *testing.T) {
 		t.Fatalf("new app:\n%s", page)
 	}
 	s.collect(keys[1], keys[2], "055000001")
-	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, `href="/_mbongo/phone/airtel/055000001">Airtel · 055000001`) {
+	if page := s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String(); !strings.Contains(page, `href="/_mbongo/phone/airtel/055000001">Airtel · 055000001`) ||
+		!strings.Contains(page, `<a href="/_mbongo/phone/">Phones</a>: approve`) || !strings.Contains(page, `<a href="/_mbongo/report/">Report</a>: what`) {
 		t.Errorf("phone not listed:\n%s", page)
 	}
 
