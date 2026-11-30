@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 // rateLimitWait is how long to wait after a 429; MTN's answer says one second.
@@ -33,7 +35,7 @@ func rateLimitIgnored(t *traffic) (Finding, bool) {
 		return Finding{}, false
 	}
 	return Finding{Check: "rate_limit_ignored", Group: Hygiene, Severity: Warning, Calls: ids(hurried...),
-		Message: fmt.Sprintf("%d calls came less than %s after a 429 Too Many Requests. Back off before trying again.",
+		Text: i18n.P("%d calls came less than %s after a 429 Too Many Requests. Back off before trying again.",
 			len(hurried), human(rateLimitWait))}, true
 }
 
@@ -58,7 +60,7 @@ func callbacksFailing(t *traffic) (Finding, bool) {
 		why = first.Error
 	}
 	return Finding{Check: "callback_failing", Group: Hygiene, Severity: Error, Reference: first.Reference,
-		Message: fmt.Sprintf("%d of %d callbacks were not taken by the endpoint (first, for %s: %s). A callback is sent once and never retried.",
+		Text: i18n.P("%d of %d callbacks were not taken by the endpoint (first, for %s: %s). A callback is sent once and never retried.",
 			len(failed), len(t.callbacks), first.Reference, why)}, true
 }
 
@@ -78,15 +80,15 @@ func countryCodeSent(t *traffic) (Finding, bool) {
 	}
 	return Finding{Check: "country_code_sent", Group: Hygiene, Severity: Warning, Reference: sent[0].Reference,
 		Calls: ids(sent...),
-		Message: fmt.Sprintf("%s sent the number with 242 (first: %s). Airtel Congo wants the national number, without the country code: it refuses the other as an unknown customer.",
+		Text: i18n.P("%s sent the number with 242 (first: %s). Airtel Congo wants the national number, without the country code: it refuses the other as an unknown customer.",
 			airtelCalls(len(sent)), sent[0].Phone)}, true
 }
 
-func airtelCalls(n int) string {
+func airtelCalls(n int) i18n.Phrase {
 	if n == 1 {
-		return "1 Airtel call"
+		return i18n.P("1 Airtel call")
 	}
-	return fmt.Sprintf("%d Airtel calls", n)
+	return i18n.P("%d Airtel calls", n)
 }
 
 // human writes a duration the way people say it: "1 h", "1 min 2 s", "4.5 s".

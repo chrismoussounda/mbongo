@@ -34,7 +34,7 @@ type env struct {
 	phones *phone.Service
 }
 
-func setup(t *testing.T, token string) *env {
+func setup(t *testing.T, token string, owners ...admin.Owners) *env {
 	t.Helper()
 	ctx := context.Background()
 	books, err := bank.Open(ctx, filepath.Join(t.TempDir(), "m.db"), clock.NewManual(time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)))
@@ -67,7 +67,11 @@ func setup(t *testing.T, token string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin.Routes(mux, token, books, m, a, rules, phones, journal, logger)
+	var o admin.Owners
+	if len(owners) > 0 {
+		o = owners[0]
+	}
+	admin.Routes(mux, token, o, books, m, a, rules, phones, journal, logger)
 	e := &env{t: t, server: httptest.NewServer(mux), books: books, phones: phones}
 	t.Cleanup(func() { e.server.Close(); m.Wait(); a.Wait(); _ = books.Close() })
 	return e
@@ -102,6 +106,16 @@ func TestOffWithoutAToken(t *testing.T) {
 	e := setup(t, "")
 	if status, _ := e.call(http.MethodPost, "/_mbongo/customers", map[string]string{"Authorization": "Bearer "}, map[string]string{}); status != http.StatusNotFound {
 		t.Fatalf("status %d, want 404", status)
+	}
+}
+
+func TestWorkspaceTokensWorkWithoutAnAdminToken(t *testing.T) {
+	e := setup(t, "", owners{})
+	if status, _ := e.call(http.MethodPost, "/_mbongo/customers", map[string]string{"Authorization": "Bearer "}, map[string]string{}); status != http.StatusNotFound {
+		t.Errorf("admin-only route: %d, want 404", status)
+	}
+	if status, _ := e.call(http.MethodPost, "/_mbongo/airtel/someone/fund", map[string]string{"Authorization": "Bearer ws"}, map[string]string{"amount": "1"}); status != http.StatusUnauthorized {
+		t.Errorf("workspace route: %d, want 401", status)
 	}
 }
 
@@ -282,13 +296,18 @@ func TestAirtelAppPaysThroughTheAdmin(t *testing.T) {
 
 func (e *env) adminCall(method, path string, body any) (int, any) {
 	e.t.Helper()
+	return e.tokenCall(method, path, adminToken, body)
+}
+
+func (e *env) tokenCall(method, path, token string, body any) (int, any) {
+	e.t.Helper()
 	var reader io.Reader
 	if body != nil {
 		raw, _ := json.Marshal(body)
 		reader = bytes.NewReader(raw)
 	}
 	req, _ := http.NewRequestWithContext(context.Background(), method, e.server.URL+path, reader)
-	req.Header.Set("Authorization", "Bearer "+adminToken)
+	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
@@ -336,5 +355,135 @@ func TestRulesThroughTheAdmin(t *testing.T) {
 	}
 	if _, list := e.adminCall(http.MethodGet, "/_mbongo/rules", nil); len(list.([]any)) != 0 {
 		t.Fatalf("after clear: %v", list)
+	}
+}
+
+type owners map[string]bool
+
+func (o owners) Owns(_ context.Context, token, operator, client string) bool {
+	return o[token+" "+operator+" "+client]
+}
+
+func (o owners) Known(_ context.Context, token string) bool {
+	for k := range o {
+		if strings.HasPrefix(k, token+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAWorkspaceTokenKeepsToTheRulesOfItsOwnClients(t *testing.T) {
+	o := owners{}
+	e := setup(t, adminToken, o)
+	_, mine := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "mine"})
+	_, theirs := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "theirs"})
+	own, other := mine["clientId"].(string), theirs["clientId"].(string)
+	o["ws airtel "+own] = true
+	rule := func(client string) map[string]any {
+		return map[string]any{"operator": "airtel", "client": client, "fault": "maintenance"}
+	}
+
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/rules", "ws", rule("")); status != http.StatusBadRequest {
+		t.Errorf("a rule for every client: %d", status)
+	}
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/rules", "ws", rule(other)); status != http.StatusUnauthorized {
+		t.Errorf("another workspace's client: %d", status)
+	}
+	if status, _ := e.tokenCall(http.MethodGet, "/_mbongo/rules", "nobody", nil); status != http.StatusUnauthorized {
+		t.Errorf("an unknown token: %d", status)
+	}
+	status, body := e.tokenCall(http.MethodPost, "/_mbongo/rules", "ws", rule(own))
+	if status != http.StatusCreated || body.(map[string]any)["client"] != own {
+		t.Fatalf("own client: %d %v", status, body)
+	}
+	_, theirRule := e.adminCall(http.MethodPost, "/_mbongo/rules", rule(other))
+	_, everyone := e.adminCall(http.MethodPost, "/_mbongo/rules", rule(""))
+	if status, _ := e.adminCall(http.MethodPost, "/_mbongo/rules", rule("nobody")); status != http.StatusBadRequest {
+		t.Errorf("admin, unknown client: %d", status)
+	}
+
+	if _, list := e.tokenCall(http.MethodGet, "/_mbongo/rules", "ws", nil); len(list.([]any)) != 1 {
+		t.Errorf("the workspace sees its own rule only: %v", list)
+	}
+	for _, r := range []any{theirRule, everyone} {
+		id := strconv.Itoa(int(r.(map[string]any)["id"].(float64)))
+		if status, _ := e.tokenCall(http.MethodDelete, "/_mbongo/rules/"+id, "ws", nil); status != http.StatusNotFound {
+			t.Errorf("deleting rule %s: %d", id, status)
+		}
+	}
+	if status, _ := e.tokenCall(http.MethodDelete, "/_mbongo/rules", "ws", nil); status != http.StatusNoContent {
+		t.Errorf("clearing its own: %d", status)
+	}
+	if _, list := e.adminCall(http.MethodGet, "/_mbongo/rules", nil); len(list.([]any)) != 2 {
+		t.Errorf("the other rules stay: %v", list)
+	}
+}
+
+func TestAWorkspaceTokenReachesItsOwnClientsOnly(t *testing.T) {
+	o := owners{}
+	e := setup(t, adminToken, o)
+	_, mine := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "mine"})
+	_, theirs := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "theirs"})
+	o["ws "+"airtel "+mine["clientId"].(string)] = true
+	ws := map[string]string{"Authorization": "Bearer ws"}
+
+	if status, body := e.call(http.MethodPost, "/_mbongo/airtel/"+mine["clientId"].(string)+"/fund", ws, map[string]string{"amount": "1000"}); status != http.StatusOK {
+		t.Errorf("own app: %d %v", status, body)
+	}
+	for _, path := range []string{"/_mbongo/airtel/" + theirs["clientId"].(string) + "/fund", "/_mbongo/mtn/" + mine["clientId"].(string) + "/fund"} {
+		if status, _ := e.call(http.MethodPost, path, ws, map[string]string{"amount": "1000"}); status != http.StatusUnauthorized {
+			t.Errorf("%s: %d", path, status)
+		}
+	}
+	if status, _ := e.call(http.MethodPost, "/_mbongo/airtel/apps", ws, map[string]string{"name": "x"}); status != http.StatusUnauthorized {
+		t.Errorf("admin-only route: %d", status)
+	}
+	if status, _ := e.call(http.MethodPost, "/_mbongo/airtel/"+mine["clientId"].(string)+"/fund", map[string]string{"Authorization": "ws"}, map[string]string{"amount": "1"}); status != http.StatusUnauthorized {
+		t.Errorf("token without Bearer: %d", status)
+	}
+}
+
+func TestAWorkspaceTokenRunsReportsForItsOwnClientsOnly(t *testing.T) {
+	o := owners{}
+	e := setup(t, adminToken, o)
+	_, mine := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "mine"})
+	_, theirs := e.admin("/_mbongo/airtel/apps", map[string]string{"name": "theirs"})
+	own, other := mine["clientId"].(string), theirs["clientId"].(string)
+	o["ws airtel "+own] = true
+	scope := func(client string) map[string]string {
+		return map[string]string{"operator": "airtel", "client": client}
+	}
+
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", nil); status != http.StatusBadRequest {
+		t.Errorf("a run for everyone: %d", status)
+	}
+	if status, _ := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", scope(other)); status != http.StatusUnauthorized {
+		t.Errorf("another workspace's client: %d", status)
+	}
+	status, run := e.tokenCall(http.MethodPost, "/_mbongo/report/runs", "ws", scope(own))
+	if status != http.StatusCreated || run.(map[string]any)["client"] != own {
+		t.Fatalf("own client: %d %v", status, run)
+	}
+	if status, _ := e.adminCall(http.MethodPost, "/_mbongo/report/runs", scope("nobody")); status != http.StatusBadRequest {
+		t.Errorf("admin, unknown client: %d", status)
+	}
+
+	q := "?operator=airtel&client="
+	if _, runs := e.tokenCall(http.MethodGet, "/_mbongo/report/runs"+q+own, "ws", nil); len(runs.([]any)) != 2 {
+		t.Errorf("its own run and the one for everyone: %v", runs)
+	}
+	if status, _ := e.tokenCall(http.MethodGet, "/_mbongo/report/runs"+q+other, "ws", nil); status != http.StatusUnauthorized {
+		t.Errorf("another client's runs: %d", status)
+	}
+	status, summary := e.tokenCall(http.MethodGet, "/_mbongo/report"+q+own, "ws", nil)
+	if status != http.StatusOK || summary.(map[string]any)["run"].(map[string]any)["id"] != run.(map[string]any)["id"] {
+		t.Errorf("its report is on its newest run: %d %v", status, summary)
+	}
+	if status, _ := e.tokenCall(http.MethodGet, "/_mbongo/report", "ws", nil); status != http.StatusBadRequest {
+		t.Errorf("everyone's report: %d", status)
+	}
+	if status, _ := e.adminCall(http.MethodGet, "/_mbongo/report", nil); status != http.StatusOK {
+		t.Errorf("admin, everyone's report: %d", status)
 	}
 }

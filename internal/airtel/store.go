@@ -57,6 +57,18 @@ const ambiguousSchema = `
 ALTER TABLE airtel_payments ADD COLUMN ambiguous_until TEXT NOT NULL DEFAULT '';
 `
 
+// Auto-approve stands in for the customer's yes to a collection.
+const autoApproveSchema = `
+ALTER TABLE airtel_apps ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0;
+`
+
+// Rows already there count as used at the migration, so none is switched off at once.
+const onOffSchema = `
+ALTER TABLE airtel_apps ADD COLUMN off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE airtel_apps ADD COLUMN last_token_at INTEGER NOT NULL DEFAULT 0;
+UPDATE airtel_apps SET last_token_at = CAST(strftime('%s', 'now') AS INTEGER);
+`
+
 var (
 	ErrNotFound    = errors.New("airtel: not found")
 	errDuplicate   = errors.New("airtel: transaction id already used")
@@ -80,15 +92,16 @@ type store struct {
 }
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "airtel", []string{schema, ambiguousSchema}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "airtel", []string{schema, ambiguousSchema, autoApproveSchema, onOffSchema}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
 }
 
 func (s *store) addApp(ctx context.Context, app App) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO airtel_apps (client_id, client_secret, name, callback_url, callback_key, pin)
-		VALUES (?, ?, ?, ?, ?, ?)`, app.ClientID, app.ClientSecret, app.Name, app.CallbackURL, app.CallbackKey, app.PIN)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO airtel_apps (client_id, client_secret, name, callback_url, callback_key, pin, auto_approve,
+		last_token_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, app.ClientID, app.ClientSecret, app.Name, app.CallbackURL, app.CallbackKey,
+		app.PIN, app.AutoApprove, s.books.Clock().Now().Unix())
 	if err != nil {
 		return err
 	}
@@ -97,10 +110,14 @@ func (s *store) addApp(ctx context.Context, app App) error {
 }
 
 func (s *store) app(ctx context.Context, clientID string) (App, error) {
-	var a App
-	err := s.db.QueryRowContext(ctx, `SELECT client_id, client_secret, name, callback_url, callback_key, pin
-		FROM airtel_apps WHERE client_id = ?`, clientID).
-		Scan(&a.ClientID, &a.ClientSecret, &a.Name, &a.CallbackURL, &a.CallbackKey, &a.PIN)
+	var (
+		a    App
+		last int64
+	)
+	err := s.db.QueryRowContext(ctx, `SELECT client_id, client_secret, name, callback_url, callback_key, pin, auto_approve, off,
+		last_token_at FROM airtel_apps WHERE client_id = ?`, clientID).
+		Scan(&a.ClientID, &a.ClientSecret, &a.Name, &a.CallbackURL, &a.CallbackKey, &a.PIN, &a.AutoApprove, &a.Off, &last)
+	a.LastToken = time.Unix(last, 0).UTC()
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}
@@ -109,8 +126,11 @@ func (s *store) app(ctx context.Context, clientID string) (App, error) {
 
 func (s *store) addToken(ctx context.Context, clientID string, expires time.Time) (string, error) {
 	token := randomHex() + randomHex()
-	_, err := s.db.ExecContext(ctx, "INSERT INTO airtel_tokens (token, client_id, expires_at) VALUES (?, ?, ?)",
-		token, clientID, expires.UTC().Format(bank.TimeLayout))
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO airtel_tokens (token, client_id, expires_at) VALUES (?, ?, ?)",
+		token, clientID, expires.UTC().Format(bank.TimeLayout)); err != nil {
+		return "", err
+	}
+	_, err := s.db.ExecContext(ctx, "UPDATE airtel_apps SET last_token_at = ? WHERE client_id = ?", s.books.Clock().Now().Unix(), clientID)
 	return token, err
 }
 

@@ -29,7 +29,7 @@ type callbackTransaction struct {
 // ambiguous payment's callback waits until its outcome shows.
 func (s *Service) notify(p payment) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	rule, _, err := s.faults.Take(ctx, "airtel", faults.Callback, p.MSISDN)
+	rule, _, err := s.faults.Take(ctx, "airtel", faults.Callback, p.ClientID, p.MSISDN)
 	cancel()
 	if err != nil {
 		s.logger.Error("callback rule", "err", err)

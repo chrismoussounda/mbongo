@@ -57,6 +57,18 @@ ALTER TABLE mtn_requests ADD COLUMN operation TEXT NOT NULL DEFAULT 'requesttopa
 ALTER TABLE mtn_requests ADD COLUMN refund_of TEXT NOT NULL DEFAULT '';
 `
 
+// Auto-approve stands in for the customer's yes, as MTN's sandbox does for every request.
+const autoApproveSchema = `
+ALTER TABLE mtn_api_users ADD COLUMN auto_approve INTEGER NOT NULL DEFAULT 0;
+`
+
+// Rows already there count as used at the migration, so none is switched off at once.
+const onOffSchema = `
+ALTER TABLE mtn_api_users ADD COLUMN off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mtn_api_users ADD COLUMN last_token_at INTEGER NOT NULL DEFAULT 0;
+UPDATE mtn_api_users SET last_token_at = CAST(strftime('%s', 'now') AS INTEGER);
+`
+
 // A partner owns several subscriptions, one per product, as on MTN's partner portal.
 const partnersSchema = `
 ALTER TABLE mtn_subscriptions ADD COLUMN partner TEXT NOT NULL DEFAULT '';
@@ -85,6 +97,8 @@ type apiUser struct {
 	CallbackHost string
 	Environment  string
 	APIKey       string
+	AutoApprove  bool
+	Off          bool
 }
 
 // currency is the only currency each environment takes.
@@ -101,7 +115,7 @@ type store struct {
 }
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "mtn", []string{schema, payoutsSchema, partnersSchema}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "mtn", []string{schema, payoutsSchema, partnersSchema, autoApproveSchema, onOffSchema}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
@@ -134,8 +148,9 @@ func (s *store) subscriptionProduct(ctx context.Context, key string) (string, er
 
 // addAPIUser creates the user and the merchant wallet its money lands in.
 func (s *store) addAPIUser(ctx context.Context, u apiUser) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO mtn_api_users (id, subscription, callback_host, environment, api_key)
-		VALUES (?, ?, ?, ?, ?)`, u.ID, u.Subscription, u.CallbackHost, u.Environment, u.APIKey); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO mtn_api_users (id, subscription, callback_host, environment, api_key, auto_approve,
+		last_token_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, u.ID, u.Subscription, u.CallbackHost, u.Environment, u.APIKey, u.AutoApprove,
+		s.books.Clock().Now().Unix()); err != nil {
 		return err
 	}
 	opening := int64(0)
@@ -150,8 +165,8 @@ func (s *store) addAPIUser(ctx context.Context, u apiUser) error {
 
 func (s *store) apiUser(ctx context.Context, id string) (apiUser, error) {
 	var u apiUser
-	err := s.db.QueryRowContext(ctx, `SELECT id, subscription, callback_host, environment, api_key
-		FROM mtn_api_users WHERE id = ?`, id).Scan(&u.ID, &u.Subscription, &u.CallbackHost, &u.Environment, &u.APIKey)
+	err := s.db.QueryRowContext(ctx, `SELECT id, subscription, callback_host, environment, api_key, auto_approve, off
+		FROM mtn_api_users WHERE id = ?`, id).Scan(&u.ID, &u.Subscription, &u.CallbackHost, &u.Environment, &u.APIKey, &u.AutoApprove, &u.Off)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -165,8 +180,11 @@ func (s *store) setAPIKey(ctx context.Context, id, key string) error {
 
 func (s *store) addToken(ctx context.Context, user, product string, expires time.Time) (string, error) {
 	token := randomHex() + randomHex()
-	_, err := s.db.ExecContext(ctx, "INSERT INTO mtn_tokens (token, api_user, product, expires_at) VALUES (?, ?, ?, ?)",
-		token, user, product, expires.UTC().Format(bank.TimeLayout))
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO mtn_tokens (token, api_user, product, expires_at) VALUES (?, ?, ?, ?)",
+		token, user, product, expires.UTC().Format(bank.TimeLayout)); err != nil {
+		return "", err
+	}
+	_, err := s.db.ExecContext(ctx, "UPDATE mtn_api_users SET last_token_at = ? WHERE id = ?", s.books.Clock().Now().Unix(), user)
 	return token, err
 }
 

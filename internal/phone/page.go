@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/money"
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 //go:embed templates/*.html
@@ -22,9 +24,9 @@ var templateFiles embed.FS
 //go:embed static/*
 var static embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{
+var pages = i18n.Sets(ui.Add(template.Must(template.New("").Funcs(i18n.Funcs(i18n.EN)).Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.In(congo).Format("15:04:05") },
-}).ParseFS(templateFiles, "templates/*.html"))
+}).ParseFS(templateFiles, "templates/*.html"))))
 
 // congo is Brazzaville's time, UTC+1 all year, so the page needs no time zone database.
 var congo = time.FixedZone("WAT", 60*60)
@@ -70,8 +72,8 @@ type line struct {
 }
 
 type sms struct {
-	When, Body string
-	Unread     bool
+	When, Body, BodyEN string
+	Unread             bool
 }
 
 type simView struct {
@@ -85,7 +87,7 @@ type simView struct {
 	Approvals        []prompt
 	Messages         []sms
 	Unread           int
-	Last             string
+	Last, LastEN     string
 }
 
 type phoneView struct {
@@ -221,7 +223,7 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 		return sv, nil, err
 	}
 	for _, t := range history {
-		l := line{When: t.CreatedAt.In(congo).Format("02 Jan 15:04"), Amount: amount(t.Amount, t.Currency)}
+		l := line{When: t.CreatedAt.In(congo).Format("02/01 15:04"), Amount: amount(t.Amount, t.Currency)}
 		l.State, l.Status = state(t)
 		if t.Kind == bank.Payout {
 			l.What, l.Incoming = "Received", true
@@ -236,13 +238,13 @@ func (s *Service) simView(ctx context.Context, sim SIM, now time.Time) (simView,
 	}
 	for i := len(inbox) - 1; i >= 0; i-- {
 		m := inbox[i]
-		sv.Messages = append(sv.Messages, sms{When: m.At.In(congo).Format("02 Jan 15:04"), Body: m.Body, Unread: !m.Read})
+		sv.Messages = append(sv.Messages, sms{When: m.At.In(congo).Format("02/01 15:04"), Body: m.Body, BodyEN: m.BodyEN, Unread: !m.Read})
 		if !m.Read {
 			sv.Unread++
 		}
 	}
 	if len(inbox) > 0 {
-		sv.Last = inbox[0].Body
+		sv.Last, sv.LastEN = inbox[0].Body, inbox[0].BodyEN
 	}
 	return sv, prompts, nil
 }
@@ -304,14 +306,15 @@ func amount(minor int64, currency string) string {
 }
 
 // render writes the whole page or nothing, so a template error is a clean 500.
-func (s *Service) render(w http.ResponseWriter, status int, name string, data any) {
+func (s *Service) render(w http.ResponseWriter, r *http.Request, status int, name string, data any) {
 	var buf bytes.Buffer
-	if err := pages.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := pages[i18n.FromRequest(r)].ExecuteTemplate(&buf, name, data); err != nil {
 		s.internal(w, err)
 		return
 	}
 	header := w.Header()
 	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Vary", "Cookie, Accept-Language")
 	header.Set("Cache-Control", "no-store")
 	header.Set("Content-Security-Policy",
 		"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")

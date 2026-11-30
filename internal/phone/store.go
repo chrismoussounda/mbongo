@@ -53,6 +53,7 @@ type message struct {
 	Number   string
 	Sender   string
 	Body     string
+	BodyEN   string
 	At       time.Time
 	Read     bool
 }
@@ -62,8 +63,12 @@ type store struct {
 	books *bank.Bank
 }
 
+// addEnglishSMS keeps an English copy of each SMS beside the French the operators send; older
+// messages have none and show in French.
+const addEnglishSMS = `ALTER TABLE sms ADD COLUMN body_en TEXT NOT NULL DEFAULT ''`
+
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "phone", []string{schema}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "phone", []string{schema, addEnglishSMS}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
@@ -219,14 +224,14 @@ func scanSIMs(rows *sql.Rows, err error) ([]SIM, error) {
 }
 
 func (s *store) addSMS(ctx context.Context, m message) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO sms (operator, number, sender, body, at) VALUES (?, ?, ?, ?, ?)",
-		m.Operator, m.Number, m.Sender, m.Body, m.At.UTC().Format(bank.TimeLayout))
+	_, err := s.db.ExecContext(ctx, "INSERT INTO sms (operator, number, sender, body, body_en, at) VALUES (?, ?, ?, ?, ?, ?)",
+		m.Operator, m.Number, m.Sender, m.Body, m.BodyEN, m.At.UTC().Format(bank.TimeLayout))
 	return err
 }
 
 // inbox is the SIM's messages, newest first.
 func (s *store) inbox(ctx context.Context, op bank.Operator, number string, limit int) ([]message, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, operator, number, sender, body, at, read FROM sms
+	rows, err := s.db.QueryContext(ctx, `SELECT id, operator, number, sender, body, body_en, at, read FROM sms
 		WHERE operator = ? AND number = ? ORDER BY id DESC LIMIT ?`, op, number, limit)
 	if err != nil {
 		return nil, err
@@ -236,7 +241,7 @@ func (s *store) inbox(ctx context.Context, op bank.Operator, number string, limi
 	for rows.Next() {
 		var m message
 		var at string
-		if err := rows.Scan(&m.ID, &m.Operator, &m.Number, &m.Sender, &m.Body, &at, &m.Read); err != nil {
+		if err := rows.Scan(&m.ID, &m.Operator, &m.Number, &m.Sender, &m.Body, &m.BodyEN, &at, &m.Read); err != nil {
 			return nil, err
 		}
 		if m.At, err = time.Parse(bank.TimeLayout, at); err != nil {

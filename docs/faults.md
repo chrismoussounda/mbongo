@@ -18,13 +18,19 @@ curl -X DELETE localhost:8080/_mbongo/rules -H "Authorization: Bearer $MBONGO_AD
 | Field | Meaning |
 | --- | --- |
 | `operator` | `mtn` or `airtel` (required) |
+| `client` | an MTN API user or an Airtel client id; empty matches every client |
 | `operation` | which call; empty matches every call of that operator |
 | `phone` | the customer's number as the request sends it; empty matches any. Calls that send no number (token, status, balance) only match rules without a phone |
 | `fault` | one of the faults below (required) |
 | `times` | how many requests it applies to; 1 by default, 0 until cleared |
 | `delaySeconds` | for `slow`, `callback_late` and `ambiguous` |
 
-When several rules match, one naming a phone or an operation goes first, then the oldest.
+When several rules match, one naming a client, a phone or an operation goes first, then the oldest.
+A rule names an operation and fault each operator has, or Mbongo refuses it with a 400.
+
+On the public demo, a workspace token (from the workspace page) also works on these routes, for
+rules that name one of its own clients: it lists and deletes only those, and cannot add a rule for
+every client. The workspace page lists and adds the same rules.
 
 Operations, MTN: `apiuser`, `token`, `requesttopay`, `transfer`, `deposit`, `refund`, `status`,
 `balance`, `accountholder`, `callback`.

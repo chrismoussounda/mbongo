@@ -4,6 +4,20 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## 0.11.0 (2026-11-30)
+
+- Get a key on the demo: sign in with GitHub for a workspace with your own MTN subscription keys and API users,
+  Airtel apps, and a workspace token that works on the admin API for your clients only. See
+  [docs/portal.md](docs/portal.md). Off unless `MBONGO_PORTAL=true`.
+- Auto-approve per client (`"autoApprove": true`), or for every customer with `MBONGO_AUTO_APPROVE=true`.
+- Fault rules and report runs can name one client (`"client"`); other clients are not touched.
+- On the demo, a workspace reaches only its own clients' reports, and only the phones of numbers its clients used;
+  a number is one phone, shared by everyone who uses it.
+- A client's keys can be switched off; on the demo, after 30 days without a token, with a cap of 10 clients per
+  workspace and 20 new ones a day per network.
+- A home page, a theme with light and dark modes, the docs inside the app at `/docs/`, and a French version of
+  every page (SMS included); the JSON report stays English.
+
 ## 0.10.0 (2026-11-29)
 
 - The report flags an Airtel number sent with 242 (`country_code_sent`): Airtel Congo refuses it as an unknown customer.

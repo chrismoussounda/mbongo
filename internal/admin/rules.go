@@ -9,15 +9,10 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/faults"
 )
 
-// Delays used when a rule gives none.
-const (
-	defaultSlow = 30 * time.Second
-	defaultLate = time.Minute
-)
-
-func (h *handler) addRule(w http.ResponseWriter, r *http.Request) {
+func (h *handler) addRule(w http.ResponseWriter, r *http.Request, c caller) {
 	var in struct {
 		Operator     string  `json:"operator"`
+		Client       string  `json:"client"`
 		Operation    string  `json:"operation"`
 		Phone        string  `json:"phone"`
 		Fault        string  `json:"fault"`
@@ -28,39 +23,24 @@ func (h *handler) addRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case in.Operator != "mtn" && in.Operator != "airtel":
-		h.refuse(w, "operator must be mtn or airtel")
+	case !c.admin && in.Client == "":
+		h.refuse(w, "a workspace token's rules name one of its clients")
 		return
-	case in.Fault == faults.Ambiguous && in.Operator != "airtel":
-		h.refuse(w, "ambiguous is Airtel's TA status; MTN has none")
+	case !c.owns(h, r, in.Operator, in.Client):
+		unauthorized(w)
 		return
-	case in.Times != nil && *in.Times < 0:
-		h.refuse(w, "times must be 0 (until cleared) or more")
-		return
-	case in.DelaySeconds < 0:
-		h.refuse(w, "delaySeconds can't be negative")
+	case in.Client != "" && !h.exists(r, in.Operator, in.Client):
+		h.refuse(w, "unknown client: an MTN API user or an Airtel client id")
 		return
 	}
-	rule := faults.Rule{Operator: in.Operator, Operation: in.Operation, Phone: in.Phone, Fault: in.Fault, Times: 1,
-		Delay: time.Duration(in.DelaySeconds * float64(time.Second))}
+	rule := faults.Rule{Operator: in.Operator, Client: in.Client, Operation: in.Operation, Phone: in.Phone,
+		Fault: in.Fault, Times: 1, Delay: time.Duration(in.DelaySeconds * float64(time.Second))}
 	if in.Times != nil {
 		rule.Times = *in.Times
 	}
-	if rule.Delay == 0 {
-		switch rule.Fault {
-		case faults.Slow:
-			rule.Delay = defaultSlow
-		case faults.CallbackLate:
-			rule.Delay = defaultLate
-		}
-	}
 	rule, err := h.faults.Add(r.Context(), rule)
-	if errors.Is(err, faults.ErrUnknownFault) {
-		h.refuse(w, "unknown fault; see docs/faults.md")
-		return
-	}
-	if errors.Is(err, faults.ErrOperation) {
-		h.refuse(w, "callback faults take the operation callback, other faults another one")
+	if bad := (faults.Invalid{}); errors.As(err, &bad) {
+		h.refuse(w, bad.Reason)
 		return
 	}
 	if err != nil {
@@ -70,8 +50,34 @@ func (h *handler) addRule(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusCreated, rule)
 }
 
-func (h *handler) listRules(w http.ResponseWriter, r *http.Request) {
+func (h *handler) exists(r *http.Request, operator, client string) bool {
+	switch operator {
+	case "mtn":
+		_, err := h.mtn.SubscriptionOf(r.Context(), client)
+		return err == nil
+	case "airtel":
+		_, err := h.airtel.App(r.Context(), client)
+		return err == nil
+	}
+	return false
+}
+
+func (h *handler) ownRules(r *http.Request, c caller) ([]faults.Rule, error) {
 	rules, err := h.faults.List(r.Context())
+	if err != nil || c.admin {
+		return rules, err
+	}
+	own := []faults.Rule{}
+	for _, rule := range rules {
+		if c.owns(h, r, rule.Operator, rule.Client) {
+			own = append(own, rule)
+		}
+	}
+	return own, nil
+}
+
+func (h *handler) listRules(w http.ResponseWriter, r *http.Request, c caller) {
+	rules, err := h.ownRules(r, c)
 	if err != nil {
 		h.internal(w, err)
 		return
@@ -79,23 +85,62 @@ func (h *handler) listRules(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, rules)
 }
 
-func (h *handler) removeRule(w http.ResponseWriter, r *http.Request) {
-	var id int64
-	if raw := r.PathValue("id"); raw != "" {
-		var err error
-		if id, err = strconv.ParseInt(raw, 10, 64); err != nil || id <= 0 {
-			h.refuse(w, "id must be a rule's id")
+// Another workspace's rule answers as a missing one does.
+func (h *handler) removeRule(w http.ResponseWriter, r *http.Request, c caller) {
+	raw := r.PathValue("id")
+	if raw == "" {
+		h.removeAll(w, r, c)
+		return
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		h.refuse(w, "id must be a rule's id")
+		return
+	}
+	if !c.admin {
+		rule, err := h.faults.Get(r.Context(), id)
+		if err == nil && !c.owns(h, r, rule.Operator, rule.Client) {
+			err = faults.ErrNotFound
+		}
+		if err != nil {
+			h.ruleError(w, err)
 			return
 		}
 	}
-	err := h.faults.Remove(r.Context(), id)
-	if errors.Is(err, faults.ErrNotFound) {
-		reply(w, http.StatusNotFound, map[string]string{"error": "no such rule"})
+	if err := h.faults.Remove(r.Context(), id); err != nil {
+		h.ruleError(w, err)
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) removeAll(w http.ResponseWriter, r *http.Request, c caller) {
+	if c.admin {
+		if err := h.faults.Remove(r.Context(), 0); err != nil {
+			h.internal(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	rules, err := h.ownRules(r, c)
 	if err != nil {
 		h.internal(w, err)
 		return
 	}
+	for _, rule := range rules {
+		if err := h.faults.Remove(r.Context(), rule.ID); err != nil && !errors.Is(err, faults.ErrNotFound) {
+			h.internal(w, err)
+			return
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) ruleError(w http.ResponseWriter, err error) {
+	if errors.Is(err, faults.ErrNotFound) {
+		reply(w, http.StatusNotFound, map[string]string{"error": "no such rule"})
+		return
+	}
+	h.internal(w, err)
 }

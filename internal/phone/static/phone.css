@@ -1,60 +1,39 @@
-:root {
-  color-scheme: light dark;
-  --bg: #e9ecf0;
-  --screen: #ffffff;
-  --ink: #1b1f24;
-  --muted: #5d6670;
-  --line: #d9dde2;
-  --bezel: #16191d;
-  --accent: #1f6feb;
-  --good: #1a7f37;
-  --bad: #cf222e;
-  --bubble: #eef1f4;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+.phone, .phones {
+  --screen: light-dark(#ffffff, #161b22);
+  --bezel: light-dark(#16191d, #020405);
+  --bubble: light-dark(#eef1f4, #21262d);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117;
-    --screen: #161b22;
-    --ink: #e6edf3;
-    --muted: #9198a1;
-    --line: #30363d;
-    --bezel: #020405;
-    --accent: #4493f8;
-    --good: #3fb950;
-    --bad: #f85149;
-    --bubble: #21262d;
-  }
+.phone {
+  --ink: light-dark(#1b1f24, #e6edf3);
+  --muted: light-dark(#5d6670, #9198a1);
+  --line: light-dark(#d9dde2, #30363d);
+  --accent: light-dark(#1f6feb, #4493f8);
+  --good: light-dark(#1a7f37, #3fb950);
+  --bad: light-dark(#cf222e, #f85149);
+  color: var(--ink);
 }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); display: grid; place-items: center; padding: 1.5rem; }
-h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.4rem 0 0.5rem; }
-a { color: var(--accent); }
-code { font-size: 0.9em; }
-.muted { color: var(--muted); }
-
-.card { width: min(26rem, 100%); background: var(--screen); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.5rem; }
-.card label { display: block; margin: 1rem 0 0.25rem; }
-.card input, .card select { width: 100%; }
-
-input, select { font: inherit; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--screen); color: var(--ink); }
-button { font: inherit; padding: 0.6rem 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--screen); color: var(--ink); cursor: pointer; margin-top: 1rem; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:where(.phone) h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+:where(.phone) h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 1.4rem 0 0.5rem; }
+:where(.phone) a { color: var(--accent); }
+:where(.phone) button { padding: 0.6rem 1rem; border-radius: 0.5rem; border: 1px solid var(--line); background: var(--screen); color: var(--ink); margin-top: 1rem; }
+:where(.phone) button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.link { border: none; background: none; color: var(--accent); padding: 0.6rem 0.25rem; }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.phones { padding: 1.5rem 2rem; }
+.phones h1 { margin-top: 0; }
 
 .notice { padding: 0.6rem 0.8rem; border-radius: 0.6rem; border: 1px solid var(--good); color: var(--good); margin: 0 0 1rem; font-size: 0.9rem; }
 .notice.error { border-color: var(--bad); color: var(--bad); }
 
 .customers { list-style: none; padding: 0; margin: 0; }
 .customers li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.customers a { font-family: var(--mono); }
 
 .device-page { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; width: 100%; }
 .below { margin: 0; display: flex; gap: 1.5rem; align-items: center; font-size: 0.85rem; }
 
 .phone {
-  position: relative; width: 22rem; max-width: 100%; height: min(46rem, calc(100vh - 5rem)); display: flex; flex-direction: column;
+  position: relative; width: 22rem; max-width: 100%; height: min(46rem, calc(100vh - 9rem)); display: flex; flex-direction: column;
   background: var(--screen); border: 0.7rem solid var(--bezel); border-radius: 3rem; overflow: hidden;
   box-shadow: 0 0 0 2px #3a3f46, 0 1.5rem 3rem rgb(0 0 0 / 0.35);
 }
@@ -140,6 +119,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .phone.ring { animation: none; }
 }
 
-.card .alerts { margin: 0 0 0 0.4rem; }
+.phones .alerts { margin: 0 0 0 0.4rem; }
 .incoming { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.4rem; }
-.incoming li { padding: 0.5rem 0.7rem; border: 1px solid var(--accent); border-radius: 0.5rem; font-size: 0.9rem; }
+.incoming li { padding: 0.5rem 0.7rem; border: 1px solid var(--accent); border-radius: var(--r-sm); font-size: 0.9rem; }
+@media (max-width: 40rem) { .phones { padding: 1.1rem; } }

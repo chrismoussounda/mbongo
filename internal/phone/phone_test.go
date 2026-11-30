@@ -408,27 +408,35 @@ func TestSMSForEveryMoneyMove(t *testing.T) {
 	e := setup(t)
 	e.open()
 	cases := []struct {
-		do   func()
-		want string
+		do       func()
+		want, en string
 	}{
 		{func() { tx := e.collect(2_500); _ = e.answer(tx, url.Values{"action": {"approve"}}) },
-			"Vous avez payé 2 500 FCFA à Acme. Frais: 0 FCFA. Nouveau solde: 7 500 FCFA. Ref: REF-ref-b."},
+			"Vous avez payé 2 500 FCFA à Acme. Frais: 0 FCFA. Nouveau solde: 7 500 FCFA. Ref: REF-ref-b.",
+			"You paid 2 500 FCFA to Acme. Fee: 0 FCFA. New balance: 7 500 FCFA. Ref: REF-ref-b."},
 		{func() { tx := e.collect(100); _ = e.answer(tx, url.Values{"action": {"refuse"}}) },
-			"Vous avez refusé le paiement de 100 FCFA demandé par Acme."},
+			"Vous avez refusé le paiement de 100 FCFA demandé par Acme.",
+			"You refused the payment of 100 FCFA asked by Acme."},
 		{func() { tx := e.collect(99_999); _ = e.answer(tx, url.Values{"action": {"approve"}}) },
-			"Echec du paiement de 99 999 FCFA à Acme: solde insuffisant. Solde: 7 500 FCFA."},
+			"Echec du paiement de 99 999 FCFA à Acme: solde insuffisant. Solde: 7 500 FCFA.",
+			"Payment of 99 999 FCFA to Acme failed: not enough money. Balance: 7 500 FCFA."},
 		{func() { e.collect(300); e.clock.Advance(5 * time.Minute); _, _ = e.books.ExpireDue(e.ctx) },
-			"La demande de paiement de 300 FCFA de Acme a expiré sans réponse."},
+			"La demande de paiement de 300 FCFA de Acme a expiré sans réponse.",
+			"The payment request of 300 FCFA from Acme expired without an answer."},
 		{func() {
 			tx := e.request(bank.MTN, number, bank.Payout, 1_000)
 			_, _ = e.books.Approve(e.ctx, tx.ID)
-		}, "Vous avez reçu 1 000 FCFA de Acme. Nouveau solde: 8 500 FCFA. Ref: REF-ref-f."},
+		}, "Vous avez reçu 1 000 FCFA de Acme. Nouveau solde: 8 500 FCFA. Ref: REF-ref-f.",
+			"You received 1 000 FCFA from Acme. New balance: 8 500 FCFA. Ref: REF-ref-f."},
 	}
 	for i, c := range cases {
 		c.do()
-		thread := e.get(page + "?app=messages&sim=1").body
+		thread := e.do(http.MethodGet, page+"?app=messages&sim=1", nil, map[string]string{"Accept-Language": "fr"}).body
 		if !strings.Contains(thread, c.want) {
-			t.Fatalf("case %d: thread lacks %q:\n%s", i, c.want, thread)
+			t.Fatalf("case %d: French thread lacks %q:\n%s", i, c.want, thread)
+		}
+		if thread := e.get(page + "?app=messages&sim=1").body; !strings.Contains(thread, c.en) {
+			t.Fatalf("case %d: English thread lacks %q:\n%s", i, c.en, thread)
 		}
 	}
 	tx := e.request(bank.MTN, number, bank.Payout, 1)
@@ -447,7 +455,7 @@ func TestUnreadMessagesShowUntilRead(t *testing.T) {
 		t.Fatal("no unread badge on the home screen")
 	}
 	list := e.get(page + "?app=messages").body
-	if !strings.Contains(list, "MoMo") || !strings.Contains(list, "Vous avez refusé") || !strings.Contains(list, `avatar avatar-mtn`) ||
+	if !strings.Contains(list, "MoMo") || !strings.Contains(list, "You refused") || !strings.Contains(list, `avatar avatar-mtn`) ||
 		!strings.Contains(list, `class="badge">1<`) {
 		t.Fatalf("threads: %s", list)
 	}
@@ -722,5 +730,49 @@ func TestEventsSayWhenThePageChanges(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the stream outlived the shutdown")
+	}
+}
+
+type gate struct{ numbers map[string]bool }
+
+func (g gate) SeesPhone(_ *http.Request, sims []phone.SIM) bool {
+	for _, s := range sims {
+		if g.numbers[s.Number] {
+			return true
+		}
+	}
+	return false
+}
+
+func (gate) Refuse(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/elsewhere", http.StatusSeeOther)
+}
+
+func TestAGateKeepsEachPhoneToThoseWhoUsedIt(t *testing.T) {
+	e := setup(t)
+	theirs := e.get("/_mbongo/phone/airtel/" + airtelN).location
+	e.svc.WithGate(gate{numbers: map[string]bool{number: true}})
+	refused := func(path string) {
+		t.Helper()
+		if r := e.get(path); r.status != http.StatusSeeOther || r.location != "/elsewhere" {
+			t.Errorf("%s: %d %s", path, r.status, r.location)
+		}
+	}
+	refused("/_mbongo/phone/")
+	refused("/_mbongo/phone/events")
+	refused("/_mbongo/phone/airtel/" + airtelN)
+	refused("/_mbongo/phone/mtn/242060000000")
+	refused("/_mbongo/phone/p/999")
+	refused(theirs)
+	if r := e.do(http.MethodPost, theirs+"/prompts/1", url.Values{"approve": {"true"}}, nil); r.status != http.StatusSeeOther {
+		t.Errorf("an answer from someone else's phone: %d", r.status)
+	}
+
+	r := e.get(sim)
+	if r.status != http.StatusSeeOther || !strings.HasPrefix(r.location, "/_mbongo/phone/p/") {
+		t.Fatalf("a number it used: %d %s", r.status, r.location)
+	}
+	if page := e.get(r.location); page.status != http.StatusOK {
+		t.Fatalf("its phone: %d", page.status)
 	}
 }

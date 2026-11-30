@@ -18,16 +18,16 @@ type Summary struct {
 }
 
 // Summarize reports on a run, the latest when run is 0; operator and client, when set, keep
-// only that client.
+// only that client, and the latest run is then the newest that client sees.
 func (rec *Recorder) Summarize(ctx context.Context, run int64, ledgers map[string]Ledger, operator, client string) (Summary, error) {
 	if run == 0 {
-		latest, err := rec.Latest(ctx)
+		latest, err := rec.Latest(ctx, Scope{Operator: operator, Client: client})
 		if err != nil {
 			return Summary{}, err
 		}
 		run = latest
 	}
-	runs, err := rec.Runs(ctx)
+	runs, err := rec.Runs(ctx, Scope{Operator: operator, Client: client})
 	if err != nil {
 		return Summary{}, err
 	}
@@ -36,6 +36,9 @@ func (rec *Recorder) Summarize(ctx context.Context, run int64, ledgers map[strin
 		if r.ID == run {
 			s.Run = r
 		}
+	}
+	if s.Run.ID == 0 {
+		return s, ErrNoRun
 	}
 	reports, err := rec.Build(ctx, run, ledgers)
 	if err != nil {

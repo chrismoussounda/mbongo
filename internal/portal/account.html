@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+{{template "ui-head"}}
+<meta name="robots" content="noindex">
+<title>{{t "Your workspace"}} · Mbongo</title>
+</head>
+<body>
+{{template "ui-bar" "account"}}
+<main class="content workspace">
+{{if .Failed}}
+<div class="card">
+<h1>{{t "Sign-in failed"}}</h1>
+<p class="muted">{{t "GitHub did not confirm who you are. Try again."}}</p>
+<p><a class="btn primary" href="/_mbongo/auth/github">{{t "Sign in with GitHub"}}</a></p>
+</div>
+{{else}}
+<header class="page-head">
+  <div>
+    <h1>{{t "Your workspace"}}</h1>
+    <p class="muted">{{t "Your own MTN MoMo and Airtel Money test keys. Point your app at %s instead of the operator: it answers the same way and never moves real money." .Base}}</p>
+    <p class="muted">{{t "Auto-approve answers yes for the customer as soon as a payment is asked, like MTN's sandbox; a stuck fault rule still wins and a customer without enough money still fails."}}</p>
+    <p class="muted">{{t "A workspace holds up to %d clients. Keys that get no token for %d days switch off; turn them back on here, payments and balances stay." maxClients idleDays}}</p>
+  </div>
+  <form method="post" action="/_mbongo/auth/logout" class="who">
+    <span class="muted">{{t "Signed in with GitHub as %s." .Login}}</span>
+    <button type="submit">{{t "Sign out"}}</button>
+  </form>
+</header>
+
+{{with .Problem.Msg}}<p class="problem" role="alert">{{tp $.Problem}}</p>{{end}}
+
+<section class="card ws">
+  <h2>MTN MoMo</h2>
+  <p class="muted">{{th "As on MTN's developer portal: one subscription key per product, sent as <code>Ocp-Apim-Subscription-Key</code>."}}</p>
+  {{range .MTN}}
+  <div class="product">
+    <h3>{{if eq .Product "collection"}}{{t "Collections"}}{{else}}{{t "Payouts (disbursement)"}}{{end}}</h3>
+    {{if .Key}}
+    <p class="key">{{t "Subscription key"}} <code>{{.Key}}</code></p>
+    {{with .Users}}
+    <div class="scroll"><table>
+      <thead><tr><th>{{t "API user"}}</th><th>{{t "API key"}}</th><th>{{t "Environment"}}</th><th>{{t "Callback host"}}</th><th>{{t "Keys"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
+      <tbody>{{range .}}<tr><td><code>{{.ID}}</code></td><td>{{if .APIKey}}<code>{{.APIKey}}</code>{{else}}<span class="muted">{{t "not made yet"}}</span>{{end}}</td><td>{{.Environment}}</td><td>{{.CallbackHost}}</td><td>{{template "keys" (client "mtn" .ID (not .Off))}}</td><td>{{template "auto" (client "mtn" .ID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "mtn" .ID false)}}</td></tr>{{end}}</tbody>
+    </table></div>
+    {{end}}
+    <p class="muted">{{th "Sandbox (EUR): your app creates its API user with <code>POST /v1_0/apiuser</code>, as with MTN. Congo (XAF): MTN gives you the API user, so create it here."}}</p>
+    <form method="post" action="/_mbongo/account/mtn/api-users" class="row">
+      <input type="hidden" name="product" value="{{.Product}}">
+      <label class="wide">{{t "Callback host"}} <input name="callbackHost" placeholder="app.example.com" inputmode="url" autocomplete="off" spellcheck="false" required></label>
+      <button type="submit">{{t "Create a mtncongo API user"}}</button>
+    </form>
+    {{else}}
+    <form method="post" action="/_mbongo/account/mtn/subscriptions">
+      <input type="hidden" name="product" value="{{.Product}}">
+      <button type="submit" class="primary">{{t "Get a subscription key"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+
+<section class="card ws">
+  <h2>Airtel Money</h2>
+  <p class="muted">{{t "As on Airtel's developer portal: each app has a client id and secret, and a PIN for payouts."}}</p>
+  {{with .Airtel}}
+  <div class="scroll"><table>
+    <thead><tr><th>{{t "Name"}}</th><th>{{t "Client id"}}</th><th>{{t "Client secret"}}</th><th>PIN</th><th>{{t "Callback URL"}}</th><th>{{t "Keys"}}</th><th>{{t "Auto-approve"}}</th><th>{{t "Balance"}}</th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Name}}</td><td><code>{{.ClientID}}</code></td><td><code>{{.ClientSecret}}</code></td><td><code>{{.PIN}}</code></td><td>{{.CallbackURL}}</td><td>{{template "keys" (client "airtel" .ClientID (not .Off))}}</td><td>{{template "auto" (client "airtel" .ClientID .AutoApprove)}}</td><td class="num">{{.Balance}}</td><td>{{template "fund" (client "airtel" .ClientID false)}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{end}}
+  <form method="post" action="/_mbongo/account/airtel/apps" class="row">
+    <label>{{t "Name"}} <input name="name" placeholder="My shop" autocomplete="off" required></label>
+    <label class="wide">{{t "Callback URL (optional)"}} <input name="callbackUrl" type="url" placeholder="https://app.example.com/airtel/callback" autocomplete="off" spellcheck="false"></label>
+    <button type="submit" class="primary">{{t "Create an app"}}</button>
+  </form>
+</section>
+
+<section class="card ws">
+  <h2>{{t "Fault rules"}}</h2>
+  <p class="muted">{{th "Make one of your clients fail the way operators fail: a lost answer, a 503, a payment stuck in progress, a callback that never comes. Other clients are not touched. Each fault is described in <a href=\"/docs/faults\">the docs</a>."}}</p>
+  {{with .Rules}}
+  <div class="scroll"><table>
+    <thead><tr><th>{{t "Client"}}</th><th>{{t "Call"}}</th><th>{{t "Phone"}}</th><th>{{t "Fault"}}</th><th>{{t "Times left"}}</th><th>{{t "Delay"}}</th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Label}}</td><td>{{with .Operation}}<code>{{.}}</code>{{else}}<span class="muted">{{t "any"}}</span>{{end}}</td><td>{{with .Phone}}{{.}}{{else}}<span class="muted">{{t "any"}}</span>{{end}}</td><td><code>{{.Fault}}</code></td><td class="num">{{if .Times}}{{.Times}}{{else}}{{t "until removed"}}{{end}}</td><td class="num">{{if .Delay}}{{.Delay}}{{end}}</td><td><form method="post" action="/_mbongo/account/rules/remove"><input type="hidden" name="id" value="{{.ID}}"><button type="submit">{{t "Remove"}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+  {{end}}
+  {{if .Clients}}
+  <form method="post" action="/_mbongo/account/rules" class="row" data-operator-from="client">
+    <label>{{t "Client"}} <select name="client" required>{{range .Clients}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+    <label>{{t "Call"}} <select name="operation">
+      <option value="">{{t "any call"}}</option>
+      <optgroup label="MTN" data-operator="mtn">{{range operations "mtn"}}<option>{{.}}</option>{{end}}</optgroup>
+      <optgroup label="Airtel" data-operator="airtel">{{range operations "airtel"}}<option>{{.}}</option>{{end}}</optgroup>
+    </select></label>
+    <label>{{t "Fault"}} <select name="fault" required>{{range faults}}<option{{if eq . "ambiguous"}} data-operator="airtel"{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>{{t "Phone (optional)"}} <input name="phone" inputmode="tel" autocomplete="off"></label>
+    <label>{{t "Times"}} <input name="times" type="number" min="0" value="1" required></label>
+    <label>{{t "Delay, seconds (optional)"}} <input name="delaySeconds" inputmode="decimal" autocomplete="off" placeholder="30"></label>
+    <button type="submit" class="primary">{{t "Add the rule"}}</button>
+  </form>
+  {{else}}
+  <p class="muted">{{t "Create an MTN API user or an Airtel app first."}}</p>
+  {{end}}
+</section>
+
+{{with .Reports}}
+<section class="card ws" id="reports">
+  <h2>{{t "Reports"}}</h2>
+  <p class="muted">{{t "What each client's integration got wrong, run by run. A new run starts that client's report afresh and leaves everyone else's alone."}}</p>
+  <div class="scroll"><table>
+    <thead><tr><th>{{t "Client"}}</th><th>{{t "Current run"}}</th><th></th><th></th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Label}}</td><td class="num">{{.Run.ID}}{{if not .Run.Client}} <span class="muted">{{t "(shared with every client)"}}</span>{{end}}</td><td><a href="{{.URL}}">{{t "Open the report"}}</a></td><td><form method="post" action="/_mbongo/account/runs"><input type="hidden" name="client" value="{{.Value}}"><button type="submit">{{t "New run"}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+
+<section class="card ws" id="phones">
+  <h2>{{t "Phones"}}</h2>
+  <p class="muted">{{t "The customers' phones, to approve or refuse what your app asks and read their SMS. Only the numbers your clients used show here, and only you can open them."}}</p>
+  {{with .Phones}}
+  <ul class="phones">{{range .}}<li><a href="{{.URL}}">{{.Operator}} · {{.Number}}</a></li>{{end}}</ul>
+  {{else}}
+  <p class="muted">{{t "None yet: a number shows here once your app asks it to pay or pays it."}}</p>
+  {{end}}
+</section>
+
+<section class="card ws">
+  <h2>{{t "Workspace token"}}</h2>
+  <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules, start report runs)."}}</p>
+  {{with .NewToken}}
+  <div class="once" role="status">
+    <p><strong>{{t "Copy it now: it will not be shown again."}}</strong></p>
+    <p><code>{{.}}</code></p>
+  </div>
+  <pre><code>curl -X POST {{$.Base}}/_mbongo/airtel/&lt;client id&gt;/fund \
+  -H "Authorization: Bearer {{.}}" -d '{"amount":"100000"}'</code></pre>
+  {{else}}{{if not .TokenCreated.IsZero}}<p>{{if eq lang "fr"}}{{t "Created on %s. Making a new one ends this one." (.TokenCreated.Format "02/01/2006")}}{{else}}{{t "Created on %s. Making a new one ends this one." (.TokenCreated.Format "2006-01-02")}}{{end}}</p>{{end}}{{end}}
+  <form method="post" action="/_mbongo/account/token">
+    <button type="submit"{{if .TokenCreated.IsZero}} class="primary"{{end}}>{{if .TokenCreated.IsZero}}{{t "Create a token"}}{{else}}{{t "Make a new token"}}{{end}}</button>
+  </form>
+</section>
+
+<section class="card ws">
+  <h2>{{t "Then"}}</h2>
+  <ul>
+    <li><a href="#phones">{{t "Phones"}}</a>{{t ": approve or refuse the payments your app asks for."}}</li>
+    <li><a href="#reports">{{t "Report"}}</a>{{t ": what your integration got wrong."}}</li>
+    <li><a href="/docs/">{{t "Docs"}}</a>{{t ": every call Mbongo answers, and the failures it can fake."}}</li>
+  </ul>
+</section>
+{{end}}
+</main>
+</body>
+</html>
+{{define "auto"}}<form method="post" action="/_mbongo/account/auto-approve" class="auto">
+  <input type="hidden" name="operator" value="{{.Operator}}"><input type="hidden" name="client" value="{{.Client}}">
+  <input type="hidden" name="on" value="{{if .On}}false{{else}}true{{end}}">
+  <button type="submit" role="switch" aria-checked="{{.On}}" title="{{if .On}}{{t "Mbongo says yes for the customer at once. Click to wait for the phone again."}}{{else}}{{t "Payments wait for the customer's yes on the phone page. Click to approve them at once."}}{{end}}">{{if .On}}{{t "On"}}{{else}}{{t "Off"}}{{end}}</button>
+</form>{{end}}
+{{define "keys"}}{{if .On}}{{t "On"}}{{else}}<form method="post" action="/_mbongo/account/turn-on" class="auto">
+  <input type="hidden" name="operator" value="{{.Operator}}"><input type="hidden" name="client" value="{{.Client}}">
+  <button type="submit" title="{{t "Switched off after %d days without a token." idleDays}}">{{t "Turn back on"}}</button>
+</form>{{end}}{{end}}
+{{define "fund"}}<form method="post" action="/_mbongo/account/fund" class="fund">
+  <input type="hidden" name="operator" value="{{.Operator}}"><input type="hidden" name="client" value="{{.Client}}">
+  <input name="amount" inputmode="decimal" placeholder="100000" aria-label="{{t "Amount to add"}}" required>
+  <button type="submit">{{t "Add money"}}</button>
+</form>{{end}}

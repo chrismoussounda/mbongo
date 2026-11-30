@@ -121,6 +121,15 @@ CREATE INDEX report_callbacks_by_run ON report_callbacks (run, operator, client)
 
 const byFingerprint = `CREATE INDEX report_calls_by_token ON report_calls (operator, token) WHERE token != '';`
 
+const runScope = `
+ALTER TABLE report_runs ADD COLUMN operator TEXT NOT NULL DEFAULT '';
+ALTER TABLE report_runs ADD COLUMN client TEXT NOT NULL DEFAULT '';
+`
+
+// runOf is the run a client's call or callback goes into: its own newest run, or a newer one
+// for everyone. It takes the operator and the client.
+const runOf = "(SELECT MAX(id) FROM report_runs WHERE client = '' OR (operator = ? AND client = ?))"
+
 const timeLayout = "2006-01-02T15:04:05.000000000Z"
 
 // A nil Recorder records nothing.
@@ -131,7 +140,7 @@ type Recorder struct {
 }
 
 func New(ctx context.Context, db *sql.DB, c clock.Clock, logger *slog.Logger) (*Recorder, error) {
-	if err := migrate.Run(ctx, db, "report", []string{schema, byFingerprint}); err != nil {
+	if err := migrate.Run(ctx, db, "report", []string{schema, byFingerprint, runScope}); err != nil {
 		return nil, err
 	}
 	rec := &Recorder{db: db, clock: c, logger: logger}
@@ -203,8 +212,8 @@ func (rec *Recorder) Callback(ctx context.Context, cb Callback) error {
 	}
 	_, err := rec.db.ExecContext(ctx, `INSERT INTO report_callbacks
 		(run, operator, client, operation, reference, outcome, http_status, error, fault, at, ms)
-		VALUES ((SELECT MAX(id) FROM report_runs), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		cb.Operator, cb.Client, cb.Operation, cb.Reference, cb.Outcome, cb.HTTPStatus, cb.Error, cb.Fault,
+		VALUES (`+runOf+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		cb.Operator, cb.Client, cb.Operator, cb.Client, cb.Operation, cb.Reference, cb.Outcome, cb.HTTPStatus, cb.Error, cb.Fault,
 		cb.At.UTC().Format(timeLayout), cb.Millis)
 	return err
 }
@@ -213,8 +222,8 @@ func (rec *Recorder) addCall(ctx context.Context, c Call) error {
 	_, err := rec.db.ExecContext(ctx, `INSERT INTO report_calls
 		(run, operator, client, operation, method, path, reference, order_ref, refund_of, phone, amount,
 		 currency, token, status, outcome, fault, at, ms)
-		VALUES ((SELECT MAX(id) FROM report_runs), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Operator, c.Client, c.Operation, c.Method, c.Path, c.Reference, c.Order, c.RefundOf, c.Phone,
+		VALUES (`+runOf+`, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.Operator, c.Client, c.Operator, c.Client, c.Operation, c.Method, c.Path, c.Reference, c.Order, c.RefundOf, c.Phone,
 		c.Amount, c.Currency, c.Token, c.Status, c.Outcome, c.Fault, c.At.UTC().Format(timeLayout), c.Millis)
 	return err
 }
@@ -241,22 +250,39 @@ func (rec *Recorder) ClientOf(ctx context.Context, operator, fingerprint string)
 	return client
 }
 
+// Scope is one client, or everyone when Client is empty.
+type Scope struct {
+	Operator string `json:"operator,omitempty"`
+	Client   string `json:"client,omitempty"`
+}
+
+// seen keeps the runs a scope sees: all of them for everyone, else the client's own and those
+// for everyone. It takes the scope's args.
+const seen = "WHERE ? = '' OR client = '' OR (operator = ? AND client = ?)"
+
+func (s Scope) args() []any { return []any{s.Client, s.Operator, s.Client} }
+
 type Run struct {
 	ID      int64     `json:"id"`
 	Started time.Time `json:"startedAt"`
+	Scope
 }
 
-func (rec *Recorder) NewRun(ctx context.Context) (Run, error) {
+func (rec *Recorder) NewRun(ctx context.Context, scope Scope) (Run, error) {
+	if scope.Client == "" {
+		scope.Operator = ""
+	}
 	now := rec.clock.Now().UTC()
-	res, err := rec.db.ExecContext(ctx, "INSERT INTO report_runs (started_at) VALUES (?)", now.Format(timeLayout))
+	res, err := rec.db.ExecContext(ctx, "INSERT INTO report_runs (started_at, operator, client) VALUES (?, ?, ?)",
+		now.Format(timeLayout), scope.Operator, scope.Client)
 	if err != nil {
 		return Run{}, err
 	}
 	id, err := res.LastInsertId()
-	return Run{ID: id, Started: now}, err
+	return Run{ID: id, Started: now, Scope: scope}, err
 }
 
-// KeptRuns is how many runs Prune keeps, the current one included.
+// KeptRuns is how many runs Prune keeps per client, and for everyone, the current ones included.
 const KeptRuns = 20
 
 func (rec *Recorder) Prune(ctx context.Context) error {
@@ -265,11 +291,12 @@ func (rec *Recorder) Prune(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	const old = "(SELECT MAX(id) FROM report_runs) - ?"
+	const old = `(SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY operator, client ORDER BY id DESC) AS n
+		FROM report_runs) WHERE n > ?)`
 	for _, q := range []string{
-		"DELETE FROM report_calls WHERE run <= " + old,
-		"DELETE FROM report_callbacks WHERE run <= " + old,
-		"DELETE FROM report_runs WHERE id <= " + old,
+		"DELETE FROM report_calls WHERE run IN " + old,
+		"DELETE FROM report_callbacks WHERE run IN " + old,
+		"DELETE FROM report_runs WHERE id IN " + old,
 	} {
 		if _, err := tx.ExecContext(ctx, q, KeptRuns); err != nil {
 			return err
@@ -278,9 +305,10 @@ func (rec *Recorder) Prune(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// Runs lists the runs, newest first.
-func (rec *Recorder) Runs(ctx context.Context) ([]Run, error) {
-	rows, err := rec.db.QueryContext(ctx, "SELECT id, started_at FROM report_runs ORDER BY id DESC")
+// Runs lists the runs the scope sees, newest first.
+func (rec *Recorder) Runs(ctx context.Context, scope Scope) ([]Run, error) {
+	rows, err := rec.db.QueryContext(ctx, "SELECT id, started_at, operator, client FROM report_runs "+seen+" ORDER BY id DESC",
+		scope.args()...)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +319,7 @@ func (rec *Recorder) Runs(ctx context.Context) ([]Run, error) {
 			r       Run
 			started string
 		)
-		if err := rows.Scan(&r.ID, &started); err != nil {
+		if err := rows.Scan(&r.ID, &started, &r.Operator, &r.Client); err != nil {
 			return nil, err
 		}
 		r.Started, _ = time.Parse(timeLayout, started)
@@ -302,9 +330,10 @@ func (rec *Recorder) Runs(ctx context.Context) ([]Run, error) {
 
 var ErrNoRun = errors.New("report: no such run")
 
-func (rec *Recorder) Latest(ctx context.Context) (int64, error) {
+// Latest is the run the scope's calls go to now: for everyone, the newest run for everyone.
+func (rec *Recorder) Latest(ctx context.Context, scope Scope) (int64, error) {
 	var id int64
-	err := rec.db.QueryRowContext(ctx, "SELECT MAX(id) FROM report_runs").Scan(&id)
+	err := rec.db.QueryRowContext(ctx, "SELECT "+runOf, scope.Operator, scope.Client).Scan(&id)
 	return id, err
 }
 

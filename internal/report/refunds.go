@@ -2,9 +2,10 @@ package report
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/chrismoussounda/mbongo/internal/money"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
 )
 
 func refunds(ctx context.Context, t *traffic, ledger Ledger) ([]Finding, error) {
@@ -34,11 +35,11 @@ func refunds(ctx context.Context, t *traffic, ledger Ledger) ([]Finding, error) 
 		case target.Operation == "refund":
 			found = append(found, Finding{Check: "refund_of_refund", Group: Refunds, Severity: Error,
 				Reference: c.Reference, Calls: ids(c),
-				Message: fmt.Sprintf("A refund was asked for %s, which is itself a refund. Only a payment taken from a customer can be refunded.", c.RefundOf)})
+				Text: i18n.P("A refund was asked for %s, which is itself a refund. Only a payment taken from a customer can be refunded.", c.RefundOf)})
 		case payouts[target.Operation]:
 			found = append(found, Finding{Check: "refund_of_payout", Group: Refunds, Severity: Error,
 				Reference: c.Reference, Calls: ids(c),
-				Message: fmt.Sprintf("A refund was asked for %s, a %s. Only a payment taken from a customer can be refunded.", c.RefundOf, target.Operation)})
+				Text: i18n.P("A refund was asked for %s, a %s. Only a payment taken from a customer can be refunded.", c.RefundOf, target.Operation)})
 		case !turnedDown:
 			found = append(found, againstEarlier(c, target, earlier[c.RefundOf])...)
 		}
@@ -57,7 +58,7 @@ func againstEarlier(c Call, target Target, before []*payment) []Finding {
 		if known != Successful && known != Failed {
 			found = append(found, Finding{Check: "refund_while_pending", Group: Refunds, Severity: Error,
 				Reference: c.Reference, Calls: ids(p.first(), c),
-				Message: fmt.Sprintf("A refund of %s was sent while the refund %s of it was still pending. Wait for the first one's outcome: both may go through.",
+				Text: i18n.P("A refund of %s was sent while the refund %s of it was still pending. Wait for the first one's outcome: both may go through.",
 					c.RefundOf, p.reference)})
 			break
 		}
@@ -74,7 +75,7 @@ func againstEarlier(c Call, target Target, before []*payment) []Finding {
 	if asked := amountOf(c.Amount, target); taken+asked > paid {
 		found = append(found, Finding{Check: "over_refund", Group: Refunds, Severity: Error,
 			Reference: c.Reference, Calls: ids(c),
-			Message: fmt.Sprintf("A refund of %s %s was asked for %s, which was %s %s with %s already refunded or on its way back.",
+			Text: i18n.P("A refund of %s %s was asked for %s, which was %s %s with %s already refunded or on its way back.",
 				show(asked, target.Currency), target.Currency, c.RefundOf, target.Amount, target.Currency,
 				show(taken, target.Currency))})
 	}

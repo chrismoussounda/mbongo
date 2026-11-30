@@ -517,3 +517,77 @@ func TestExpiredTokensArePurged(t *testing.T) {
 		t.Fatalf("expired tokens survived: %d left, %v", count(), err)
 	}
 }
+
+func TestListsTheNumbersAnAPIUserUsed(t *testing.T) {
+	e := setup(t)
+	mine, theirs := e.merchant("sandbox"), e.merchant("sandbox")
+	_ = mine.requestToPay(ref1, pay("46733123453", "10", "EUR"), nil)
+	numbers, err := e.svc.Numbers(e.ctx, mine.user)
+	if err != nil || len(numbers) != 1 || numbers[0] != "46733123453" {
+		t.Fatalf("%v %v", numbers, err)
+	}
+	if numbers, _ := e.svc.Numbers(e.ctx, theirs.user); len(numbers) != 0 {
+		t.Fatalf("another API user: %v", numbers)
+	}
+}
+
+func TestATokenThatOutlivesTheSwitchOffIsRefused(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("mtncongo")
+	if _, err := e.books.DB().Exec("UPDATE mtn_api_users SET off = 1 WHERE id = ?", m.user); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
+		t.Errorf("status = %d", a.status)
+	}
+}
+
+func TestAnAPIUserSwitchedOffGetsNoToken(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	e.clock.Advance(time.Hour)
+	if a := m.token(); a.status != http.StatusOK {
+		t.Fatalf("token: %d", a.status)
+	}
+	users, _ := e.svc.APIUsers(e.ctx, m.sub)
+	if len(users) != 1 || !users[0].LastToken.Equal(e.clock.Now().Truncate(time.Second)) {
+		t.Fatalf("last token: %+v", users)
+	}
+	if err := e.svc.SetOff(e.ctx, m.user, true); err != nil {
+		t.Fatal(err)
+	}
+	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
+		t.Errorf("a token from before: %d", a.status)
+	}
+	if a := m.token(); a.status != http.StatusInternalServerError {
+		t.Errorf("a new token: %d", a.status)
+	}
+	e.clock.Advance(time.Hour)
+	if err := e.svc.SetOff(e.ctx, m.user, false); err != nil {
+		t.Fatal(err)
+	}
+	users, _ = e.svc.APIUsers(e.ctx, m.sub)
+	if users[0].Off || !users[0].LastToken.Equal(e.clock.Now().Truncate(time.Second)) {
+		t.Errorf("back on: %+v", users[0])
+	}
+	if a := m.token(); a.status != http.StatusOK {
+		t.Errorf("token once back on: %d", a.status)
+	}
+	if err := e.svc.SetOff(e.ctx, "nobody", true); !errors.Is(err, mtn.ErrNotFound) {
+		t.Errorf("unknown user: %v", err)
+	}
+}
+
+func TestASandboxAPIUserCanBeRefused(t *testing.T) {
+	e := setup(t)
+	e.svc.WithNewUserCheck(func(*http.Request, string) (func(), error) { return nil, errors.New("too many") })
+	sub, err := e.svc.CreateSubscription(e.ctx, "collection", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref1},
+		map[string]string{"providerCallbackHost": "acme.example"})
+	if a.status != http.StatusForbidden || a.body["message"] != "too many" {
+		t.Fatalf("%d %v", a.status, a.body)
+	}
+}

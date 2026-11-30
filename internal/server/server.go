@@ -6,6 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/i18n"
+	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
 type Pinger interface {
@@ -14,6 +17,9 @@ type Pinger interface {
 
 func New(logger *slog.Logger, version string, store Pinger, routes ...func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
+	siteRoutes(mux, version)
+	ui.Routes(mux)
+	i18n.Routes(mux)
 	mux.HandleFunc("GET /healthz", health(logger, version, store))
 	for _, add := range routes {
 		add(mux)

@@ -47,6 +47,9 @@ type Service struct {
 	sends   sync.WaitGroup
 	faults  *faults.Injector
 	journal *report.Recorder
+	// autoApprove approves every client's requests, for self-hosted copies that skip the phone.
+	autoApprove bool
+	newUser     func(r *http.Request, subscription string) (done func(), err error)
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -87,7 +90,45 @@ func put(client *http.Client) Sender {
 	}
 }
 
-// WithFaults lets rules make the service fail on purpose.
+func (s *Service) AutoApproveAll(on bool) *Service {
+	s.autoApprove = on
+	return s
+}
+
+func (s *Service) SetAutoApprove(ctx context.Context, user string, on bool) error {
+	res, err := s.store.db.ExecContext(ctx, "UPDATE mtn_api_users SET auto_approve = ? WHERE id = ?", on, user)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// WithNewUserCheck lets check refuse an API user a sandbox app creates, with the reason to send.
+func (s *Service) WithNewUserCheck(check func(r *http.Request, subscription string) (done func(), err error)) *Service {
+	s.newUser = check
+	return s
+}
+
+func (s *Service) Numbers(ctx context.Context, client string) ([]string, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT DISTINCT party_id FROM mtn_requests WHERE api_user = ? ORDER BY party_id`, client)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	numbers := []string{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, n)
+	}
+	return numbers, rows.Err()
+}
+
 func (s *Service) WithFaults(in *faults.Injector) *Service {
 	s.faults = in
 	return s
@@ -97,7 +138,7 @@ func (s *Service) WithFaults(in *faults.Injector) *Service {
 // apiuser, token, balance, accountholder, a payment operation, or status.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h http.HandlerFunc) {
-		mux.Handle(pattern, s.journal.Wrap("mtn", operation, s.describe, s.faults.Wrap("mtn", operation, answers{}, h)))
+		mux.Handle(pattern, s.journal.Wrap("mtn", operation, s.describe, s.faults.Wrap("mtn", operation, answers{}, s.caller, h)))
 	}
 	handle("POST /v1_0/apiuser", "apiuser", s.createAPIUser)
 	handle("GET /v1_0/apiuser/{id}", "apiuser", s.getAPIUser)
@@ -138,6 +179,57 @@ func (s *Service) CreateAPIUser(ctx context.Context, subscription, callbackHost,
 	err = s.store.addAPIUser(ctx, apiUser{ID: id, Subscription: subscription, CallbackHost: callbackHost,
 		Environment: environment, APIKey: key})
 	return id, key, err
+}
+
+type APIUser struct {
+	ID, Environment, CallbackHost, APIKey string
+	AutoApprove, Off                      bool
+	LastToken                             time.Time
+}
+
+// APIUsers lists a subscription's users, oldest first, including those made through /v1_0/apiuser.
+func (s *Service) APIUsers(ctx context.Context, subscription string) ([]APIUser, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT id, environment, callback_host, api_key, auto_approve, off, last_token_at
+		FROM mtn_api_users WHERE subscription = ? ORDER BY rowid`, subscription)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []APIUser
+	for rows.Next() {
+		var (
+			u    APIUser
+			last int64
+		)
+		if err := rows.Scan(&u.ID, &u.Environment, &u.CallbackHost, &u.APIKey, &u.AutoApprove, &u.Off, &last); err != nil {
+			return nil, err
+		}
+		u.LastToken = time.Unix(last, 0).UTC()
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// Off ends the live tokens; back on counts as a token just asked for, so it is not idle.
+func (s *Service) SetOff(ctx context.Context, user string, off bool) error {
+	res, err := s.store.db.ExecContext(ctx, `UPDATE mtn_api_users SET off = ?,
+		last_token_at = CASE WHEN ? THEN last_token_at ELSE ? END WHERE id = ?`, off, off, s.books.Clock().Now().Unix(), user)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if !off {
+		return nil
+	}
+	_, err = s.store.db.ExecContext(ctx, "DELETE FROM mtn_tokens WHERE api_user = ?", user)
+	return err
+}
+
+func (s *Service) SubscriptionOf(ctx context.Context, apiUser string) (string, error) {
+	u, err := s.store.apiUser(ctx, apiUser)
+	return u.Subscription, err
 }
 
 // Account is where an API user's collections land and its payouts are paid from.

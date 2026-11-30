@@ -42,6 +42,8 @@ type Service struct {
 	keyMu   sync.Mutex
 	faults  *faults.Injector
 	journal *report.Recorder
+	// autoApprove approves every app's collections, for self-hosted copies that skip the phone.
+	autoApprove bool
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -49,12 +51,15 @@ type Sender func(ctx context.Context, url string, body []byte) (int, error)
 
 // App is what Airtel's portal gives a partner. A CallbackKey turns on the callback hash.
 type App struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
-	Name         string `json:"name"`
-	CallbackURL  string `json:"callback_url"`
-	CallbackKey  string `json:"callback_key,omitempty"`
-	PIN          string `json:"pin"`
+	ClientID     string    `json:"client_id"`
+	ClientSecret string    `json:"client_secret"`
+	Name         string    `json:"name"`
+	CallbackURL  string    `json:"callback_url"`
+	CallbackKey  string    `json:"callback_key,omitempty"`
+	PIN          string    `json:"pin"`
+	AutoApprove  bool      `json:"auto_approve"`
+	Off          bool      `json:"off,omitempty"`
+	LastToken    time.Time `json:"-"`
 }
 
 // New sends callbacks with send, or by HTTP POST when send is nil.
@@ -85,7 +90,39 @@ func post(client *http.Client) Sender {
 	}
 }
 
-// WithFaults lets rules make the service fail on purpose.
+func (s *Service) AutoApproveAll(on bool) *Service {
+	s.autoApprove = on
+	return s
+}
+
+func (s *Service) SetAutoApprove(ctx context.Context, clientID string, on bool) error {
+	res, err := s.store.db.ExecContext(ctx, "UPDATE airtel_apps SET auto_approve = ? WHERE client_id = ?", on, clientID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) Numbers(ctx context.Context, client string) ([]string, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT DISTINCT msisdn FROM airtel_payments WHERE client_id = ? ORDER BY msisdn`, client)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	numbers := []string{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		numbers = append(numbers, n)
+	}
+	return numbers, rows.Err()
+}
+
 func (s *Service) WithFaults(in *faults.Injector) *Service {
 	s.faults = in
 	return s
@@ -96,7 +133,7 @@ func (s *Service) WithFaults(in *faults.Injector) *Service {
 // or user.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h http.Handler) {
-		mux.Handle(pattern, s.journal.Wrap("airtel", operation, s.describe, s.faults.Wrap("airtel", operation, answers{}, h)))
+		mux.Handle(pattern, s.journal.Wrap("airtel", operation, s.describe, s.faults.Wrap("airtel", operation, answers{}, s.caller, h)))
 	}
 	handle("POST /auth/oauth2/token", "token", http.HandlerFunc(s.issueToken))
 	routes := []struct {
@@ -127,6 +164,27 @@ func (s *Service) CreateApp(ctx context.Context, app App) (App, error) {
 		app.PIN = defaultPIN
 	}
 	return app, s.store.addApp(ctx, app)
+}
+
+// Off ends the live tokens; back on counts as a token just asked for, so it is not idle.
+func (s *Service) SetOff(ctx context.Context, clientID string, off bool) error {
+	res, err := s.store.db.ExecContext(ctx, `UPDATE airtel_apps SET off = ?,
+		last_token_at = CASE WHEN ? THEN last_token_at ELSE ? END WHERE client_id = ?`, off, off, s.books.Clock().Now().Unix(), clientID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if !off {
+		return nil
+	}
+	_, err = s.store.db.ExecContext(ctx, "DELETE FROM airtel_tokens WHERE client_id = ?", clientID)
+	return err
+}
+
+func (s *Service) App(ctx context.Context, clientID string) (App, error) {
+	return s.store.app(ctx, clientID)
 }
 
 func (s *Service) Account(ctx context.Context, clientID string) (bank.Account, error) {

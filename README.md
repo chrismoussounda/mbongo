@@ -37,9 +37,12 @@ How it was built, and how close it is to the real operators: [docs/how-it-was-bu
 
 ## Demo
 
-The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com/_mbongo/phone/):
-its phone and report pages are open to look at. Its admin token is not public, so to point your own app
-at Mbongo, run it yourself as below.
+The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com). To point
+your own app at it, [get a key](https://mbongo.chrismoussounda.com/_mbongo/account/): sign in with
+GitHub and your workspace gives you MTN subscription keys and API users, Airtel apps, a token for your
+tests, fault rules, phones and a report for each of your clients. It is free, with a few limits; see
+[docs/portal.md](docs/portal.md). The demo's admin token is not public: for anything past those limits,
+run Mbongo yourself as below.
 
 ## Run it
 
@@ -70,6 +73,10 @@ Pushing a tag such as `v0.9.1` publishes that version's image and deploys it to 
 `/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below.
 `MBONGO_AUTO_CUSTOMERS=true` makes any MTN or Airtel Congo number your calls use a customer with
 100 000 XAF (`MBONGO_AUTO_BALANCE`), so you don't have to create them first.
+`MBONGO_AUTO_APPROVE=true` says yes for every customer as soon as a payment is asked, as MTN's sandbox
+does; give `"autoApprove": true` when creating an API user or app to do it for that client only.
+`MBONGO_PORTAL=true`, with `MBONGO_GITHUB_CLIENT_ID` and `MBONGO_GITHUB_CLIENT_SECRET`, turns on the
+GitHub sign-in and workspaces the demo uses ([docs/portal.md](docs/portal.md#run-the-portal-yourself)).
 
 ## Use it in place of MTN
 
@@ -132,6 +139,9 @@ Instead of the approve calls above, open `/_mbongo/phone/` and pick a phone. Eve
 holding one or two SIMs (`"sameDeviceAs"` puts a new customer in another number's phone). Payments your
 app asks for pop up on it: approve, refuse, or ignore and let them expire. An SMS arrives for each
 money move, and the page updates by itself.
+
+Or let auto-approve say yes for the customer (`MBONGO_AUTO_APPROVE`, or `"autoApprove"` per client). A
+`stuck` fault rule still wins over it, and a customer without enough money still fails.
 
 See [docs/phone.md](docs/phone.md).
 

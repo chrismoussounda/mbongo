@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+{{template "ui-head"}}
+<title>{{t "Mbongo: a fake MTN MoMo and Airtel Money operator"}}</title>
+<meta name="description" content="{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville that fails the way real operators fail, then tells you what your app got wrong."}}">
+<link rel="canonical" href="{{.Base}}{{.Path}}">
+<link rel="alternate" hreflang="en" href="{{.Base}}/">
+<link rel="alternate" hreflang="fr" href="{{.Base}}/fr/">
+<link rel="alternate" hreflang="x-default" href="{{.Base}}/">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mbongo">
+<meta property="og:locale" content="{{if eq lang "fr"}}fr_FR{{else}}en_US{{end}}">
+<meta property="og:locale:alternate" content="{{if eq lang "fr"}}en_US{{else}}fr_FR{{end}}">
+<meta property="og:title" content="{{t "Mbongo: a fake MTN MoMo and Airtel Money operator"}}">
+<meta property="og:description" content="{{t "Point your app at it instead of the real API. It fails the way real operators fail, then tells you what your app got wrong. No real money."}}">
+<meta property="og:url" content="{{.Base}}{{.Path}}">
+<meta property="og:image" content="{{.Base}}/{{t "og.png"}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{t "The Mbongo logo, an M with a coin, beside the words: a fake MTN MoMo and Airtel Money operator that fails like the real ones."}}">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Mbongo", "inLanguage": "{{lang}}",
+ "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows (Docker)",
+ "description": "{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, to test payment integrations."}}",
+ "url": "{{.Base}}{{.Path}}", "softwareVersion": "{{.Version}}", "license": "https://opensource.org/licenses/MIT",
+ "codeRepository": "https://github.com/chrismoussounda/mbongo",
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+</script>
+</head>
+<body>
+{{template "ui-bar" "home"}}
+<main class="content home">
+<section class="hero">
+<img src="/favicon.svg" alt="" width="64" height="64">
+<h1>Mbongo</h1>
+<p class="tagline">{{t "\"Money\" in Lingala."}}</p>
+<p class="lead">{{t "A fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. Point your app at it instead of the real API: it answers the same way, then fails the way real operators fail (lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire early) and tells you what your app got wrong."}}</p>
+<div class="actions">
+{{if .Portal}}<a class="btn primary" href="/_mbongo/account/">{{t "Get a key"}}</a>
+<a class="btn" href="/docs/">{{t "Setup and docs"}}</a>{{else}}<a class="btn primary" href="/docs/">{{t "Setup and docs"}}</a>{{end}}
+<a class="btn" href="https://github.com/chrismoussounda/mbongo">{{t "Source on GitHub"}}</a>
+</div>
+<p class="note">{{t "It never moves real money and has nothing to do with MTN or Airtel."}}</p>
+</section>
+<div class="tiles">
+<a class="card tile" href="/_mbongo/phone/"><h2>{{t "Phones"}}</h2><p>{{t "Each customer's phone, where payments are approved or refused and SMS arrive."}}</p></a>
+<a class="card tile" href="/_mbongo/report/"><h2>{{t "Report"}}</h2><p>{{t "What each integration got wrong."}}</p></a>
+<a class="card tile" href="/docs/how-it-was-built"><h2>{{t "How it was built"}}</h2><p>{{t "The problem, the choices and the nine steps."}}{{if eq lang "fr"}} (en anglais){{end}}</p></a>
+</div>
+<section class="card use">
+<h2>{{t "Use it"}}</h2>
+{{if .Portal}}<p>{{th "Sign in with GitHub to <a href=\"/_mbongo/account/\">get your own MTN and Airtel test keys</a> on this demo, free. Or run Mbongo yourself:"}}</p>
+{{else}}<p>{{t "This demo's admin token is private. To test your own app, run Mbongo yourself:"}}</p>{{end}}
+<pre><code>docker run --rm -p 8080:8080 ghcr.io/chrismoussounda/mbongo:latest</code></pre>
+</section>
+</main>
+<footer class="footer">{{t "Version"}} {{.Version}} · <a href="/healthz">{{t "health"}}</a></footer>
+</body>
+</html>

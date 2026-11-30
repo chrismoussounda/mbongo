@@ -196,6 +196,11 @@ func (s *Service) collect(w http.ResponseWriter, r *http.Request, app App) {
 	if _, _, started := s.start(w, r, app, kindCollection, in); !started {
 		return
 	}
+	if (app.AutoApprove || s.autoApprove) && !faults.Is(r.Context(), faults.Stuck) {
+		if err := s.Approve(r.Context(), app.ClientID, in.Transaction.ID); err != nil {
+			s.logger.Error("auto-approve", "id", in.Transaction.ID, "err", err)
+		}
+	}
 	ok(w, collectionCodes.code(collectionCodes.inProcess), "SUCCESS",
 		map[string]any{"transaction": map[string]string{"id": in.Transaction.ID, "status": "SUCCESS"}})
 }

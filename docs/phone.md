@@ -4,6 +4,9 @@ The phone stands in for the customer's handset. When your app asks a customer to
 pops up on the phone: approve it, refuse it or ignore it, then check what your integration received.
 The SMS show what the customer would get.
 
+On the public demo, the list of phones is closed: the workspace lists the numbers your clients used,
+and only you can open those phones.
+
 ```sh
 MBONGO_ADMIN_TOKEN=secret mbongo
 # a customer

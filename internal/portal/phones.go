@@ -1,0 +1,124 @@
+package portal
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/chrismoussounda/mbongo/internal/phone"
+)
+
+type ownClient struct {
+	operator, id string
+	off          bool
+	lastToken    time.Time
+}
+
+type phoneLink struct {
+	Operator, Number, URL string
+	op                    string
+}
+
+func (p *Portal) clients(ctx context.Context, u User) ([]ownClient, error) {
+	rows, err := p.db.QueryContext(ctx, "SELECT operator, ref FROM portal_clients WHERE user_id = ? ORDER BY rowid", u.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var refs []ownClient
+	for rows.Next() {
+		var c ownClient
+		if err := rows.Scan(&c.operator, &c.id); err != nil {
+			return nil, err
+		}
+		refs = append(refs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []ownClient
+	for _, c := range refs {
+		if c.operator != "mtn" {
+			a, err := p.airtel.App(ctx, c.id)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, ownClient{c.operator, c.id, a.Off, a.LastToken})
+			continue
+		}
+		users, err := p.mtn.APIUsers(ctx, c.id)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			out = append(out, ownClient{"mtn", u.ID, u.Off, u.LastToken})
+		}
+	}
+	return out, nil
+}
+
+func (p *Portal) phones(ctx context.Context, u User) ([]phoneLink, error) {
+	clients, err := p.clients(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var links []phoneLink
+	for _, c := range clients {
+		numbers := p.airtel.Numbers
+		name := "Airtel"
+		if c.operator == "mtn" {
+			numbers, name = p.mtn.Numbers, "MTN"
+		}
+		used, err := numbers(ctx, c.id)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range used {
+			if key := c.operator + " " + n; !seen[key] {
+				seen[key] = true
+				links = append(links, phoneLink{name, n, "/_mbongo/phone/" + c.operator + "/" + url.PathEscape(n), c.operator})
+			}
+		}
+	}
+	return links, nil
+}
+
+// SeesPhone lets a visitor open a phone holding a number one of their clients has used.
+func (p *Portal) SeesPhone(r *http.Request, sims []phone.SIM) bool {
+	u, ok := p.User(r)
+	if !ok {
+		return false
+	}
+	links, err := p.phones(r.Context(), u)
+	if err != nil {
+		p.logger.Error("portal phones", "err", err)
+		return false
+	}
+	for _, l := range links {
+		for _, s := range sims {
+			if l.op == string(s.Operator) && l.Number == s.Number {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (p *Portal) SeesClient(r *http.Request, operator, client string) bool {
+	u, ok := p.User(r)
+	if !ok {
+		return false
+	}
+	owner, ok := p.ownerOf(r.Context(), operator, client)
+	return ok && owner == u.ID
+}
+
+func (p *Portal) Refuse(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, accountPath, http.StatusSeeOther)
+}

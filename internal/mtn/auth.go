@@ -14,7 +14,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 		}
 		id, secret, ok := r.BasicAuth()
 		u, err := s.store.apiUser(r.Context(), id)
-		if !ok || err != nil || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
+		if !ok || err != nil || u.Off || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
 			return
 		}
@@ -27,6 +27,25 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			"access_token": token, "token_type": "access_token", "expires_in": int(tokenTTL.Seconds()),
 		})
 	}
+}
+
+func (s *Service) caller(r *http.Request, _ []byte) string {
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/token/"):
+		id, _, _ := r.BasicAuth()
+		return id
+	case strings.HasPrefix(r.URL.Path, "/v1_0/apiuser"):
+		if id := r.PathValue("id"); id != "" {
+			return id
+		}
+		return r.Header.Get("X-Reference-Id")
+	}
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	user, _, _, err := s.store.token(r.Context(), token)
+	if err != nil {
+		return ""
+	}
+	return user
 }
 
 func (s *Service) authorized(product string, next func(http.ResponseWriter, *http.Request, apiUser)) http.HandlerFunc {
@@ -49,6 +68,10 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		u, err := s.store.apiUser(r.Context(), user)
 		if err != nil {
 			s.internal(w, err)
+			return
+		}
+		if u.Off {
+			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
 			return
 		}
 		if u.Subscription != key {
