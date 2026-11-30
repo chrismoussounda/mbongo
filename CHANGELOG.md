@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## 0.11.1 (2026-11-30)
+
+- On the demo, the Phones and Report pages list your own phones and clients instead of sending you back to your
+  workspace; a client without calls in its current run says so.
+- Each form on the workspace page brings you back to its own section, not to the top of the page.
+
 ## 0.11.0 (2026-11-30)
 
 - Get a key on the demo: sign in with GitHub for a workspace with your own MTN subscription keys and API users,
