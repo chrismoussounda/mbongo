@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
-## Unreleased
+## 0.13.0 (2026-12-01)
 
 - An embedded prompt follows your page's theme switch: `setAppearance()` on the object `Mbongo.phone` returns
   recolours the open frame in place, without reloading it.
