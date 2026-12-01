@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+  --screen: light-dark(#ffffff, #161b22);
+  --ink: light-dark(#1b1f24, #e6edf3);
+  --muted: light-dark(#5d6670, #9198a1);
+  --line: light-dark(#d9dde2, #30363d);
+  --accent: light-dark(#1f6feb, #4493f8);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 0.5rem;
+}
+html, body { margin: 0; background: transparent; }
+body { font: 15px/1.4 var(--font); color: var(--ink); }
+.embed { padding: 1rem; background: var(--screen); }
+.embed:not(:has(.ussd)) { display: none; }
+.ussd p { margin: 0 0 0.6rem; }
+.sim-label { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.message { color: var(--muted); font-style: italic; }
+.timer, .queue { font-size: 0.8rem; color: var(--muted); }
+.queue { margin: 0.6rem 0 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+button { font: inherit; padding: 0.6rem 1rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--screen); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.link { border: none; background: none; color: var(--accent); padding: 0.6rem 0.25rem; }
+button:disabled { opacity: 0.5; cursor: default; }

@@ -4,6 +4,14 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## 0.12.0 (2026-11-30)
+
+- The payment prompt can show inside your app: your server asks `POST /_mbongo/phone-links` (workspace or admin
+  token) for a link to one number's prompts, and `/_mbongo/embed.js` shows them in a frame on your page. A link
+  works for 5 minutes, and for as long as a payment it shows waits, 24 hours at most. With a workspace token it
+  shows only your own clients' payments. Its `appearance` option (theme, colors, font, corners) matches the
+  frame to your page. See [docs/embed.md](docs/embed.md).
+
 ## 0.11.1 (2026-11-30)
 
 - On the demo, the Phones and Report pages list your own phones and clients instead of sending you back to your

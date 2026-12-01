@@ -125,6 +125,17 @@
   {{end}}
 </section>
 
+<section class="card ws" id="embed">
+  <h2>{{t "Show the prompt in your app"}}</h2>
+  <p class="muted">{{t "The payment prompt can pop up inside your own page instead of on the phone page. Your server asks for a link with the workspace token, and your page shows it:"}}</p>
+  <pre><code>curl -X POST {{.Base}}/_mbongo/phone-links \
+  -H "Authorization: Bearer &lt;workspace token&gt;" \
+  -d '{"operator":"mtn","number":"242061234567","origin":"https://app.example.com"}'</code></pre>
+  <pre><code>&lt;script src="{{.Base}}/_mbongo/embed.js"&gt;&lt;/script&gt;
+&lt;script&gt;Mbongo.phone(linkFromYourServer);&lt;/script&gt;</code></pre>
+  <p class="muted"><a href="/docs/embed">{{t "How it works"}}</a></p>
+</section>
+
 <section class="card ws" id="token">
   <h2>{{t "Workspace token"}}</h2>
   <p class="muted">{{t "For your tests and CI: it works on Mbongo's admin API for your own MTN API users and Airtel apps only (fund a wallet, approve or refuse a payment, add fault rules, start report runs)."}}</p>

@@ -34,6 +34,7 @@ var files = []string{
 	"docs/mtn.md",
 	"docs/airtel.md",
 	"docs/phone.md",
+	"docs/embed.md",
 	"docs/faults.md",
 	"docs/report.md",
 }
