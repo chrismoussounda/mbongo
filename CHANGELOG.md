@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
-## 0.12.0 (2026-11-30)
+## 0.12.0 (2026-12-01)
 
 - The payment prompt can show inside your app: your server asks `POST /_mbongo/phone-links` (workspace or admin
   token) for a link to one number's prompts, and `/_mbongo/embed.js` shows them in a frame on your page. A link
