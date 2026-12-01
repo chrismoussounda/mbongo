@@ -22,6 +22,55 @@
     }
   };
 
+  // The page can recolour the frame in place. Values pass the same narrow checks as on the server
+  // (appearance.go); the rest is dropped. The forms keep it, so an answer reloads with the new look.
+  const props = { colorPrimary: "--accent", colorBackground: "--screen", colorText: "--ink", fontFamily: "--font", borderRadius: "--radius" };
+  const color = /^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgba?|hsla?)\(([0-9.,%/ ]|deg){1,60}\))$/;
+  const valid = {
+    fontFamily: /^[A-Za-z0-9 ,-]{1,100}$/,
+    borderRadius: /^[0-9]{1,2}(\.[0-9]{1,2})?px$/,
+  };
+  let look = main.dataset.appearance || "";
+  const keepLook = () => {
+    if (!look) return;
+    for (const input of main.querySelectorAll('input[name="appearance"]')) input.value = look;
+    for (const form of main.querySelectorAll("form")) {
+      if (!form.querySelector('input[name="appearance"]')) {
+        const input = document.createElement("input");
+        Object.assign(input, { type: "hidden", name: "appearance", value: look });
+        form.prepend(input);
+      }
+    }
+  };
+  const restyle = (appearance) => {
+    if (!appearance || typeof appearance !== "object") return;
+    const root = document.documentElement.style;
+    let kept = {};
+    try {
+      kept = JSON.parse(look || "{}") || {};
+    } catch {}
+    if (appearance.theme === "light" || appearance.theme === "dark") {
+      root.setProperty("color-scheme", appearance.theme);
+      kept.theme = appearance.theme;
+    }
+    const vars = appearance.variables && typeof appearance.variables === "object" ? appearance.variables : {};
+    for (const [name, prop] of Object.entries(props)) {
+      const value = vars[name];
+      if (typeof value !== "string" || !(valid[name] || color).test(value)) continue;
+      root.setProperty(prop, value);
+      (kept.variables ??= {})[name] = value;
+    }
+    if (!kept.theme && !kept.variables) return;
+    look = JSON.stringify(kept);
+    keepLook();
+  };
+  if (framed) {
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || event.origin !== main.dataset.origin) return;
+      if (event.data?.type === "mbongo:appearance") restyle(event.data.appearance);
+    });
+  }
+
   const refresh = async () => {
     const res = await fetch(location.href, { cache: "no-store" });
     if (!res.ok) {
@@ -39,6 +88,7 @@
       const queue = fresh.querySelector(".queue");
       if (queue) prompt.querySelector(".ussd")?.append(queue);
     }
+    keepLook();
     countdowns();
     tell();
   };
