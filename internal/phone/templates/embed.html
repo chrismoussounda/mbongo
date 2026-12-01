@@ -9,7 +9,7 @@
 {{with .Style}}<style nonce="{{$.Nonce}}">{{.}}</style>{{end}}
 </head>
 <body>
-<main class="embed" data-events="{{.URL}}/events" data-origin="{{.Origin}}">
+<main class="embed" data-events="{{.URL}}/events" data-origin="{{.Origin}}"{{with .Appearance}} data-appearance="{{.}}"{{end}}>
   <section id="prompt" data-tx="{{with .Prompt}}{{.ID}}{{end}}">
     {{with .Prompt}}
     <div class="ussd" role="dialog" aria-labelledby="prompt-text">

@@ -39,6 +39,9 @@
           window.removeEventListener("message", listen);
           frame.remove();
         },
+        setAppearance(appearance) {
+          frame.contentWindow?.postMessage({ type: "mbongo:appearance", appearance }, src.origin);
+        },
       };
     },
   };

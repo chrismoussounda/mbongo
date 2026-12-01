@@ -184,6 +184,10 @@ func TestAnEmbedTakesOnlyTheAppearanceItCanCheck(t *testing.T) {
 		t.Fatalf("the form does not keep the appearance:\n%s", r.body)
 	}
 	checked := html.UnescapeString(kept[1])
+	// frame.js starts from it when the page recolours the frame in place.
+	if !strings.Contains(r.body, `data-appearance="`+kept[1]+`"`) {
+		t.Errorf("the page does not carry the appearance for frame.js:\n%s", r.body)
+	}
 	r = e.post(link+"/prompts/"+own.ID, url.Values{"action": {"approve"}, "appearance": {checked}})
 	if r.location != link+"?appearance="+url.QueryEscape(checked) {
 		t.Errorf("after an answer: %s", r.location)

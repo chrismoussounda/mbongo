@@ -43,7 +43,7 @@ again once it is answered, or shows the next payment waiting. Options:
 - `onChange(open)`: called each time the frame opens or hides.
 - `appearance`: makes the frame match your page (below).
 
-`Mbongo.phone` returns `{frame, close()}`; `close()` removes the frame.
+`Mbongo.phone` returns `{frame, close(), setAppearance(appearance)}`; `close()` removes the frame.
 
 The frame shows no outcome: your app learns it as it always does, from its callback or a status call, and
 tells its user in its own way.
@@ -67,6 +67,10 @@ Mbongo.phone(linkFromYourServer, {
 - `fontFamily`: font names, letters, digits, spaces, commas and dashes only. The font must be one the
   browser already has: the frame loads nothing from your page.
 - `borderRadius`: in `px`, for the buttons.
+
+When your page switches theme, `prompt.setAppearance({theme: "dark", variables: {…}})` recolours the open
+frame in place, with no reload: it changes the values you pass and keeps the others, and an answer keeps
+the new look.
 
 A value Mbongo cannot check is dropped and the default stays. The frame itself (`frame`) is yours to
 place and size with your own CSS.

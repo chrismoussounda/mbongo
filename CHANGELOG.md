@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## Unreleased
+
+- An embedded prompt follows your page's theme switch: `setAppearance()` on the object `Mbongo.phone` returns
+  recolours the open frame in place, without reloading it.
+
 ## 0.12.0 (2026-12-01)
 
 - The payment prompt can show inside your app: your server asks `POST /_mbongo/phone-links` (workspace or admin
