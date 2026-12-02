@@ -61,7 +61,10 @@ type paymentBody struct {
 	ReferenceIDToRefund string `json:"referenceIdToRefund"`
 }
 
-var digitsOnly = regexp.MustCompile(`^[0-9]{6,15}$`)
+var (
+	digitsOnly    = regexp.MustCompile(`^[0-9]{6,15}$`)
+	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+)
 
 // congoNumber is an MTN Congo line in the form the API takes: 242, then 06 and seven digits.
 // Only such numbers become automatic customers; others stay unknown, as at MTN.
@@ -129,9 +132,17 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if p.Currency != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
 	}
-	amount, err := money.Parse(p.Amount, p.Currency)
-	if err != nil || amount == 0 {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount is not a valid positive amount for this currency.")
+	if !decimalNumber.MatchString(p.Amount) {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
+	amount, err := money.Parse(strings.TrimPrefix(p.Amount, "-"), p.Currency)
+	if strings.HasPrefix(p.Amount, "-") || (err == nil && amount == 0) {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if err != nil {
+		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
 	}
 	if utf8.RuneCountInString(p.PayerMessage) > maxMessage || utf8.RuneCountInString(p.PayeeNote) > maxMessage {
 		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "payerMessage and payeeNote are limited to 160 characters.")
