@@ -21,9 +21,14 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		// MTN's sandbox refuses a well-formed login with 401 and fails one it can't even look up with 500.
+		if !isUUID(id) || secret == "" {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
+			return
+		}
 		u, err := s.store.apiUser(r.Context(), id)
 		if err != nil || u.Off || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 			return
 		}
 		token, err := s.store.addToken(r.Context(), u.ID, product, s.books.Clock().Now().Add(tokenTTL))

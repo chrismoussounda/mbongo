@@ -264,8 +264,20 @@ func TestTokenRefusals(t *testing.T) {
 
 	wrong := *m
 	wrong.key = "wrong"
-	if a := wrong.token(); a.status != 500 || a.body["error"] != "login_failed" {
+	if a := wrong.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("wrong key: %d %v", a.status, a.body)
+	}
+	stranger := *m
+	stranger.user = "77777777-7777-4777-8777-777777777777"
+	if a := stranger.token(); a.status != 401 || a.body["error"] != "invalid_client" {
+		t.Fatalf("unknown user: %d %v", a.status, a.body)
+	}
+	for _, c := range []struct{ user, key string }{{"nope", m.key}, {m.user, ""}} {
+		odd := *m
+		odd.user, odd.key = c.user, c.key
+		if a := odd.token(); a.status != 500 || a.body["error"] != "login_failed" {
+			t.Fatalf("user %q, key %q: %d %v", c.user, c.key, a.status, a.body)
+		}
 	}
 	noEnv := *m
 	noEnv.environment = ""
@@ -274,7 +286,7 @@ func TestTokenRefusals(t *testing.T) {
 	}
 	otherSub := *m
 	otherSub.sub, _ = e.svc.CreateSubscription(e.ctx, "collection", "")
-	if a := otherSub.token(); a.status != 500 || a.body["error"] != "login_failed" {
+	if a := otherSub.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("someone else's subscription: %d %v", a.status, a.body)
 	}
 	empty := *m
@@ -579,7 +591,7 @@ func TestAnAPIUserSwitchedOffGetsNoToken(t *testing.T) {
 	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
 		t.Errorf("a token from before: %d", a.status)
 	}
-	if a := m.token(); a.status != http.StatusInternalServerError {
+	if a := m.token(); a.status != http.StatusUnauthorized {
 		t.Errorf("a new token: %d", a.status)
 	}
 	e.clock.Advance(time.Hour)

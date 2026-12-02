@@ -55,7 +55,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Case | Answer | Source |
 | --- | --- | --- |
 | Missing or wrong subscription key | 401, Azure API Management body `{"statusCode":401,"message":...}` | assumed |
-| Wrong API user or key on the token call | 500 `{"error":"login_failed"}` | sandbox |
+| Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
+| Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing, expired or other-product token | 401 `{"code":"...","message":...}` | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
