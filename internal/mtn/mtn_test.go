@@ -91,6 +91,7 @@ func setup(t *testing.T) *env {
 
 type answer struct {
 	status int
+	ctype  string
 	body   map[string]any
 }
 
@@ -98,7 +99,10 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 	e.t.Helper()
 	var reader io.Reader
 	if body != nil {
-		raw, _ := json.Marshal(body)
+		raw, sent := body.([]byte)
+		if !sent {
+			raw, _ = json.Marshal(body)
+		}
 		reader = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(e.ctx, method, e.server.URL+path, reader)
@@ -113,7 +117,7 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 		e.t.Fatal(err)
 	}
 	defer func() { _ = res.Body.Close() }()
-	a := answer{status: res.StatusCode}
+	a := answer{status: res.StatusCode, ctype: res.Header.Get("Content-Type")}
 	_ = json.NewDecoder(res.Body).Decode(&a.body)
 	return a
 }
@@ -252,6 +256,12 @@ func TestSandboxProvisioning(t *testing.T) {
 	}
 	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": "nope", "X-Reference-Id": ref1}, nil); a.status != 401 {
 		t.Fatalf("bad subscription: %d", a.status)
+	}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref2}, []byte("{")); a.status != 200 || a.ctype != "text/html; charset=utf-8" {
+		t.Fatalf("body not JSON: %d %s", a.status, a.ctype)
+	}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref2}, nil); a.status != 500 || a.body != nil {
+		t.Fatalf("no body: %d %v", a.status, a.body)
 	}
 	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "42"}, nil); a.status != 400 || a.body != nil {
 		t.Fatalf("bad reference: %d %v", a.status, a.body)
@@ -421,7 +431,8 @@ func TestRequestToPayValidation(t *testing.T) {
 		code      string
 	}{
 		{"reference not a UUID", "123", pay("46733123453", "10", "EUR"), "", 400, ""},
-		{"not JSON", ref1, "nope", "", 400, "VALIDATION_ERROR"},
+		{"JSON but not an object", ref1, "nope", "", 500, ""},
+		{"no body", ref1, []byte{}, "", 500, ""},
 		{"francs in the sandbox", ref1, pay("46733123453", "10", "XAF"), "", 500, "INVALID_CURRENCY"},
 		{"three decimals", ref1, pay("46733123453", "10.123", "EUR"), "", 400, "VALIDATION_ERROR"},
 		{"zero", ref1, pay("46733123453", "0", "EUR"), "", 400, "VALIDATION_ERROR"},
@@ -438,6 +449,12 @@ func TestRequestToPayValidation(t *testing.T) {
 		a := m.requestToPay(c.ref, c.body, map[string]string{"X-Callback-Url": c.callback})
 		if code, _ := a.body["code"].(string); a.status != c.status || code != c.code {
 			t.Errorf("%s: %d %v", c.name, a.status, a.body)
+		}
+	}
+	for _, raw := range []string{"{", "not json"} {
+		a := m.requestToPay(ref1, []byte(raw), nil)
+		if a.status != 200 || a.ctype != "text/html; charset=utf-8" || a.body != nil {
+			t.Errorf("body %q: %d %s", raw, a.status, a.ctype)
 		}
 	}
 	if a := m.requestToPay(ref1, pay("46733123453", "10", "EUR"), nil); a.status != 202 {

@@ -1,9 +1,13 @@
 package mtn
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 )
@@ -16,6 +20,42 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]string{"code": code, "message": message})
+}
+
+// readBody decodes a JSON body into v, or answers as MTN does and returns false.
+func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "The request body is too large.")
+		return false
+	}
+	if len(bytes.TrimSpace(raw)) > 0 && !json.Valid(raw) {
+		gatewayRejected(w)
+		return false
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return false
+	}
+	return true
+}
+
+const rejectedPage = `<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. ` +
+	`Please consult with your administrator.<br><br>Your support ID is: %d<br><br>` +
+	`<a href='javascript:history.back();'>[Go Back]</a></body></html>`
+
+// gatewayRejected copies the firewall in front of MTN's API, which stops a body that is not JSON
+// before MTN sees it, with a 200 page.
+func gatewayRejected(w http.ResponseWriter) {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Pragma", "no-cache")
+	h.Set("Connection", "close")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprintf(w, rejectedPage, binary.BigEndian.Uint64(b[:])%1e19)
 }
 
 func (s *Service) internal(w http.ResponseWriter, err error) {

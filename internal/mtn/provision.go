@@ -1,7 +1,6 @@
 package mtn
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 )
@@ -20,7 +19,10 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProviderCallbackHost string `json:"providerCallbackHost"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil || body.ProviderCallbackHost == "" {
+	if !readBody(w, r, &body) {
+		return
+	}
+	if body.ProviderCallbackHost == "" {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "providerCallbackHost is required.")
 		return
 	}

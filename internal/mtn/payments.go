@@ -3,7 +3,6 @@ package mtn
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -124,8 +123,8 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		return request{}, 0, false
 	}
 	var p paymentBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&p); err != nil {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "The request body is not valid JSON.")
+	if !readBody(w, r, &p) {
+		return request{}, 0, false
 	}
 	if p.Currency != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")

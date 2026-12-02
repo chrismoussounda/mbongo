@@ -66,6 +66,9 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
 | Callback host not the user's `providerCallbackHost` | 400 `INVALID_CALLBACK_URL_HOST` | docs (rule), assumed (status) |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
+| Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
+| Empty body, or JSON that is not an object | 500, empty body | sandbox |
+| Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
 | Payer or payee missing or not an MSISDN | 400, empty body | sandbox |
 | Bad amount or decimals, message over 160 characters | 400 `VALIDATION_ERROR` | docs (code), assumed (limits) |
 
