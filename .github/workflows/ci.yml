@@ -43,6 +43,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
       - run: go build -o mbongo ./cmd/mbongo
       - name: Check the report against the binary
         env:
@@ -54,3 +57,14 @@ jobs:
           ./mbongo > "$RUNNER_TEMP/mbongo.log" 2>&1 &
           for i in $(seq 20); do curl -fsS "$MBONGO_URL/healthz" >/dev/null && break; sleep 1; done
           python3 checks/e2e/report.py || { cat "$RUNNER_TEMP/mbongo.log"; exit 1; }
+      - name: Check the admin API against docs/openapi.json
+        env:
+          MBONGO_DB: ${{ runner.temp }}/openapi.db
+          MBONGO_ADDR: 127.0.0.1:8081
+          MBONGO_ADMIN_TOKEN: ci-admin
+          MBONGO_URL: http://127.0.0.1:8081
+        run: |
+          python3 -m pip install --quiet jsonschema==4.25.1
+          ./mbongo > "$RUNNER_TEMP/openapi.log" 2>&1 &
+          for i in $(seq 20); do curl -fsS "$MBONGO_URL/healthz" >/dev/null && break; sleep 1; done
+          python3 checks/e2e/openapi.py || { cat "$RUNNER_TEMP/openapi.log"; exit 1; }
