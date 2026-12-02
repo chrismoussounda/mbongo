@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import { Mtn, MtnDuplicateError, MtnError, MtnNoAnswerError, parseMtnCallback } from "../src/index.js";
+
+interface Seen {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: string | undefined;
+}
+
+function fake(answers: Array<(s: Seen) => Response | Error>) {
+  const seen: Seen[] = [];
+  const fetch = (async (url: string, init: RequestInit) => {
+    const s: Seen = { method: init.method ?? "GET", url, headers: init.headers as Record<string, string>,
+      body: init.body as string | undefined };
+    seen.push(s);
+    const next = answers.shift();
+    if (!next) throw new Error(`unexpected call ${s.method} ${url}`);
+    const a = next(s);
+    if (a instanceof Error) throw a;
+    return a;
+  }) as typeof globalThis.fetch;
+  return { fetch, seen };
+}
+
+const json = (status: number, body?: unknown) =>
+  () => new Response(body === undefined ? null : JSON.stringify(body), { status });
+const token = json(200, { access_token: "t1", token_type: "access_token", expires_in: 3600 });
+const keys = { subscriptionKey: "sub", apiUser: "user", apiKey: "key" };
+
+describe("modes", () => {
+  it("picks MTN's URL, environment and currency for each mode", () => {
+    expect(new Mtn({ mode: "sandbox" })).toMatchObject({
+      baseUrl: "https://sandbox.momodeveloper.mtn.com", targetEnvironment: "sandbox", currency: "EUR" });
+    expect(new Mtn({ mode: "live" })).toMatchObject({
+      baseUrl: "https://momoapi.momo.africa", targetEnvironment: "mtncongo", currency: "XAF" });
+    expect(new Mtn({ mode: "mock", baseUrl: "http://localhost:8080/" })).toMatchObject({
+      baseUrl: "http://localhost:8080", targetEnvironment: "mtncongo", currency: "XAF" });
+    expect(new Mtn({ mode: "mock", baseUrl: "http://m", targetEnvironment: "sandbox" }).currency).toBe("EUR");
+  });
+
+  it("refuses mock mode without a URL, and unknown modes", () => {
+    expect(() => new Mtn({ mode: "mock" })).toThrow(/baseUrl/);
+    expect(() => new Mtn({ mode: "prod" as never })).toThrow(/unknown mode/);
+  });
+
+  it("says which product has no keys", () => {
+    expect(() => new Mtn({ mode: "sandbox" }).collection).toThrow(/collection/);
+    expect(() => new Mtn({ mode: "sandbox", collection: keys }).disbursement).toThrow(/disbursement/);
+  });
+});
+
+describe("requestToPay", () => {
+  it("asks a token, then sends the payment with MTN's headers and body", async () => {
+    const f = fake([token, json(202)]);
+    const mtn = new Mtn({ mode: "live", collection: keys, callbackUrl: "https://acme.example/cb", fetch: f.fetch });
+    const { referenceId } = await mtn.collection.requestToPay({ amount: 1500, phone: "242061234567", externalId: "o1" });
+
+    expect(referenceId).toMatch(/^[0-9a-f-]{36}$/);
+    const [t, p] = f.seen;
+    expect(t).toMatchObject({ method: "POST", url: "https://momoapi.momo.africa/collection/token/", body: "" });
+    expect(t!.headers.Authorization).toBe(`Basic ${Buffer.from("user:key").toString("base64")}`);
+    expect(t!.headers["Ocp-Apim-Subscription-Key"]).toBe("sub");
+    expect(p!.url).toBe("https://momoapi.momo.africa/collection/v1_0/requesttopay");
+    expect(p!.headers).toMatchObject({ Authorization: "Bearer t1", "X-Reference-Id": referenceId,
+      "X-Target-Environment": "mtncongo", "X-Callback-Url": "https://acme.example/cb", "Ocp-Apim-Subscription-Key": "sub" });
+    expect(JSON.parse(p!.body!)).toEqual({ amount: "1500", currency: "XAF", externalId: "o1",
+      payer: { partyIdType: "MSISDN", partyId: "242061234567" }, payerMessage: "", payeeNote: "" });
+  });
+
+  it("keeps the token for later calls", async () => {
+    const f = fake([token, json(202), json(202)]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" });
+    await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "b" });
+    expect(f.seen.filter((s) => s.url.endsWith("/token/"))).toHaveLength(1);
+  });
+
+  it("asks one new token when MTN says the token is no longer good", async () => {
+    const f = fake([token, json(401, { code: "INVALID_TOKEN" }), json(200, { access_token: "t2", expires_in: 3600 }), json(202)]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a", referenceId: "r1" });
+    expect(f.seen[3]!.headers.Authorization).toBe("Bearer t2");
+    expect(f.seen[3]!.headers["X-Reference-Id"]).toBe("r1");
+  });
+
+  it("does not ask a new token for a wrong subscription key", async () => {
+    const f = fake([token, json(401, { statusCode: 401, message: "Access denied" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    await expect(mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" })).rejects.toBeInstanceOf(MtnError);
+    expect(f.seen).toHaveLength(2);
+  });
+
+  it("reports a reused reference as a duplicate, not a failure to retry", async () => {
+    const f = fake([token, json(409, { code: "RESOURCE_ALREADY_EXIST", message: "Duplicated reference id" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const err = await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(err).toBeInstanceOf(MtnDuplicateError);
+    expect(err).toMatchObject({ status: 409, code: "RESOURCE_ALREADY_EXIST", outcomeUnknown: false });
+  });
+
+  it("hands back the reference when no answer came, so the app asks its status", async () => {
+    const f = fake([token, () => new TypeError("fetch failed")]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const err = await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a", referenceId: "r9" })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(MtnNoAnswerError);
+    expect(err).toMatchObject({ referenceId: "r9", outcomeUnknown: true });
+  });
+
+  it("marks a 5xx as an unknown outcome", async () => {
+    const f = fake([token, json(500, { code: "INTERNAL_PROCESSING_ERROR", message: "x" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const err = await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(err).toMatchObject({ status: 500, code: "INTERNAL_PROCESSING_ERROR", outcomeUnknown: true });
+  });
+
+  it("reports a refused token with MTN's error", async () => {
+    const f = fake([json(500, { error: "login_failed" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const err = await mtn.collection.getStatus("r").catch((e) => e);
+    expect(err).toBeInstanceOf(MtnError);
+    expect(err).toMatchObject({ status: 500, code: "login_failed" });
+  });
+});
+
+describe("status", () => {
+  it("adds the reference to MTN's status body", async () => {
+    const f = fake([token, json(200, { amount: "100", currency: "XAF", status: "FAILED", reason: "APPROVAL_REJECTED" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    expect(await mtn.collection.getStatus("r1")).toEqual({ referenceId: "r1", amount: "100", currency: "XAF",
+      status: "FAILED", reason: "APPROVAL_REJECTED" });
+    expect(f.seen[1]!.url).toMatch(/\/collection\/v1_0\/requesttopay\/r1$/);
+  });
+
+  it("waits while pending, and stops at the deadline", async () => {
+    const pending = json(200, { status: "PENDING", amount: "1", currency: "XAF" });
+    const f = fake([token, pending, json(200, { status: "SUCCESSFUL", amount: "1", currency: "XAF" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    expect((await mtn.collection.waitFor("r", { intervalMs: 1 })).status).toBe("SUCCESSFUL");
+
+    const g = fake([token, pending]);
+    const late = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
+    expect((await late.collection.waitFor("r", { intervalMs: 50, timeoutMs: 10 })).status).toBe("PENDING");
+  });
+
+  it("keeps waiting on CREATED, which MTN's sandbox answers for a request not yet pending", async () => {
+    const created = json(200, { status: "CREATED", amount: "1", currency: "EUR" });
+    const f = fake([token, created, created, json(200, { status: "FAILED", reason: "EXPIRED", amount: "1", currency: "EUR" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    expect(await mtn.collection.waitFor("r", { intervalMs: 1 })).toMatchObject({ status: "FAILED", reason: "EXPIRED" });
+  });
+});
+
+describe("payouts", () => {
+  it("sends transfers and deposits to the payee, refunds by reference", async () => {
+    const f = fake([token, json(202), json(202), json(202)]);
+    const mtn = new Mtn({ mode: "live", disbursement: keys, fetch: f.fetch });
+    await mtn.disbursement.transfer({ amount: 5, phone: "242061234567", externalId: "p1" });
+    await mtn.disbursement.deposit({ amount: 5, phone: "242061234567", externalId: "p2" });
+    await mtn.disbursement.refund({ amount: 5, referenceIdToRefund: "r0", externalId: "p3" });
+    expect(f.seen[0]!.url).toMatch(/\/disbursement\/token\/$/);
+    expect(f.seen.slice(1).map((s) => s.url.split("/v1_0/")[1])).toEqual(["transfer", "deposit", "refund"]);
+    expect(JSON.parse(f.seen[1]!.body!).payee).toEqual({ partyIdType: "MSISDN", partyId: "242061234567" });
+    const refund = JSON.parse(f.seen[3]!.body!);
+    expect(refund.referenceIdToRefund).toBe("r0");
+    expect(refund.payee).toBeUndefined();
+  });
+});
+
+describe("parseMtnCallback", () => {
+  it("reads a callback body and refuses anything else", () => {
+    expect(parseMtnCallback('{"status":"SUCCESSFUL","amount":"1","currency":"XAF"}', "r1"))
+      .toMatchObject({ referenceId: "r1", status: "SUCCESSFUL" });
+    expect(() => parseMtnCallback({ hello: 1 })).toThrow(/not an MTN callback/);
+  });
+});
