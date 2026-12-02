@@ -1,0 +1,518 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mbongo admin API",
+    "version": "0.13.0",
+    "summary": "Mbongo's own API: keys, wallets, the payer's answer, fault rules and the report.",
+    "description": "The MTN MoMo and Airtel Money routes Mbongo serves follow the operators' own references and are not described here; see docs/mtn.md and docs/airtel.md. Amounts are strings in the currency's usual unit, such as \"5000\" for XAF or \"50.00\" for EUR. Errors answer {\"error\": \"<message>\"}.",
+    "license": { "name": "MIT", "identifier": "MIT" }
+  },
+  "servers": [
+    { "url": "http://localhost:8080", "description": "Run it yourself" },
+    { "url": "https://mbongo.chrismoussounda.com", "description": "Demo, with a workspace token" }
+  ],
+  "security": [{ "adminToken": [] }, { "workspaceToken": [] }],
+  "tags": [
+    { "name": "mtn", "description": "MTN MoMo subscriptions, API users and wallets" },
+    { "name": "airtel", "description": "Airtel Money apps and wallets" },
+    { "name": "customers", "description": "Payers' wallets and phones" },
+    { "name": "faults", "description": "Failures on demand; see docs/faults.md" },
+    { "name": "report", "description": "What an integration got wrong; see docs/report.md" },
+    { "name": "phone", "description": "The payment prompt inside your app; see docs/embed.md" }
+  ],
+  "paths": {
+    "/_mbongo/mtn/subscriptions": {
+      "post": {
+        "tags": ["mtn"],
+        "operationId": "createMtnSubscription",
+        "summary": "Get a subscription key, as from MTN's portal",
+        "security": [{ "adminToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["product"],
+            "properties": {
+              "product": { "type": "string", "enum": ["collection", "disbursement"] },
+              "partner": { "type": "string", "description": "Same value on a collection and a disbursement subscription lets refunds reach the collections." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["subscriptionKey"],
+            "properties": { "subscriptionKey": { "type": "string" } }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/mtn/api-users": {
+      "post": {
+        "tags": ["mtn"],
+        "operationId": "createMtnApiUser",
+        "summary": "Create an API user and its key",
+        "description": "Needed for mtncongo; in the sandbox environment, /v1_0/apiuser works as with MTN.",
+        "security": [{ "adminToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["subscriptionKey", "targetEnvironment"],
+            "properties": {
+              "subscriptionKey": { "type": "string" },
+              "providerCallbackHost": { "type": "string" },
+              "targetEnvironment": { "type": "string", "enum": ["sandbox", "mtncongo"] },
+              "autoApprove": { "type": "boolean", "description": "Say yes for every payer of this API user." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["apiUser", "apiKey"],
+            "properties": { "apiUser": { "type": "string" }, "apiKey": { "type": "string" } }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/mtn/{user}/fund": {
+      "post": {
+        "tags": ["mtn"],
+        "operationId": "fundMtnApiUser",
+        "summary": "Top up the account an API user's payouts are paid from",
+        "parameters": [{ "$ref": "#/components/parameters/MtnUser" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Amount" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Balance" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/_mbongo/mtn/{user}/requests/{ref}/approve": {
+      "post": {
+        "tags": ["mtn"],
+        "operationId": "approveMtnRequest",
+        "summary": "The payer says yes",
+        "parameters": [{ "$ref": "#/components/parameters/MtnUser" }, { "$ref": "#/components/parameters/MtnRef" }],
+        "responses": {
+          "204": { "description": "Approved" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/mtn/{user}/requests/{ref}/refuse": {
+      "post": {
+        "tags": ["mtn"],
+        "operationId": "refuseMtnRequest",
+        "summary": "The payer says no",
+        "parameters": [{ "$ref": "#/components/parameters/MtnUser" }, { "$ref": "#/components/parameters/MtnRef" }],
+        "responses": {
+          "204": { "description": "Refused" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/airtel/apps": {
+      "post": {
+        "tags": ["airtel"],
+        "operationId": "createAirtelApp",
+        "summary": "Create an application, as on Airtel's portal",
+        "security": [{ "adminToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "callbackUrl": { "type": "string", "format": "uri" },
+              "callbackKey": { "type": "string", "description": "Signs callbacks when given." },
+              "pin": { "type": "string", "description": "The PIN payouts need; 1234 when left out." },
+              "autoApprove": { "type": "boolean", "description": "Say yes for every payer of this app." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["clientId", "clientSecret", "pin"],
+            "properties": {
+              "clientId": { "type": "string" },
+              "clientSecret": { "type": "string" },
+              "pin": { "type": "string" }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/airtel/{client}/fund": {
+      "post": {
+        "tags": ["airtel"],
+        "operationId": "fundAirtelApp",
+        "summary": "Top up the account an app's payouts are paid from, in XAF",
+        "parameters": [{ "$ref": "#/components/parameters/AirtelClient" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Amount" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Balance" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/_mbongo/airtel/{client}/payments/{id}/approve": {
+      "post": {
+        "tags": ["airtel"],
+        "operationId": "approveAirtelPayment",
+        "summary": "The payer says yes",
+        "parameters": [{ "$ref": "#/components/parameters/AirtelClient" }, { "$ref": "#/components/parameters/AirtelId" }],
+        "responses": {
+          "204": { "description": "Approved" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/airtel/{client}/payments/{id}/refuse": {
+      "post": {
+        "tags": ["airtel"],
+        "operationId": "refuseAirtelPayment",
+        "summary": "The payer says no",
+        "parameters": [{ "$ref": "#/components/parameters/AirtelClient" }, { "$ref": "#/components/parameters/AirtelId" }],
+        "responses": {
+          "204": { "description": "Refused" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/customers": {
+      "post": {
+        "tags": ["customers"],
+        "operationId": "createCustomer",
+        "summary": "Open a payer's wallet, with its phone",
+        "security": [{ "adminToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["operator", "phone", "currency"],
+            "properties": {
+              "operator": { "$ref": "#/components/schemas/Operator" },
+              "phone": { "type": "string", "description": "As payment requests send it: 242061234567 for MTN, 055123456 for Airtel." },
+              "currency": { "type": "string", "enum": ["XAF", "XOF", "EUR"] },
+              "balance": { "$ref": "#/components/schemas/Amount" },
+              "sameDeviceAs": { "type": "string", "description": "Another customer's number: the new SIM goes into that number's phone." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["operator", "phone", "currency", "balance"],
+            "properties": {
+              "operator": { "$ref": "#/components/schemas/Operator" },
+              "phone": { "type": "string" },
+              "currency": { "type": "string" },
+              "balance": { "$ref": "#/components/schemas/Amount" },
+              "sameDeviceAs": { "type": "string" }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/rules": {
+      "post": {
+        "tags": ["faults"],
+        "operationId": "addFaultRule",
+        "summary": "Make matching calls fail",
+        "description": "A workspace token's rules name one of its own clients.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewFaultRule" } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FaultRule" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "get": {
+        "tags": ["faults"],
+        "operationId": "listFaultRules",
+        "summary": "The rules in force; a workspace token sees its own",
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": {
+            "type": "array", "items": { "$ref": "#/components/schemas/FaultRule" }
+          } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "delete": {
+        "tags": ["faults"],
+        "operationId": "clearFaultRules",
+        "summary": "Remove every rule; a workspace token removes its own",
+        "responses": {
+          "204": { "description": "Removed" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/rules/{id}": {
+      "delete": {
+        "tags": ["faults"],
+        "operationId": "removeFaultRule",
+        "summary": "Remove one rule",
+        "description": "Another workspace's rule answers 404, as a missing one does.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }],
+        "responses": {
+          "204": { "description": "Removed" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/_mbongo/report": {
+      "get": {
+        "tags": ["report"],
+        "operationId": "getReport",
+        "summary": "What a run's calls got wrong",
+        "description": "Answers 200 whatever it finds: read errors and warnings, not the status. A workspace token names one of its clients.",
+        "parameters": [
+          { "$ref": "#/components/parameters/ScopeOperator" },
+          { "$ref": "#/components/parameters/ScopeClient" },
+          { "name": "run", "in": "query", "description": "A run's id; the latest the scope sees when left out.", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Report" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/_mbongo/report/runs": {
+      "get": {
+        "tags": ["report"],
+        "operationId": "listReportRuns",
+        "summary": "The runs a scope sees: its own and those for everyone",
+        "parameters": [
+          { "$ref": "#/components/parameters/ScopeOperator" },
+          { "$ref": "#/components/parameters/ScopeClient" }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": {
+            "type": "array", "items": { "$ref": "#/components/schemas/Run" }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "post": {
+        "tags": ["report"],
+        "operationId": "startReportRun",
+        "summary": "Start a new run: later calls are reported apart from earlier ones",
+        "description": "With no client the run is for everyone (admin token only). The body may be left out.",
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Scope" } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/phone-links": {
+      "post": {
+        "tags": ["phone"],
+        "operationId": "createPhoneLink",
+        "summary": "A link to one number's prompts, for embed.js",
+        "description": "Works for 5 minutes, and for as long as a payment it shows waits, 24 hours at most. With a workspace token it shows only that workspace's payments.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["operator", "number", "origin"],
+            "properties": {
+              "operator": { "$ref": "#/components/schemas/Operator" },
+              "number": { "type": "string", "description": "As the payment request sends it: 242061234567 for MTN, 055000001 for Airtel." },
+              "origin": { "type": "string", "description": "https://host[:port], or http:// on localhost or 127.0.0.1; no path." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["url", "origin", "expiresAt"],
+            "properties": {
+              "url": { "type": "string", "format": "uri" },
+              "origin": { "type": "string" },
+              "expiresAt": { "type": "string", "format": "date-time" }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "adminToken": { "type": "http", "scheme": "bearer", "description": "MBONGO_ADMIN_TOKEN: every client." },
+      "workspaceToken": { "type": "http", "scheme": "bearer", "description": "A portal workspace's token: its own clients only." }
+    },
+    "parameters": {
+      "MtnUser": { "name": "user", "in": "path", "required": true, "description": "The API user.", "schema": { "type": "string" } },
+      "MtnRef": { "name": "ref", "in": "path", "required": true, "description": "The request's X-Reference-Id.", "schema": { "type": "string" } },
+      "AirtelClient": { "name": "client", "in": "path", "required": true, "description": "The app's client id.", "schema": { "type": "string" } },
+      "AirtelId": { "name": "id", "in": "path", "required": true, "description": "The payment's transaction.id.", "schema": { "type": "string" } },
+      "ScopeOperator": { "name": "operator", "in": "query", "schema": { "$ref": "#/components/schemas/Operator" } },
+      "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user or an Airtel client id; needs operator.", "schema": { "type": "string" } }
+    },
+    "requestBodies": {
+      "Amount": {
+        "required": true,
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["amount"],
+          "properties": { "amount": { "$ref": "#/components/schemas/Amount" } }
+        } } }
+      }
+    },
+    "responses": {
+      "Balance": { "description": "The new balance", "content": { "application/json": { "schema": {
+        "type": "object",
+        "required": ["balance", "currency"],
+        "properties": { "balance": { "$ref": "#/components/schemas/Amount" }, "currency": { "type": "string" } }
+      } } } },
+      "BadRequest": { "description": "Invalid request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unauthorized": { "description": "Missing or wrong token, or another workspace's client", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Conflict": { "description": "Already decided, or already exists", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } },
+      "Operator": { "type": "string", "enum": ["mtn", "airtel"] },
+      "Amount": { "type": "string", "description": "In the currency's usual unit, such as 5000 or 50.00.", "examples": ["5000"] },
+      "Fault": {
+        "type": "string",
+        "description": "See docs/faults.md. ambiguous is Airtel only; callback_* faults go with the operation callback.",
+        "enum": ["answer_lost", "error_after_money", "slow", "rate_limited", "maintenance", "token_revoked", "stuck", "ambiguous",
+          "callback_never", "callback_twice", "callback_late", "callback_before_answer"]
+      },
+      "Operation": {
+        "type": "string",
+        "description": "Empty or left out matches every operation. Each operator takes its own list.",
+        "enum": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder",
+          "keys", "collection", "cashout", "cashin", "disbursement", "user", "callback"],
+        "x-mbongo-operations": {
+          "mtn": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder", "callback"],
+          "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"]
+        }
+      },
+      "NewFaultRule": {
+        "type": "object",
+        "required": ["operator", "fault"],
+        "properties": {
+          "operator": { "$ref": "#/components/schemas/Operator" },
+          "client": { "type": "string", "description": "An MTN API user or an Airtel client id; other clients are not touched." },
+          "operation": { "$ref": "#/components/schemas/Operation" },
+          "phone": { "type": "string", "description": "Only calls for this number." },
+          "fault": { "$ref": "#/components/schemas/Fault" },
+          "times": { "type": "integer", "minimum": 0, "default": 1, "description": "0 keeps the rule until it is removed." },
+          "delaySeconds": { "type": "number", "minimum": 0, "description": "For slow (30 by default) and callback_late (60 by default)." }
+        }
+      },
+      "FaultRule": {
+        "type": "object",
+        "required": ["id", "operator", "fault", "times"],
+        "properties": {
+          "id": { "type": "integer" },
+          "operator": { "$ref": "#/components/schemas/Operator" },
+          "client": { "type": "string" },
+          "operation": { "$ref": "#/components/schemas/Operation" },
+          "phone": { "type": "string" },
+          "fault": { "$ref": "#/components/schemas/Fault" },
+          "times": { "type": "integer", "description": "As asked; 0 means until removed." },
+          "delaySeconds": { "type": "number" }
+        }
+      },
+      "Scope": {
+        "type": "object",
+        "properties": {
+          "operator": { "$ref": "#/components/schemas/Operator" },
+          "client": { "type": "string", "description": "An MTN API user or an Airtel client id." }
+        }
+      },
+      "Run": {
+        "type": "object",
+        "required": ["id", "startedAt"],
+        "properties": {
+          "id": { "type": "integer" },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "operator": { "$ref": "#/components/schemas/Operator" },
+          "client": { "type": "string", "description": "Left out for a run for everyone." }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": ["check", "group", "severity", "message"],
+        "properties": {
+          "check": { "type": "string", "description": "See docs/report.md." },
+          "group": { "type": "string" },
+          "severity": { "type": "string", "enum": ["error", "warning"] },
+          "reference": { "type": "string", "description": "The payment it is about." },
+          "message": { "type": "string" },
+          "calls": { "type": "array", "items": { "type": "integer" } }
+        }
+      },
+      "ClientReport": {
+        "type": "object",
+        "required": ["run", "operator", "client", "calls", "callbacks", "errors", "warnings", "findings"],
+        "properties": {
+          "run": { "type": "integer" },
+          "operator": { "$ref": "#/components/schemas/Operator" },
+          "client": { "type": "string" },
+          "name": { "type": "string" },
+          "calls": { "type": "integer" },
+          "callbacks": { "type": "integer" },
+          "errors": { "type": "integer" },
+          "warnings": { "type": "integer" },
+          "findings": { "type": "array", "items": { "$ref": "#/components/schemas/Finding" } }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": ["run", "errors", "warnings", "clients", "limits"],
+        "properties": {
+          "run": { "$ref": "#/components/schemas/Run" },
+          "errors": { "type": "integer" },
+          "warnings": { "type": "integer" },
+          "clients": { "type": "array", "items": { "$ref": "#/components/schemas/ClientReport" } },
+          "limits": { "type": "array", "items": { "type": "string" }, "description": "What the report can't see." }
+        }
+      }
+    }
+  }
+}

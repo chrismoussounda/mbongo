@@ -70,7 +70,8 @@ docker run --rm -p 8080:8080 mbongo:0.9.0
 Pushing a tag such as `v0.9.1` publishes that version's image and deploys it to the demo.
 
 `PORT` or `MBONGO_ADDR` changes the address. `MBONGO_DB` is the SQLite file (`mbongo.db` by default,
-`/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below.
+`/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below,
+described in full in [docs/openapi.json](docs/openapi.json) (OpenAPI 3.1).
 `MBONGO_AUTO_CUSTOMERS=true` makes any MTN or Airtel Congo number your calls use a customer with
 100 000 XAF (`MBONGO_AUTO_BALANCE`), so you don't have to create them first.
 `MBONGO_AUTO_APPROVE=true` says yes for every customer as soon as a payment is asked, as MTN's sandbox
