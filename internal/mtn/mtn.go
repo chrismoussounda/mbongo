@@ -23,7 +23,6 @@ const (
 	tokenTTL     = time.Hour
 	// approvalWindow is how long a customer has to approve.
 	approvalWindow = 5 * time.Minute
-	maxMessage     = 160
 	maxBody        = 64 << 10
 	// forever is the window of a payment a rule keeps stuck.
 	forever = 100 * 365 * 24 * time.Hour
@@ -145,7 +144,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	handle("POST /v1_0/apiuser/{id}/apikey", "apiuser", s.createAPIKey)
 	for _, product := range []string{collection, disbursement} {
 		handle("POST /"+product+"/token/", "token", s.issueToken(product))
-		handle("GET /"+product+"/v1_0/account/balance", "balance", s.authorized(product, s.balance(product)))
+		handle("GET /"+product+"/v1_0/account/balance", "balance", s.authorized(product, s.balance()))
 		handle("GET /"+product+"/v1_0/accountholder/{type}/{id}/active", "accountholder", s.authorized(product, s.accountHolder))
 	}
 	for _, op := range []operation{opRequestToPay, opTransfer, opDeposit, opRefund} {

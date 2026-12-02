@@ -1,7 +1,6 @@
 package mtn
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 )
@@ -14,13 +13,16 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.Header.Get("X-Reference-Id")
 	if !isUUID(id) {
-		writeError(w, http.StatusBadRequest, "INVALID_REFERENCE_ID", "X-Reference-Id must be a UUID version 4.")
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	var body struct {
 		ProviderCallbackHost string `json:"providerCallbackHost"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil || body.ProviderCallbackHost == "" {
+	if !readBody(w, r, &body) {
+		return
+	}
+	if body.ProviderCallbackHost == "" {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "providerCallbackHost is required.")
 		return
 	}
@@ -52,7 +54,7 @@ func (s *Service) sandboxUser(w http.ResponseWriter, r *http.Request) (apiUser, 
 	}
 	u, err := s.store.apiUser(r.Context(), r.PathValue("id"))
 	if errors.Is(err, ErrNotFound) || (err == nil && (u.Subscription != key || u.Environment != Sandbox)) {
-		writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
+		notFound(w)
 		return apiUser{}, false
 	}
 	if err != nil {

@@ -23,12 +23,13 @@ Each behaviour is tagged with its source:
 | Currency | EUR only (sandbox) | XAF |
 | Payer | any number, with enough money; a few test numbers fail on purpose (sandbox) | must have a wallet, and approve (assumed) |
 | Failure reason in status | bare string, such as `"APPROVAL_REJECTED"` (sandbox) | bare string (sdk) |
-| Balance and account holder check | refused (sandbox) | answered (sdk) |
+| Balance | answered; MTN's sandbox answers 200, 404 or 500 at random, Mbongo always 200 (sandbox) | answered (sdk) |
+| Account holder check | refused (sandbox) | answered (sdk) |
 | API users | created through the API (docs, sandbox) | created by Mbongo's admin API, like MTN's partner portal (assumed) |
 
 Sandbox test numbers (sandbox): `46733123450` fails with `INTERNAL_PROCESSING_ERROR`, `46733123451` is
 rejected with `APPROVAL_REJECTED`, `46733123452` fails with `EXPIRED` at once, `46733123454` stays
-pending. Any other number succeeds at once in Mbongo. MTN's sandbox left a payment to another number
+`CREATED` as a request to pay (MTN's sandbox sometimes turns it `SUCCESSFUL` after a while). Any other number succeeds at once in Mbongo. MTN's sandbox left a payment to another number
 pending until it expired, and a transfer pending; Mbongo approves them so the happy path stays testable.
 
 ## Calls
@@ -41,11 +42,11 @@ pending until it expired, and a transfer pending; Mbongo approves them so the ha
 | `POST /collection/token/` with Basic auth and subscription key; `X-Target-Environment` not needed | 200 `{"access_token","token_type":"access_token","expires_in":3600}` | sandbox |
 | `POST /collection/v1_0/requesttopay` | 202, empty body | docs, sandbox |
 | `GET /collection/v1_0/requesttopay/{referenceId}` | 200 status body | docs, sandbox |
-| `GET /collection/v1_0/account/balance` | sandbox: 404 `RESOURCE_NOT_FOUND`; Congo: 200 `{"availableBalance","currency"}` | sandbox, sdk |
+| `GET /collection/v1_0/account/balance` | 200 `{"availableBalance","currency"}` | sandbox, sdk |
 | `GET /collection/v1_0/accountholder/msisdn/{msisdn}/active` | sandbox: 500 `NOT_ALLOWED_TARGET_ENVIRONMENT`; Congo: 200 `{"result": bool}` | sandbox, sdk |
 
 Status body: `amount` (text), `currency`, `externalId`, `payer {partyIdType, partyId}`, `payerMessage`,
-`payeeNote`, `status` (`PENDING`, `SUCCESSFUL`, `FAILED`), `financialTransactionId` only once
+`payeeNote`, `status` (`CREATED`, `PENDING`, `SUCCESSFUL`, `FAILED`), `financialTransactionId` only once
 successful, `reason` only when failed (docs, sandbox).
 
 ## Errors
@@ -55,16 +56,25 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Case | Answer | Source |
 | --- | --- | --- |
 | Missing or wrong subscription key | 401, Azure API Management body `{"statusCode":401,"message":...}` | assumed |
-| Wrong API user or key on the token call | 500 `{"error":"login_failed"}` | sandbox |
-| Missing, expired or other-product token | 401 `{"code":"...","message":...}` | assumed |
+| Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
+| Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
+| Missing or wrong token | 401, empty body | sandbox |
+| Expired or other-product token | 401, empty body; MTN's sandbox takes the other product's token, Mbongo keeps a token to its own product | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
-| `X-Reference-Id` not a UUID | 400 `INVALID_REFERENCE_ID` | assumed |
+| `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
+| `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
-| Callback host not the user's `providerCallbackHost` | 400 `INVALID_CALLBACK_URL_HOST` | docs (rule), assumed (status) |
+| Callback host not the user's `providerCallbackHost` | 500 `INVALID_CALLBACK_URL_HOST` | docs, sandbox |
+| Callback that is not a URL | 500, empty body | sandbox |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
-| Payer or payee missing or not an MSISDN | 400, empty body | sandbox |
-| Bad amount or decimals, message over 160 characters | 400 `VALIDATION_ERROR` | docs (code), assumed (limits) |
+| Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
+| Empty body, or JSON that is not an object | 500, empty body | sandbox |
+| Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
+| Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
+| Amount that is not a number, or missing | 500, empty body | sandbox |
+| Amount zero or negative | 400, empty body | sandbox |
+| Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:
 `LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED`, sdk), `APPROVAL_REJECTED`, `EXPIRED`,
@@ -83,7 +93,7 @@ refund its collections (assumed).
 | `POST /disbursement/v1_0/deposit` with `payee` | 202, then paid at once | docs, sandbox |
 | `POST /disbursement/v1_0/refund` with `referenceIdToRefund` and no `payee` | 202, paid back to the original payer | docs (call), assumed (who is paid) |
 | `GET /disbursement/v1_0/{transfer,deposit,refund}/{referenceId}` | 200 status body with `payee` | docs, sandbox |
-| `GET /disbursement/v1_0/account/balance` | sandbox: 500 `NOT_ALLOWED`; Congo: as for collection | sandbox, sdk |
+| `GET /disbursement/v1_0/account/balance` | as for collection | sandbox, sdk |
 
 - Every status body carries `payerMessage` and `payeeNote` (docs, sandbox). Not built yet: `v2_0`
   deposit and refund, which MTN lists with the same body (docs).

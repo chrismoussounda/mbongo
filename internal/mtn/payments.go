@@ -3,7 +3,6 @@ package mtn
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -12,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/faults"
@@ -62,7 +60,10 @@ type paymentBody struct {
 	ReferenceIDToRefund string `json:"referenceIdToRefund"`
 }
 
-var digitsOnly = regexp.MustCompile(`^[0-9]{6,15}$`)
+var (
+	digitsOnly    = regexp.MustCompile(`^[0-9]{6,15}$`)
+	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+)
 
 // congoNumber is an MTN Congo line in the form the API takes: 242, then 06 and seven digits.
 // Only such numbers become automatic customers; others stay unknown, as at MTN.
@@ -120,27 +121,37 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	}
 	ref := r.Header.Get("X-Reference-Id")
 	if !isUUID(ref) {
-		return fail(http.StatusBadRequest, "INVALID_REFERENCE_ID", "X-Reference-Id must be a UUID version 4.")
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
 	}
 	var p paymentBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&p); err != nil {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "The request body is not valid JSON.")
+	if !readBody(w, r, &p) {
+		return request{}, 0, false
 	}
 	if p.Currency != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
 	}
-	amount, err := money.Parse(p.Amount, p.Currency)
-	if err != nil || amount == 0 {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount is not a valid positive amount for this currency.")
+	if !decimalNumber.MatchString(p.Amount) {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
 	}
-	if utf8.RuneCountInString(p.PayerMessage) > maxMessage || utf8.RuneCountInString(p.PayeeNote) > maxMessage {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "payerMessage and payeeNote are limited to 160 characters.")
+	amount, err := money.Parse(strings.TrimPrefix(p.Amount, "-"), p.Currency)
+	if strings.HasPrefix(p.Amount, "-") || (err == nil && amount == 0) {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if err != nil {
+		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
 	}
 	callback := r.Header.Get("X-Callback-Url")
 	if callback != "" {
 		cu, err := url.Parse(callback)
-		if err != nil || cu.Hostname() != u.CallbackHost {
-			return fail(http.StatusBadRequest, "INVALID_CALLBACK_URL_HOST", "Callback URL host does not match the API user's providerCallbackHost.")
+		if err != nil || cu.Hostname() == "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return request{}, 0, false
+		}
+		if cu.Hostname() != u.CallbackHost {
+			return fail(http.StatusInternalServerError, "INVALID_CALLBACK_URL_HOST", "Callback URL does not match the configured value.")
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
@@ -304,7 +315,7 @@ func (s *Service) status(op operation) func(http.ResponseWriter, *http.Request, 
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
 		req, err := s.store.request(r.Context(), u.ID, r.PathValue("ref"))
 		if errors.Is(err, ErrNotFound) || (err == nil && req.Operation != op.name) {
-			writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
+			notFound(w)
 			return
 		}
 		if err != nil {
@@ -351,6 +362,9 @@ func (s *Service) statusBody(ctx context.Context, u apiUser, op operation, req r
 		switch t.Status {
 		case bank.Pending:
 			body.Status = "PENDING"
+			if u.Environment == Sandbox && op.approval && req.PartyID == numberPending {
+				body.Status = "CREATED"
+			}
 		case bank.Successful:
 			body.Status = "SUCCESSFUL"
 			body.FinancialTransactionID = financialID(t.ID)
@@ -380,17 +394,10 @@ func failureCode(r bank.Reason, environment string) string {
 	}
 }
 
-// balance is refused in the sandbox, as MTN's sandbox refuses it.
-func (s *Service) balance(product string) func(http.ResponseWriter, *http.Request, apiUser) {
+// balance answers in the sandbox too: MTN's sandbox answers 200, 404 or 500 at random, and only
+// 200 lets a client be tested against it.
+func (s *Service) balance() func(http.ResponseWriter, *http.Request, apiUser) {
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
-		if u.Environment == Sandbox && product == collection {
-			writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
-			return
-		}
-		if u.Environment == Sandbox {
-			writeError(w, http.StatusInternalServerError, "NOT_ALLOWED", "Authorization failed. Insufficient permissions.")
-			return
-		}
 		a, err := s.store.merchant(r.Context(), u.ID)
 		if err != nil {
 			s.internal(w, err)

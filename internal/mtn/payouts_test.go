@@ -273,10 +273,10 @@ func TestPayoutsSendTheirCallback(t *testing.T) {
 	}
 }
 
-func TestSandboxRefusesBalanceAndAccountHolder(t *testing.T) {
+func TestSandboxAnswersBalanceButRefusesAccountHolder(t *testing.T) {
 	e := setup(t)
 	d := e.user("disbursement", "sandbox")
-	if b := d.get("/disbursement/v1_0/account/balance"); b.status != 500 || b.body["code"] != "NOT_ALLOWED" {
+	if b := d.get("/disbursement/v1_0/account/balance"); b.status != 200 || b.body["currency"] != "EUR" {
 		t.Fatalf("payout balance: %d %v", b.status, b.body)
 	}
 	c := e.merchant("sandbox")

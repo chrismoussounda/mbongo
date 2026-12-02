@@ -99,7 +99,7 @@ func (answers) Maintenance(w http.ResponseWriter) {
 }
 
 func (answers) TokenRevoked(w http.ResponseWriter) {
-	writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
+	w.WriteHeader(http.StatusUnauthorized)
 }
 
 func (answers) Internal(w http.ResponseWriter) {

@@ -21,9 +21,14 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		// MTN's sandbox refuses a well-formed login with 401 and fails one it can't even look up with 500.
+		if !isUUID(id) || secret == "" {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
+			return
+		}
 		u, err := s.store.apiUser(r.Context(), id)
 		if err != nil || u.Off || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 			return
 		}
 		token, err := s.store.addToken(r.Context(), u.ID, product, s.books.Clock().Now().Add(tokenTTL))
@@ -65,12 +70,12 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Bearer token is missing.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		user, tokenProduct, expires, err := s.store.token(r.Context(), token)
 		if err != nil || tokenProduct != product || !s.books.Clock().Now().Before(expires) {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		u, err := s.store.apiUser(r.Context(), user)
@@ -79,7 +84,7 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if u.Off {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		if u.Subscription != key {
@@ -87,6 +92,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if r.Header.Get("X-Target-Environment") != u.Environment {
+			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
+			if r.Method == http.MethodGet && r.PathValue("ref") != "" {
+				notFound(w)
+				return
+			}
 			wrongEnvironment(w)
 			return
 		}
@@ -98,6 +108,10 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 func apimDenied(w http.ResponseWriter) {
 	writeJSON(w, http.StatusUnauthorized, map[string]any{"statusCode": 401,
 		"message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."})
+}
+
+func notFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
 }
 
 func wrongEnvironment(w http.ResponseWriter) {

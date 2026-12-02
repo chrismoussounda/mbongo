@@ -91,6 +91,7 @@ func setup(t *testing.T) *env {
 
 type answer struct {
 	status int
+	ctype  string
 	body   map[string]any
 }
 
@@ -98,7 +99,10 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 	e.t.Helper()
 	var reader io.Reader
 	if body != nil {
-		raw, _ := json.Marshal(body)
+		raw, sent := body.([]byte)
+		if !sent {
+			raw, _ = json.Marshal(body)
+		}
 		reader = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(e.ctx, method, e.server.URL+path, reader)
@@ -113,7 +117,7 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 		e.t.Fatal(err)
 	}
 	defer func() { _ = res.Body.Close() }()
-	a := answer{status: res.StatusCode}
+	a := answer{status: res.StatusCode, ctype: res.Header.Get("Content-Type")}
 	_ = json.NewDecoder(res.Body).Decode(&a.body)
 	return a
 }
@@ -253,8 +257,14 @@ func TestSandboxProvisioning(t *testing.T) {
 	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": "nope", "X-Reference-Id": ref1}, nil); a.status != 401 {
 		t.Fatalf("bad subscription: %d", a.status)
 	}
-	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "42"}, nil); a.status != 400 {
-		t.Fatalf("bad reference: %d", a.status)
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref2}, []byte("{")); a.status != 200 || a.ctype != "text/html; charset=utf-8" {
+		t.Fatalf("body not JSON: %d %s", a.status, a.ctype)
+	}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref2}, nil); a.status != 500 || a.body != nil {
+		t.Fatalf("no body: %d %v", a.status, a.body)
+	}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "42"}, nil); a.status != 400 || a.body != nil {
+		t.Fatalf("bad reference: %d %v", a.status, a.body)
 	}
 }
 
@@ -264,8 +274,20 @@ func TestTokenRefusals(t *testing.T) {
 
 	wrong := *m
 	wrong.key = "wrong"
-	if a := wrong.token(); a.status != 500 || a.body["error"] != "login_failed" {
+	if a := wrong.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("wrong key: %d %v", a.status, a.body)
+	}
+	stranger := *m
+	stranger.user = "77777777-7777-4777-8777-777777777777"
+	if a := stranger.token(); a.status != 401 || a.body["error"] != "invalid_client" {
+		t.Fatalf("unknown user: %d %v", a.status, a.body)
+	}
+	for _, c := range []struct{ user, key string }{{"nope", m.key}, {m.user, ""}} {
+		odd := *m
+		odd.user, odd.key = c.user, c.key
+		if a := odd.token(); a.status != 500 || a.body["error"] != "login_failed" {
+			t.Fatalf("user %q, key %q: %d %v", c.user, c.key, a.status, a.body)
+		}
 	}
 	noEnv := *m
 	noEnv.environment = ""
@@ -274,7 +296,7 @@ func TestTokenRefusals(t *testing.T) {
 	}
 	otherSub := *m
 	otherSub.sub, _ = e.svc.CreateSubscription(e.ctx, "collection", "")
-	if a := otherSub.token(); a.status != 500 || a.body["error"] != "login_failed" {
+	if a := otherSub.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("someone else's subscription: %d %v", a.status, a.body)
 	}
 	empty := *m
@@ -305,8 +327,12 @@ func TestCallsNeedAValidToken(t *testing.T) {
 	}
 	bad := *m
 	bad.at = "nope"
-	if a := bad.status(ref1); a.status != 401 {
-		t.Fatalf("bad token: %d", a.status)
+	if a := bad.status(ref1); a.status != 401 || a.body != nil {
+		t.Fatalf("bad token: %d %v", a.status, a.body)
+	}
+	if a := e.call(http.MethodGet, "/collection/v1_0/requesttopay/"+ref1, map[string]string{"Ocp-Apim-Subscription-Key": m.sub,
+		"X-Target-Environment": "sandbox"}, nil); a.status != 401 || a.body != nil {
+		t.Fatalf("no token: %d %v", a.status, a.body)
 	}
 	e.clock.Advance(time.Hour)
 	if a := m.status(ref1); a.status != 401 {
@@ -329,9 +355,18 @@ func TestCallsNeedAValidToken(t *testing.T) {
 	if a := borrowed.status(ref1); a.status != 401 {
 		t.Fatalf("token with another merchant's key: %d", a.status)
 	}
+	if a := m.requestToPay(ref1, pay("46733123454", "10", "EUR"), nil); a.status != 202 {
+		t.Fatalf("pay: %d %v", a.status, a.body)
+	}
+	for _, env := range []string{"mtncongo", ""} {
+		m.environment = env
+		if a := m.status(ref1); a.status != 404 || a.body["code"] != "RESOURCE_NOT_FOUND" {
+			t.Fatalf("status from environment %q: %d %v", env, a.status, a.body)
+		}
+	}
 	m.environment = "mtncongo"
-	if a := m.status(ref1); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
-		t.Fatalf("other environment: %d %v", a.status, a.body)
+	if a := m.requestToPay(ref2, pay("46733123453", "10", "EUR"), nil); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
+		t.Fatalf("pay in another environment: %d %v", a.status, a.body)
 	}
 }
 
@@ -352,7 +387,7 @@ func TestSandboxPaymentSucceeds(t *testing.T) {
 		t.Fatalf("fields %s, want %s", got, want)
 	}
 	b := e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil)
-	if b.status != 404 || b.body["code"] != "RESOURCE_NOT_FOUND" {
+	if b.status != 200 || b.body["availableBalance"] != "25.50" || b.body["currency"] != "EUR" {
 		t.Fatalf("balance in the sandbox: %d %v", b.status, b.body)
 	}
 	got := e.waitCallbacks(1)
@@ -371,7 +406,7 @@ func TestSandboxTestNumbers(t *testing.T) {
 		{"46733123450", "11111111-1111-4111-8111-111111111111", "FAILED", "INTERNAL_PROCESSING_ERROR"},
 		{"46733123451", "22222222-2222-4222-8222-222222222222", "FAILED", "APPROVAL_REJECTED"},
 		{"46733123452", "33333333-3333-4333-8333-333333333333", "FAILED", "EXPIRED"},
-		{"46733123454", "44444444-4444-4444-8444-444444444444", "PENDING", ""},
+		{"46733123454", "44444444-4444-4444-8444-444444444444", "CREATED", ""},
 	}
 	for _, c := range cases {
 		if a := m.requestToPay(c.ref, pay(c.phone, "10", "EUR"), nil); a.status != 202 {
@@ -388,7 +423,7 @@ func TestSandboxTestNumbers(t *testing.T) {
 
 	e.clock.Advance(5 * time.Minute)
 	m.at = m.token().body["access_token"].(string)
-	if s := m.status(cases[3].ref); s.body["status"] != "PENDING" {
+	if s := m.status(cases[3].ref); s.body["status"] != "CREATED" {
 		t.Fatalf("pending number after 5 minutes: %v", s.body)
 	}
 }
@@ -396,7 +431,6 @@ func TestSandboxTestNumbers(t *testing.T) {
 func TestRequestToPayValidation(t *testing.T) {
 	e := setup(t)
 	m := e.merchant("sandbox")
-	long := strings.Repeat("é", 161)
 	cases := []struct {
 		name, ref string
 		body      any
@@ -404,15 +438,18 @@ func TestRequestToPayValidation(t *testing.T) {
 		status    int
 		code      string
 	}{
-		{"reference not a UUID", "123", pay("46733123453", "10", "EUR"), "", 400, "INVALID_REFERENCE_ID"},
-		{"not JSON", ref1, "nope", "", 400, "VALIDATION_ERROR"},
+		{"reference not a UUID", "123", pay("46733123453", "10", "EUR"), "", 400, ""},
+		{"JSON but not an object", ref1, "nope", "", 500, ""},
+		{"no body", ref1, []byte{}, "", 500, ""},
 		{"francs in the sandbox", ref1, pay("46733123453", "10", "XAF"), "", 500, "INVALID_CURRENCY"},
 		{"three decimals", ref1, pay("46733123453", "10.123", "EUR"), "", 400, "VALIDATION_ERROR"},
-		{"zero", ref1, pay("46733123453", "0", "EUR"), "", 400, "VALIDATION_ERROR"},
+		{"zero", ref1, pay("46733123453", "0.00", "EUR"), "", 400, ""},
+		{"negative", ref1, pay("46733123453", "-5", "EUR"), "", 400, ""},
+		{"not a number", ref1, pay("46733123453", "abc", "EUR"), "", 500, ""},
+		{"no amount", ref1, pay("46733123453", "", "EUR"), "", 500, ""},
 		{"letters in the number", ref1, pay("4673312345x", "10", "EUR"), "", 400, ""},
-		{"callback elsewhere", ref1, pay("46733123453", "10", "EUR"), "https://evil.example/x", 400, "INVALID_CALLBACK_URL_HOST"},
-		{"message too long", ref1, map[string]any{"amount": "10", "currency": "EUR",
-			"payer": map[string]string{"partyIdType": "MSISDN", "partyId": "46733123453"}, "payerMessage": long}, "", 400, "VALIDATION_ERROR"},
+		{"callback elsewhere", ref1, pay("46733123453", "10", "EUR"), "https://evil.example/x", 500, "INVALID_CALLBACK_URL_HOST"},
+		{"callback not a URL", ref1, pay("46733123453", "10", "EUR"), "nope", 500, ""},
 		{"body over 64 KiB", ref1, map[string]any{"amount": "10", "currency": "EUR", "externalId": strings.Repeat("x", 70_000),
 			"payer": map[string]string{"partyIdType": "MSISDN", "partyId": "46733123453"}}, "", 400, "VALIDATION_ERROR"},
 		{"email payer", ref1, map[string]any{"amount": "10", "currency": "EUR",
@@ -424,6 +461,12 @@ func TestRequestToPayValidation(t *testing.T) {
 			t.Errorf("%s: %d %v", c.name, a.status, a.body)
 		}
 	}
+	for _, raw := range []string{"{", "not json"} {
+		a := m.requestToPay(ref1, []byte(raw), nil)
+		if a.status != 200 || a.ctype != "text/html; charset=utf-8" || a.body != nil {
+			t.Errorf("body %q: %d %s", raw, a.status, a.ctype)
+		}
+	}
 	if a := m.requestToPay(ref1, pay("46733123453", "10", "EUR"), nil); a.status != 202 {
 		t.Fatalf("valid after refusals: %d", a.status)
 	}
@@ -432,6 +475,11 @@ func TestRequestToPayValidation(t *testing.T) {
 	}
 	if s := m.status(ref1); s.body["amount"] != "10" {
 		t.Fatalf("the duplicate changed the payment: %v", s.body)
+	}
+	long := pay("46733123453", "10", "EUR")
+	long["payerMessage"], long["payeeNote"] = strings.Repeat("é", 161), strings.Repeat("é", 161)
+	if a := m.requestToPay(ref2, long, nil); a.status != 202 {
+		t.Fatalf("161-character messages: %d %v", a.status, a.body)
 	}
 }
 
@@ -579,7 +627,7 @@ func TestAnAPIUserSwitchedOffGetsNoToken(t *testing.T) {
 	if a := m.e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil); a.status != http.StatusUnauthorized {
 		t.Errorf("a token from before: %d", a.status)
 	}
-	if a := m.token(); a.status != http.StatusInternalServerError {
+	if a := m.token(); a.status != http.StatusUnauthorized {
 		t.Errorf("a new token: %d", a.status)
 	}
 	e.clock.Advance(time.Hour)
