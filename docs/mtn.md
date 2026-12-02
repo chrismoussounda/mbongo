@@ -29,7 +29,7 @@ Each behaviour is tagged with its source:
 
 Sandbox test numbers (sandbox): `46733123450` fails with `INTERNAL_PROCESSING_ERROR`, `46733123451` is
 rejected with `APPROVAL_REJECTED`, `46733123452` fails with `EXPIRED` at once, `46733123454` stays
-pending. Any other number succeeds at once in Mbongo. MTN's sandbox left a payment to another number
+`CREATED` as a request to pay (MTN's sandbox sometimes turns it `SUCCESSFUL` after a while). Any other number succeeds at once in Mbongo. MTN's sandbox left a payment to another number
 pending until it expired, and a transfer pending; Mbongo approves them so the happy path stays testable.
 
 ## Calls
@@ -46,7 +46,7 @@ pending until it expired, and a transfer pending; Mbongo approves them so the ha
 | `GET /collection/v1_0/accountholder/msisdn/{msisdn}/active` | sandbox: 500 `NOT_ALLOWED_TARGET_ENVIRONMENT`; Congo: 200 `{"result": bool}` | sandbox, sdk |
 
 Status body: `amount` (text), `currency`, `externalId`, `payer {partyIdType, partyId}`, `payerMessage`,
-`payeeNote`, `status` (`PENDING`, `SUCCESSFUL`, `FAILED`), `financialTransactionId` only once
+`payeeNote`, `status` (`CREATED`, `PENDING`, `SUCCESSFUL`, `FAILED`), `financialTransactionId` only once
 successful, `reason` only when failed (docs, sandbox).
 
 ## Errors

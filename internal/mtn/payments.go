@@ -351,6 +351,9 @@ func (s *Service) statusBody(ctx context.Context, u apiUser, op operation, req r
 		switch t.Status {
 		case bank.Pending:
 			body.Status = "PENDING"
+			if u.Environment == Sandbox && op.approval && req.PartyID == numberPending {
+				body.Status = "CREATED"
+			}
 		case bank.Successful:
 			body.Status = "SUCCESSFUL"
 			body.FinancialTransactionID = financialID(t.ID)

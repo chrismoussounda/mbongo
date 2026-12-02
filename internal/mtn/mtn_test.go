@@ -406,7 +406,7 @@ func TestSandboxTestNumbers(t *testing.T) {
 		{"46733123450", "11111111-1111-4111-8111-111111111111", "FAILED", "INTERNAL_PROCESSING_ERROR"},
 		{"46733123451", "22222222-2222-4222-8222-222222222222", "FAILED", "APPROVAL_REJECTED"},
 		{"46733123452", "33333333-3333-4333-8333-333333333333", "FAILED", "EXPIRED"},
-		{"46733123454", "44444444-4444-4444-8444-444444444444", "PENDING", ""},
+		{"46733123454", "44444444-4444-4444-8444-444444444444", "CREATED", ""},
 	}
 	for _, c := range cases {
 		if a := m.requestToPay(c.ref, pay(c.phone, "10", "EUR"), nil); a.status != 202 {
@@ -423,7 +423,7 @@ func TestSandboxTestNumbers(t *testing.T) {
 
 	e.clock.Advance(5 * time.Minute)
 	m.at = m.token().body["access_token"].(string)
-	if s := m.status(cases[3].ref); s.body["status"] != "PENDING" {
+	if s := m.status(cases[3].ref); s.body["status"] != "CREATED" {
 		t.Fatalf("pending number after 5 minutes: %v", s.body)
 	}
 }
