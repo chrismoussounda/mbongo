@@ -139,8 +139,12 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	callback := r.Header.Get("X-Callback-Url")
 	if callback != "" {
 		cu, err := url.Parse(callback)
-		if err != nil || cu.Hostname() != u.CallbackHost {
-			return fail(http.StatusBadRequest, "INVALID_CALLBACK_URL_HOST", "Callback URL host does not match the API user's providerCallbackHost.")
+		if err != nil || cu.Hostname() == "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return request{}, 0, false
+		}
+		if cu.Hostname() != u.CallbackHost {
+			return fail(http.StatusInternalServerError, "INVALID_CALLBACK_URL_HOST", "Callback URL does not match the configured value.")
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,

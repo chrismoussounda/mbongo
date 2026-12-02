@@ -65,7 +65,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
-| Callback host not the user's `providerCallbackHost` | 400 `INVALID_CALLBACK_URL_HOST` | docs (rule), assumed (status) |
+| Callback host not the user's `providerCallbackHost` | 500 `INVALID_CALLBACK_URL_HOST` | docs, sandbox |
+| Callback that is not a URL | 500, empty body | sandbox |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
 | Empty body, or JSON that is not an object | 500, empty body | sandbox |
