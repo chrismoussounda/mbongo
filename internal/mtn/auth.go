@@ -12,9 +12,17 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			apimDenied(w)
 			return
 		}
+		if _, sent := r.Header["Authorization"]; !sent {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+			return
+		}
 		id, secret, ok := r.BasicAuth()
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		u, err := s.store.apiUser(r.Context(), id)
-		if !ok || err != nil || u.Off || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
+		if err != nil || u.Off || u.Subscription != key || u.APIKey == "" || u.APIKey != secret {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
 			return
 		}
