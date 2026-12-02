@@ -317,8 +317,12 @@ func TestCallsNeedAValidToken(t *testing.T) {
 	}
 	bad := *m
 	bad.at = "nope"
-	if a := bad.status(ref1); a.status != 401 {
-		t.Fatalf("bad token: %d", a.status)
+	if a := bad.status(ref1); a.status != 401 || a.body != nil {
+		t.Fatalf("bad token: %d %v", a.status, a.body)
+	}
+	if a := e.call(http.MethodGet, "/collection/v1_0/requesttopay/"+ref1, map[string]string{"Ocp-Apim-Subscription-Key": m.sub,
+		"X-Target-Environment": "sandbox"}, nil); a.status != 401 || a.body != nil {
+		t.Fatalf("no token: %d %v", a.status, a.body)
 	}
 	e.clock.Advance(time.Hour)
 	if a := m.status(ref1); a.status != 401 {

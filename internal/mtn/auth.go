@@ -70,12 +70,12 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Bearer token is missing.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		user, tokenProduct, expires, err := s.store.token(r.Context(), token)
 		if err != nil || tokenProduct != product || !s.books.Clock().Now().Before(expires) {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		u, err := s.store.apiUser(r.Context(), user)
@@ -84,7 +84,7 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if u.Off {
-			writeError(w, http.StatusUnauthorized, "INVALID_TOKEN", "Access token is invalid or expired.")
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		if u.Subscription != key {
