@@ -92,6 +92,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if r.Header.Get("X-Target-Environment") != u.Environment {
+			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
+			if r.Method == http.MethodGet && r.PathValue("ref") != "" {
+				notFound(w)
+				return
+			}
 			wrongEnvironment(w)
 			return
 		}
@@ -103,6 +108,10 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 func apimDenied(w http.ResponseWriter) {
 	writeJSON(w, http.StatusUnauthorized, map[string]any{"statusCode": 401,
 		"message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."})
+}
+
+func notFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
 }
 
 func wrongEnvironment(w http.ResponseWriter) {

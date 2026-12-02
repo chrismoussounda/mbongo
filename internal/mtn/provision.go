@@ -54,7 +54,7 @@ func (s *Service) sandboxUser(w http.ResponseWriter, r *http.Request) (apiUser, 
 	}
 	u, err := s.store.apiUser(r.Context(), r.PathValue("id"))
 	if errors.Is(err, ErrNotFound) || (err == nil && (u.Subscription != key || u.Environment != Sandbox)) {
-		writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
+		notFound(w)
 		return apiUser{}, false
 	}
 	if err != nil {

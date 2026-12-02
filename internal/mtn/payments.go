@@ -304,7 +304,7 @@ func (s *Service) status(op operation) func(http.ResponseWriter, *http.Request, 
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
 		req, err := s.store.request(r.Context(), u.ID, r.PathValue("ref"))
 		if errors.Is(err, ErrNotFound) || (err == nil && req.Operation != op.name) {
-			writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
+			notFound(w)
 			return
 		}
 		if err != nil {

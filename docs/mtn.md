@@ -61,6 +61,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Missing or wrong token | 401, empty body | sandbox |
 | Expired or other-product token | 401, empty body | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
+| `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |

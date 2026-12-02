@@ -355,9 +355,18 @@ func TestCallsNeedAValidToken(t *testing.T) {
 	if a := borrowed.status(ref1); a.status != 401 {
 		t.Fatalf("token with another merchant's key: %d", a.status)
 	}
+	if a := m.requestToPay(ref1, pay("46733123454", "10", "EUR"), nil); a.status != 202 {
+		t.Fatalf("pay: %d %v", a.status, a.body)
+	}
+	for _, env := range []string{"mtncongo", ""} {
+		m.environment = env
+		if a := m.status(ref1); a.status != 404 || a.body["code"] != "RESOURCE_NOT_FOUND" {
+			t.Fatalf("status from environment %q: %d %v", env, a.status, a.body)
+		}
+	}
 	m.environment = "mtncongo"
-	if a := m.status(ref1); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
-		t.Fatalf("other environment: %d %v", a.status, a.body)
+	if a := m.requestToPay(ref2, pay("46733123453", "10", "EUR"), nil); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
+		t.Fatalf("pay in another environment: %d %v", a.status, a.body)
 	}
 }
 
