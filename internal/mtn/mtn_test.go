@@ -154,14 +154,21 @@ func (e *env) partnerUser(partner, product, environment string) *merchant {
 func (m *merchant) token() answer {
 	req, _ := http.NewRequestWithContext(m.e.ctx, http.MethodPost, "http://x", nil)
 	req.SetBasicAuth(m.user, m.key)
+	auth := req.Header.Get("Authorization")
+	return m.tokenWith(&auth)
+}
+
+// tokenWith asks for a token with this Authorization value, or none when auth is nil.
+func (m *merchant) tokenWith(auth *string) answer {
 	product := m.product
 	if product == "" {
 		product = "collection"
 	}
-	return m.e.call(http.MethodPost, "/"+product+"/token/", map[string]string{
-		"Authorization": req.Header.Get("Authorization"), "Ocp-Apim-Subscription-Key": m.sub,
-		"X-Target-Environment": m.environment,
-	}, nil)
+	h := map[string]string{"Ocp-Apim-Subscription-Key": m.sub, "X-Target-Environment": m.environment}
+	if auth != nil {
+		h["Authorization"] = *auth
+	}
+	return m.e.call(http.MethodPost, "/"+product+"/token/", h, nil)
 }
 
 func (m *merchant) headers(extra map[string]string) map[string]string {
@@ -269,6 +276,19 @@ func TestTokenRefusals(t *testing.T) {
 	otherSub.sub, _ = e.svc.CreateSubscription(e.ctx, "collection", "")
 	if a := otherSub.token(); a.status != 500 || a.body["error"] != "login_failed" {
 		t.Fatalf("someone else's subscription: %d %v", a.status, a.body)
+	}
+	empty := *m
+	empty.user, empty.key = "", ""
+	if a := empty.token(); a.status != 500 || a.body["error"] != "login_failed" {
+		t.Fatalf("empty credentials: %d %v", a.status, a.body)
+	}
+	if a := m.tokenWith(nil); a.status != 400 || a.body["error"] != "invalid_request" {
+		t.Fatalf("no Authorization: %d %v", a.status, a.body)
+	}
+	for _, h := range []string{"", "Basic", "Basic Zm9v", "Bearer abc"} {
+		if a := m.tokenWith(&h); a.status != 400 || a.body != nil {
+			t.Fatalf("Authorization %q: %d %v", h, a.status, a.body)
+		}
 	}
 	unknown := *m
 	unknown.sub = "nope"
