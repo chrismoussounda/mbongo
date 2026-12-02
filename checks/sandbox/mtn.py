@@ -38,6 +38,10 @@ KNOWN = {
         "MTN's sandbox leaves a transfer pending; Mbongo pays it out so the happy path stays testable",
     f"collection requesttopay {PENDING} settled":
         "MTN's sandbox sometimes turns it SUCCESSFUL after a while; Mbongo keeps it CREATED so waiting stays testable",
+    "call with the other product's token":
+        "MTN's sandbox takes a payout token on a collection call; Mbongo keeps a token to its own product",
+    "requesttopay with a payer that is not an MSISDN":
+        "MTN's sandbox takes and pays an EMAIL payer; Mbongo's wallets and phone prompts are phone numbers",
     "collection balance": "MTN's sandbox answers 200, 404 or 500 at random; Mbongo always answers 200",
     "disbursement balance": "MTN's sandbox answers 200, 404 or 500 at random; Mbongo always answers 200",
 }

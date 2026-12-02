@@ -59,7 +59,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
 | Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing or wrong token | 401, empty body | sandbox |
-| Expired or other-product token | 401, empty body | assumed |
+| Expired or other-product token | 401, empty body; MTN's sandbox takes the other product's token, Mbongo keeps a token to its own product | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
 | `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
@@ -71,7 +71,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
 | Empty body, or JSON that is not an object | 500, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
-| Payer or payee missing or not an MSISDN | 400, empty body | sandbox |
+| Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
 | Amount that is not a number, or missing | 500, empty body | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
