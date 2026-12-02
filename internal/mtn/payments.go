@@ -120,7 +120,8 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	}
 	ref := r.Header.Get("X-Reference-Id")
 	if !isUUID(ref) {
-		return fail(http.StatusBadRequest, "INVALID_REFERENCE_ID", "X-Reference-Id must be a UUID version 4.")
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
 	}
 	var p paymentBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&p); err != nil {

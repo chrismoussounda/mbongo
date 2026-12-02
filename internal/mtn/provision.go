@@ -14,7 +14,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.Header.Get("X-Reference-Id")
 	if !isUUID(id) {
-		writeError(w, http.StatusBadRequest, "INVALID_REFERENCE_ID", "X-Reference-Id must be a UUID version 4.")
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	var body struct {

@@ -253,8 +253,8 @@ func TestSandboxProvisioning(t *testing.T) {
 	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": "nope", "X-Reference-Id": ref1}, nil); a.status != 401 {
 		t.Fatalf("bad subscription: %d", a.status)
 	}
-	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "42"}, nil); a.status != 400 {
-		t.Fatalf("bad reference: %d", a.status)
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "42"}, nil); a.status != 400 || a.body != nil {
+		t.Fatalf("bad reference: %d %v", a.status, a.body)
 	}
 }
 
@@ -404,7 +404,7 @@ func TestRequestToPayValidation(t *testing.T) {
 		status    int
 		code      string
 	}{
-		{"reference not a UUID", "123", pay("46733123453", "10", "EUR"), "", 400, "INVALID_REFERENCE_ID"},
+		{"reference not a UUID", "123", pay("46733123453", "10", "EUR"), "", 400, ""},
 		{"not JSON", ref1, "nope", "", 400, "VALIDATION_ERROR"},
 		{"francs in the sandbox", ref1, pay("46733123453", "10", "XAF"), "", 500, "INVALID_CURRENCY"},
 		{"three decimals", ref1, pay("46733123453", "10.123", "EUR"), "", 400, "VALIDATION_ERROR"},

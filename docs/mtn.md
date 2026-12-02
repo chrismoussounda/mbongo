@@ -58,7 +58,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Wrong API user or key on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing, expired or other-product token | 401 `{"code":"...","message":...}` | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
-| `X-Reference-Id` not a UUID | 400 `INVALID_REFERENCE_ID` | assumed |
+| `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
 | Callback host not the user's `providerCallbackHost` | 400 `INVALID_CALLBACK_URL_HOST` | docs (rule), assumed (status) |
