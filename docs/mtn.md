@@ -23,7 +23,8 @@ Each behaviour is tagged with its source:
 | Currency | EUR only (sandbox) | XAF |
 | Payer | any number, with enough money; a few test numbers fail on purpose (sandbox) | must have a wallet, and approve (assumed) |
 | Failure reason in status | bare string, such as `"APPROVAL_REJECTED"` (sandbox) | bare string (sdk) |
-| Balance and account holder check | refused (sandbox) | answered (sdk) |
+| Balance | answered; MTN's sandbox answers 200, 404 or 500 at random, Mbongo always 200 (sandbox) | answered (sdk) |
+| Account holder check | refused (sandbox) | answered (sdk) |
 | API users | created through the API (docs, sandbox) | created by Mbongo's admin API, like MTN's partner portal (assumed) |
 
 Sandbox test numbers (sandbox): `46733123450` fails with `INTERNAL_PROCESSING_ERROR`, `46733123451` is
@@ -41,7 +42,7 @@ pending until it expired, and a transfer pending; Mbongo approves them so the ha
 | `POST /collection/token/` with Basic auth and subscription key; `X-Target-Environment` not needed | 200 `{"access_token","token_type":"access_token","expires_in":3600}` | sandbox |
 | `POST /collection/v1_0/requesttopay` | 202, empty body | docs, sandbox |
 | `GET /collection/v1_0/requesttopay/{referenceId}` | 200 status body | docs, sandbox |
-| `GET /collection/v1_0/account/balance` | sandbox: 404 `RESOURCE_NOT_FOUND`; Congo: 200 `{"availableBalance","currency"}` | sandbox, sdk |
+| `GET /collection/v1_0/account/balance` | 200 `{"availableBalance","currency"}` | sandbox, sdk |
 | `GET /collection/v1_0/accountholder/msisdn/{msisdn}/active` | sandbox: 500 `NOT_ALLOWED_TARGET_ENVIRONMENT`; Congo: 200 `{"result": bool}` | sandbox, sdk |
 
 Status body: `amount` (text), `currency`, `externalId`, `payer {partyIdType, partyId}`, `payerMessage`,
@@ -85,7 +86,7 @@ refund its collections (assumed).
 | `POST /disbursement/v1_0/deposit` with `payee` | 202, then paid at once | docs, sandbox |
 | `POST /disbursement/v1_0/refund` with `referenceIdToRefund` and no `payee` | 202, paid back to the original payer | docs (call), assumed (who is paid) |
 | `GET /disbursement/v1_0/{transfer,deposit,refund}/{referenceId}` | 200 status body with `payee` | docs, sandbox |
-| `GET /disbursement/v1_0/account/balance` | sandbox: 500 `NOT_ALLOWED`; Congo: as for collection | sandbox, sdk |
+| `GET /disbursement/v1_0/account/balance` | as for collection | sandbox, sdk |
 
 - Every status body carries `payerMessage` and `payeeNote` (docs, sandbox). Not built yet: `v2_0`
   deposit and refund, which MTN lists with the same body (docs).

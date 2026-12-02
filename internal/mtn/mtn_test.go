@@ -368,7 +368,7 @@ func TestSandboxPaymentSucceeds(t *testing.T) {
 		t.Fatalf("fields %s, want %s", got, want)
 	}
 	b := e.call(http.MethodGet, "/collection/v1_0/account/balance", m.headers(nil), nil)
-	if b.status != 404 || b.body["code"] != "RESOURCE_NOT_FOUND" {
+	if b.status != 200 || b.body["availableBalance"] != "25.50" || b.body["currency"] != "EUR" {
 		t.Fatalf("balance in the sandbox: %d %v", b.status, b.body)
 	}
 	got := e.waitCallbacks(1)

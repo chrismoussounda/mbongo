@@ -381,17 +381,10 @@ func failureCode(r bank.Reason, environment string) string {
 	}
 }
 
-// balance is refused in the sandbox, as MTN's sandbox refuses it.
-func (s *Service) balance(product string) func(http.ResponseWriter, *http.Request, apiUser) {
+// balance answers in the sandbox too: MTN's sandbox answers 200, 404 or 500 at random, and only
+// 200 lets a client be tested against it.
+func (s *Service) balance() func(http.ResponseWriter, *http.Request, apiUser) {
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
-		if u.Environment == Sandbox && product == collection {
-			writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
-			return
-		}
-		if u.Environment == Sandbox {
-			writeError(w, http.StatusInternalServerError, "NOT_ALLOWED", "Authorization failed. Insufficient permissions.")
-			return
-		}
 		a, err := s.store.merchant(r.Context(), u.ID)
 		if err != nil {
 			s.internal(w, err)
