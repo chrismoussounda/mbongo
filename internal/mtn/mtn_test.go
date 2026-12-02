@@ -431,7 +431,6 @@ func TestSandboxTestNumbers(t *testing.T) {
 func TestRequestToPayValidation(t *testing.T) {
 	e := setup(t)
 	m := e.merchant("sandbox")
-	long := strings.Repeat("é", 161)
 	cases := []struct {
 		name, ref string
 		body      any
@@ -451,8 +450,6 @@ func TestRequestToPayValidation(t *testing.T) {
 		{"letters in the number", ref1, pay("4673312345x", "10", "EUR"), "", 400, ""},
 		{"callback elsewhere", ref1, pay("46733123453", "10", "EUR"), "https://evil.example/x", 500, "INVALID_CALLBACK_URL_HOST"},
 		{"callback not a URL", ref1, pay("46733123453", "10", "EUR"), "nope", 500, ""},
-		{"message too long", ref1, map[string]any{"amount": "10", "currency": "EUR",
-			"payer": map[string]string{"partyIdType": "MSISDN", "partyId": "46733123453"}, "payerMessage": long}, "", 400, "VALIDATION_ERROR"},
 		{"body over 64 KiB", ref1, map[string]any{"amount": "10", "currency": "EUR", "externalId": strings.Repeat("x", 70_000),
 			"payer": map[string]string{"partyIdType": "MSISDN", "partyId": "46733123453"}}, "", 400, "VALIDATION_ERROR"},
 		{"email payer", ref1, map[string]any{"amount": "10", "currency": "EUR",
@@ -478,6 +475,11 @@ func TestRequestToPayValidation(t *testing.T) {
 	}
 	if s := m.status(ref1); s.body["amount"] != "10" {
 		t.Fatalf("the duplicate changed the payment: %v", s.body)
+	}
+	long := pay("46733123453", "10", "EUR")
+	long["payerMessage"], long["payeeNote"] = strings.Repeat("é", 161), strings.Repeat("é", 161)
+	if a := m.requestToPay(ref2, long, nil); a.status != 202 {
+		t.Fatalf("161-character messages: %d %v", a.status, a.body)
 	}
 }
 

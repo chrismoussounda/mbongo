@@ -74,7 +74,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Payer or payee missing or not an MSISDN | 400, empty body | sandbox |
 | Amount that is not a number, or missing | 500, empty body | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |
-| Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR), message over 160 characters | 400 `VALIDATION_ERROR` | docs (code), assumed (limits) |
+| Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:
 `LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED`, sdk), `APPROVAL_REJECTED`, `EXPIRED`,

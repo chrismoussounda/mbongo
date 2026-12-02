@@ -23,7 +23,6 @@ const (
 	tokenTTL     = time.Hour
 	// approvalWindow is how long a customer has to approve.
 	approvalWindow = 5 * time.Minute
-	maxMessage     = 160
 	maxBody        = 64 << 10
 	// forever is the window of a payment a rule keeps stuck.
 	forever = 100 * 365 * 24 * time.Hour

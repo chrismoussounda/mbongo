@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
 	"github.com/chrismoussounda/mbongo/internal/faults"
@@ -143,9 +142,6 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	}
 	if err != nil {
 		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
-	}
-	if utf8.RuneCountInString(p.PayerMessage) > maxMessage || utf8.RuneCountInString(p.PayeeNote) > maxMessage {
-		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "payerMessage and payeeNote are limited to 160 characters.")
 	}
 	callback := r.Header.Get("X-Callback-Url")
 	if callback != "" {
