@@ -262,6 +262,89 @@ describe("lost answers", () => {
   });
 });
 
+describe("cash-in, cash-out, user", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 1024 });
+  const b64 = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+
+  it("cash-in sends the encrypted PIN and a string amount, and reads SUCCESS as TS", async () => {
+    const { fetch, seen } = fake([token, env({ message: "Transaction Successfull", status: "SUCCESS",
+      transaction: { airtel_money_id: "MP1", id: "c1" } }, "DP01000001001")]);
+    const s = await airtel(fetch, { pin: "1234", publicKey: b64 })
+      .cashIn({ amount: 2500, phone: "242051234567", reference: "pay 1", id: "c1" });
+    expect(s).toMatchObject({ id: "c1", status: "TS", airtelMoneyId: "MP1", code: "DP01000001001" });
+    expect(seen[1]).toMatchObject({ method: "POST", url: "http://m/standard/v1/cashin/" });
+    const body = JSON.parse(seen[1]!.body!);
+    expect(body).toMatchObject({ subscriber: { msisdn: "051234567" }, reference: "pay 1",
+      transaction: { amount: "2500", id: "c1" } });
+    expect(privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING },
+      Buffer.from(body.pin, "base64")).toString()).toBe("1234");
+  });
+
+  it("cash-in needs the PIN before calling", async () => {
+    const { fetch, seen } = fake([]);
+    await expect(airtel(fetch).cashIn({ amount: 1, phone: "0", reference: "r" })).rejects.toThrow(/pin/);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("cash-out sends no PIN and reads data.{id, status}", async () => {
+    const { fetch, seen } = fake([token, env({ id: "c2", status: "SUCCESS" }, "DP01000001001")]);
+    const s = await airtel(fetch).cashOut({ amount: "700", phone: "051234567", reference: "r", id: "c2" });
+    expect(s).toMatchObject({ id: "c2", status: "TS" });
+    expect(seen[1]!.url).toBe("http://m/standard/v1/cashout/");
+    expect(JSON.parse(seen[1]!.body!)).toEqual({ subscriber: { msisdn: "051234567" }, reference: "r",
+      transaction: { amount: "700", id: "c2" } });
+  });
+
+  it("keeps a status still in progress as Airtel gives it", async () => {
+    const { fetch } = fake([token, env({ id: "c3", status: "TIP" }, "DP01000001006")]);
+    expect(await airtel(fetch).cashOut({ amount: 1, phone: "0", reference: "r", id: "c3" }))
+      .toMatchObject({ id: "c3", status: "TIP" });
+  });
+
+  it("throws Airtel's code for a refused cash-out, and a duplicate for a reused id", async () => {
+    const { fetch } = fake([token, env({ id: "c4", status: "FAILED" }, "DP01000001007", false, "Insufficient Funds"),
+      env({}, "DP01000001011", false)]);
+    const a = airtel(fetch);
+    const err = await a.cashOut({ amount: 1, phone: "0", reference: "r", id: "c4" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AirtelError);
+    expect(err).toMatchObject({ code: "DP01000001007", outcomeUnknown: false });
+    await expect(a.cashOut({ amount: 1, phone: "0", reference: "r", id: "c4" }))
+      .rejects.toBeInstanceOf(AirtelDuplicateError);
+  });
+
+  it("reads a user by national number", async () => {
+    const { fetch, seen } = fake([token, env({ first_name: "A", last_name: "B", grade: "SUBS", is_barred: false,
+      is_pin_set: true, msisdn: "051234567", registration: { status: "SUBS" } }, "DP02000001001")]);
+    expect(await airtel(fetch).getUser("+242 05 123 4567")).toEqual({ msisdn: "051234567", firstName: "A",
+      lastName: "B", grade: "SUBS", isBarred: false, isPinSet: true, registrationStatus: "SUBS" });
+    expect(seen[1]).toMatchObject({ method: "GET", url: "http://m/standard/v1/users/051234567" });
+  });
+
+  it("throws for an unknown user", async () => {
+    const { fetch } = fake([token, env({}, "", false, "User not found")]);
+    await expect(airtel(fetch).getUser("059999999")).rejects.toThrow(/^user: HTTP 200.*User not found/);
+  });
+
+  it("reads the user when success is false beside real data", async () => {
+    const { fetch } = fake([token, env({ first_name: "A", msisdn: "051234567" }, "DP02000001001", false)]);
+    expect(await airtel(fetch).getUser("051234567")).toMatchObject({ msisdn: "051234567", firstName: "A" });
+  });
+
+  it("cash-in fetches the key again once on ROUTER116, with the same id", async () => {
+    const other = generateKeyPairSync("rsa", { modulusLength: 1024 });
+    const otherB64 = other.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+    const keyOf = (k: string) => env({ key_id: 1, key: k, valid_upto: "01-01-2099 00:00:00" }, "DP02010001001");
+    const wrongKey = json(200, { data: {}, status: { code: "200", message: "Incorrect Encrypted Pin",
+      result_code: "ROUTER116", response_code: "ROUTER116", success: false } });
+    const ok = env({ status: "SUCCESS", transaction: { airtel_money_id: "MP2", id: "c5" } }, "DP01000001001");
+    const { fetch, seen } = fake([token, keyOf(otherB64), wrongKey, keyOf(b64), ok]);
+    expect((await airtel(fetch, { pin: "1234" }).cashIn({ amount: 1, phone: "0", reference: "r", id: "c5" })).status)
+      .toBe("TS");
+    expect(seen.filter((x) => x.url.endsWith("/cashin/")).map((x) => JSON.parse(x.body!).transaction.id))
+      .toEqual(["c5", "c5"]);
+  });
+});
+
 describe("callbacks", () => {
   const tx = { id: "o1", message: "Paid XAF 1,000 to A&B", status_code: "TS", airtel_money_id: "MP1" };
 

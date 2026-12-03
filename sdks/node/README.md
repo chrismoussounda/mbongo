@@ -140,7 +140,7 @@ const airtel = new Airtel({
   baseUrl: "http://localhost:8080",  // mock mode only
   clientId: process.env.AIRTEL_CLIENT_ID!,
   clientSecret: process.env.AIRTEL_CLIENT_SECRET!,
-  pin: process.env.AIRTEL_PIN,       // only for disbursements
+  pin: process.env.AIRTEL_PIN,       // only for disbursements and cash-in
 });
 
 const { id } = await airtel.collect({ amount: 1500, phone: "051234567", reference: "order 42" });
@@ -160,14 +160,20 @@ progress, `TS` paid, `TF` failed, `TE` expired, `TA` ambiguous. `TA` is not a fa
 | --- | --- |
 | `mode`, `baseUrl`, `timeoutMs`, `fetch` | as for MTN |
 | `clientId`, `clientSecret` | required: the app's keys |
-| `pin` | the app's PIN, for disbursements; encrypted before it is sent |
+| `pin` | the app's PIN, for disbursements and cash-in; encrypted before it is sent |
 | `publicKey` | Airtel's RSA key in Base64, as the portal shows it; asked from Airtel when not given |
 | `country`, `currency` | `CG`, `XAF` |
 
 Calls: `collect`, `getPayment(id)`, `waitForPayment(id, { timeoutMs?, intervalMs? })`, `refund(airtelMoneyId)`
 (full amount, once), `disburse({ amount, phone, reference, id? })`, `getDisbursement(id)`,
-`waitForDisbursement(id)`, `getBalance()`. Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
+`waitForDisbursement(id)`, `getBalance()`, `getUser(phone)` (KYC: names, grade, `isBarred`, `registrationStatus`;
+an unknown number throws `AirtelError`). Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
 `051234567` (`airtelNumber`). Tokens last three minutes; they are renewed for you.
+
+`cashIn({ amount, phone, reference, id? })` pays the customer from the app's wallet (needs the PIN);
+`cashOut(...)`, same input, takes from the customer's wallet with no prompt documented. Both answer with the
+status: `TS` once Airtel's code says paid, otherwise the status as Airtel gives it. Ask it later with
+`getPayment(id)`, like a collection's. A short customer throws `AirtelError` with code `DP01000001007`.
 
 Retries work as for MTN, with your transaction `id` in place of the reference: on `AirtelNoAnswerError` or an
 `AirtelError` with `outcomeUnknown` (5xx, 408, an ambiguous `…00` code, `ROUTER117`), ask the status of the same

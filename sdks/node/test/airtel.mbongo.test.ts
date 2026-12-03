@@ -100,6 +100,30 @@ live("Airtel against Mbongo", () => {
     expect(await airtel.getBalance()).toMatchObject({ currency: "XAF", amount: 98_000 });
   });
 
+  it("pays a customer by cash-in, takes from one by cash-out, and reads who holds a number", async () => {
+    const { airtel, app } = await client({ pin: "4321" });
+    const p = await payer(10_000);
+    await mb.airtel.fund(app.clientId, 20_000);
+
+    const cin = await airtel.cashIn({ amount: 5000, phone: `242${p}`, reference: "cash 1" });
+    expect(cin).toMatchObject({ status: "TS", code: "DP01000001001" });
+    expect(cin.airtelMoneyId).toMatch(/^MP/);
+    expect(await airtel.getPayment(cin.id)).toMatchObject({ status: "TS", airtelMoneyId: cin.airtelMoneyId });
+
+    const cout = await airtel.cashOut({ amount: 12_000, phone: p, reference: "cash 2" });
+    expect(cout).toMatchObject({ status: "TS", code: "DP01000001001" });
+    expect((await airtel.waitForPayment(cout.id, fast)).status).toBe("TS");
+    expect(await airtel.getBalance()).toMatchObject({ amount: 27_000 });
+
+    const short = await airtel.cashOut({ amount: 5000, phone: p, reference: "cash 3" }).catch((e: unknown) => e);
+    expect(short).toBeInstanceOf(AirtelError);
+    expect(short).toMatchObject({ code: "DP01000001007", outcomeUnknown: false });
+
+    expect(await airtel.getUser(`+242 ${p}`)).toMatchObject({ msisdn: p, isBarred: false, registrationStatus: "SUBS" });
+    await expect(airtel.getUser("0699999999")).rejects.toThrow(/User not found/);
+    await mb.report.expectClean({ operator: "airtel", client: app.clientId });
+  });
+
   it("refuses a payout with the wrong PIN", async () => {
     const { app } = await client({ pin: "4321" });
     const wrong = new Airtel({ mode: "mock", baseUrl: url!, clientId: app.clientId, clientSecret: app.clientSecret,

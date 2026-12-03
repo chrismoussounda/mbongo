@@ -53,6 +53,17 @@ export interface AirtelBalance {
   accountStatus?: string;
 }
 
+export interface AirtelUser {
+  msisdn: string;
+  firstName?: string;
+  lastName?: string;
+  /** Such as SUBS. */
+  grade?: string;
+  isBarred?: boolean;
+  isPinSet?: boolean;
+  registrationStatus?: string;
+}
+
 export interface AirtelWaitOptions {
   /** 5 minutes by default: the approval window. */
   timeoutMs?: number;
@@ -68,7 +79,9 @@ export interface AirtelCallback {
 
 const FINAL = new Set(["TS", "TF", "TE"]);
 
-const SUCCESS_CODES = new Set(["DP00800001001", "DP00800001006", "DP00900001001", "DP00900001006"]);
+const SUCCESS_CODES = new Set([
+  "DP00800001001", "DP00800001006", "DP00900001001", "DP00900001006", "DP01000001001", "DP01000001006",
+]);
 
 /** Takes off spaces, signs and the 242 or 00242 country code: Airtel Congo wants the national number. */
 export function airtelNumber(phone: string): string {
@@ -290,6 +303,45 @@ export class Airtel {
     return this.waitFor(() => this.getDisbursement(id), opts);
   }
 
+  /**
+   * Pays a customer from the app's wallet through cash-in. Needs the PIN. Its status is asked with
+   * {@link getPayment}, like a collection's.
+   */
+  async cashIn(input: CollectInput): Promise<AirtelStatus> {
+    const id = input.id ?? randomUUID();
+    return cashStatus(id, await this.withPin((pin) =>
+      this.create("cash-in", "/standard/v1/cashin/", id, cashBody(id, input, pin))));
+  }
+
+  /**
+   * Takes the money from the customer's wallet through cash-out, with no prompt documented. Its status is
+   * asked with {@link getPayment}, like a collection's.
+   */
+  async cashOut(input: CollectInput): Promise<AirtelStatus> {
+    const id = input.id ?? randomUUID();
+    return cashStatus(id, await this.create("cash-out", "/standard/v1/cashout/", id, cashBody(id, input)));
+  }
+
+  /** Who holds the number (KYC): names, grade, whether barred. An unknown number throws {@link AirtelError}. */
+  async getUser(phone: string): Promise<AirtelUser> {
+    const msisdn = airtelNumber(phone);
+    const a = await this.call("GET", `/standard/v1/users/${encodeURIComponent(msisdn)}`);
+    const d = data(a);
+    // As for the status enquiries, the docs' examples may say success false beside real data: the data decides.
+    const found = field(field(a.body, "status"), "success") === true || str(field(d, "msisdn")) !== undefined;
+    if (a.status !== 200 || !found) throw new AirtelError(a, "user");
+    const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+    return {
+      msisdn: str(field(d, "msisdn")) ?? msisdn,
+      firstName: str(field(d, "first_name")),
+      lastName: str(field(d, "last_name")),
+      grade: str(field(d, "grade")),
+      isBarred: bool(field(d, "is_barred")),
+      isPinSet: bool(field(d, "is_pin_set")),
+      registrationStatus: str(field(field(d, "registration"), "status")),
+    };
+  }
+
   async getBalance(): Promise<AirtelBalance> {
     const a = await this.call("GET", "/standard/v1/users/balance");
     const d = data(a);
@@ -338,6 +390,31 @@ export class Airtel {
     return publicEncrypt({ key: publicKey, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(this.opts.pin))
       .toString("base64");
   }
+}
+
+// The cash pages write the amount as a string, unlike collections and disbursements.
+function cashBody(id: string, input: CollectInput, pin?: string): Record<string, unknown> {
+  return {
+    subscriber: { msisdn: airtelNumber(input.phone) },
+    reference: input.reference,
+    ...(pin === undefined ? {} : { pin }),
+    transaction: { amount: String(amountOf(input.amount)), id },
+  };
+}
+
+// Cash-out answers data.{id, status}, cash-in data.{status, message, transaction}: SUCCESS once paid.
+function cashStatus(id: string, a: Answer): AirtelStatus {
+  const d = data(a);
+  const tx = field(d, "transaction");
+  const raw = String(field(d, "status") ?? field(tx, "status") ?? "");
+  const code = str(field(field(a.body, "status"), "response_code"));
+  return {
+    id: str(field(tx, "id")) ?? str(field(d, "id")) ?? id,
+    status: paidStatus(raw, code),
+    airtelMoneyId: str(field(tx, "airtel_money_id")),
+    message: str(field(d, "message")) ?? str(field(field(a.body, "status"), "message")),
+    code,
+  };
 }
 
 /**

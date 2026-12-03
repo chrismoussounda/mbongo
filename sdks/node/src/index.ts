@@ -6,6 +6,7 @@ export type {
 export { Airtel, airtelNumber, parseAirtelCallback, AIRTEL_LIVE_URL, AIRTEL_SANDBOX_URL } from "./airtel.js";
 export type {
   AirtelOptions, AirtelStatus, AirtelStatusValue, CollectInput, AirtelBalance, AirtelWaitOptions, AirtelCallback,
+  AirtelUser,
 } from "./airtel.js";
 export {
   MtnError, MtnDuplicateError, MtnNoAnswerError, AirtelError, AirtelDuplicateError, AirtelNoAnswerError,
