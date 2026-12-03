@@ -399,7 +399,8 @@ describe("review of the Airtel client", () => {
   });
 
   it("never gives back undefined when the time runs out after a lost answer", async () => {
-    for (let timeoutMs = 15; timeoutMs <= 90; timeoutMs++) {
+    // The clock moves 10 ms a call: 20 timeouts cover every place the deadline can fall.
+    for (let timeoutMs = 15; timeoutMs < 35; timeoutMs++) {
       let t = 0;
       const now = vi.spyOn(Date, "now").mockImplementation(() => (t += 10));
       const { fetch } = fake([token, ...Array.from({ length: 50 }, () => () => new TypeError("fetch failed"))]);
