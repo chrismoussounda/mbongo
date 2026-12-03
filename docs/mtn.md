@@ -80,6 +80,10 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
 | Currency missing, empty, lower case or not an ISO 4217 code | 400, empty body | sandbox |
 | Path MTN's API doesn't have, such as a transfer under `/collection/` | 404 `{"statusCode":404,"message":"Resource not found"}` | sandbox |
+| Account holder: `msisdn` with letters | 400, empty body | sandbox |
+| Account holder: `msisdn` starting with `+` | 404, empty body | sandbox |
+| Account holder: `email` or `party_code` | 400, empty body; Mbongo's wallets are phone numbers | sandbox |
+| Account holder: any other type, `MSISDN` in upper case too | 200 `text/html` "Request Rejected" page from the firewall | sandbox |
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
 | Empty body, `null`, or JSON that is not an object | 500, empty body | sandbox |
 | Amount missing | 400, empty body | sandbox |

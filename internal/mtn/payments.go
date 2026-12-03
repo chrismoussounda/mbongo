@@ -484,8 +484,23 @@ func (s *Service) balance() func(http.ResponseWriter, *http.Request, apiUser) {
 }
 
 func (s *Service) accountHolder(w http.ResponseWriter, r *http.Request, u apiUser) {
-	if strings.ToLower(r.PathValue("type")) != "msisdn" {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Only msisdn is supported.")
+	id := r.PathValue("id")
+	switch r.PathValue("type") {
+	case "msisdn":
+		switch {
+		case strings.HasPrefix(id, "+"):
+			w.WriteHeader(http.StatusNotFound)
+			return
+		case strings.Trim(id, "0123456789") != "":
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+	case "email", "party_code":
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	default:
+		// The firewall in front of MTN's API lets only these lower-case types through.
+		gatewayRejected(w)
 		return
 	}
 	if u.Environment == Sandbox {

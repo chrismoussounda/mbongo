@@ -67,7 +67,7 @@ live("MTN against Mbongo", () => {
     const p = await payer();
     expect(await mtn.disbursement.isActive(p)).toBe(true);
     expect(await mtn.disbursement.isActive("242069999999")).toBe(false);
-    await expect(mtn.collection.isActive("a@b.cg", "email")).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" });
+    await expect(mtn.collection.isActive("a@b.cg", "email")).rejects.toMatchObject({ status: 400, code: undefined });
   });
 
   it("makes a sandbox API user and key with the subscription key, then gets a token with them", async () => {

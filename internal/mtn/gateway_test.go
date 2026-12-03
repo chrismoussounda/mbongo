@@ -283,3 +283,30 @@ func TestAPathMTNDoesNotHave(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountHolderPaths(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	cases := []struct {
+		kind, id string
+		status   int
+		ctype    string
+	}{
+		{"msisdn", "abc", 400, ""},
+		{"msisdn", "+46733123453", 404, ""},
+		{"email", "46733123453", 400, ""},
+		{"party_code", "abc", 400, ""},
+		{"MSISDN", "46733123453", 200, "text/html; charset=utf-8"},
+		{"foo", "abc", 200, "text/html; charset=utf-8"},
+	}
+	for _, tc := range cases {
+		a := e.call(http.MethodGet, "/collection/v1_0/accountholder/"+tc.kind+"/"+tc.id+"/active", c.headers(nil), nil)
+		if a.status != tc.status || a.ctype != tc.ctype || a.body != nil {
+			t.Errorf("%s/%s: %d %q %v", tc.kind, tc.id, a.status, a.ctype, a.body)
+		}
+	}
+	a := e.call(http.MethodGet, "/collection/v1_0/accountholder/msisdn/46733123453/active", c.headers(nil), nil)
+	if a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
+		t.Errorf("sandbox number: %d %v", a.status, a.body)
+	}
+}
