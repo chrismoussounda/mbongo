@@ -168,6 +168,62 @@ describe("payouts", () => {
   });
 });
 
+describe("account holders", () => {
+  it("asks with either product's keys, a number by default or another account type", async () => {
+    const f = fake([token, json(200, { result: true }), token, json(200, { result: false })]);
+    const mtn = new Mtn({ mode: "live", collection: keys, disbursement: keys, fetch: f.fetch });
+    expect(await mtn.collection.isActive("242061234567")).toBe(true);
+    expect(await mtn.disbursement.isActive("a@b.cg", "email")).toBe(false);
+    expect(f.seen[1]!.url).toBe("https://momoapi.momo.africa/collection/v1_0/accountholder/msisdn/242061234567/active");
+    expect(f.seen[3]!.url).toBe("https://momoapi.momo.africa/disbursement/v1_0/accountholder/email/a%40b.cg/active");
+  });
+
+  it("throws MTN's error when the check is refused", async () => {
+    const f = fake([token, json(500, { code: "NOT_ALLOWED_TARGET_ENVIRONMENT", message: "no" })]);
+    const mtn = new Mtn({ mode: "sandbox", disbursement: keys, fetch: f.fetch });
+    await expect(mtn.disbursement.isActive("46733123450"))
+      .rejects.toMatchObject({ status: 500, code: "NOT_ALLOWED_TARGET_ENVIRONMENT" });
+  });
+});
+
+describe("sandbox API users", () => {
+  it("makes an API user, its key, and reads it, with the subscription key only", async () => {
+    const f = fake([json(201), json(201, { apiKey: "k1" }),
+      json(200, { providerCallbackHost: "example.com", targetEnvironment: "sandbox" })]);
+    const mtn = new Mtn({ mode: "sandbox", fetch: f.fetch });
+    const base = "https://sandbox.momodeveloper.mtn.com/v1_0/apiuser";
+    const { apiUser } = await mtn.createApiUser({ subscriptionKey: "sub", providerCallbackHost: "example.com" });
+    expect(apiUser).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await mtn.createApiKey("sub", apiUser)).toEqual({ apiKey: "k1" });
+    expect(await mtn.getApiUser("sub", apiUser))
+      .toEqual({ providerCallbackHost: "example.com", targetEnvironment: "sandbox" });
+    expect(f.seen[0]).toMatchObject({ method: "POST", url: base });
+    expect(f.seen[0]!.headers).toMatchObject({ "Ocp-Apim-Subscription-Key": "sub", "X-Reference-Id": apiUser });
+    expect(f.seen[0]!.headers.Authorization).toBeUndefined();
+    expect(JSON.parse(f.seen[0]!.body!)).toEqual({ providerCallbackHost: "example.com" });
+    expect(f.seen[1]).toMatchObject({ method: "POST", url: `${base}/${apiUser}/apikey` });
+    expect(f.seen[1]!.headers).toMatchObject({ "Ocp-Apim-Subscription-Key": "sub" });
+    expect(f.seen[2]).toMatchObject({ method: "GET", url: `${base}/${apiUser}` });
+  });
+
+  it("reports a reused reference as a duplicate, and other refusals as MtnError", async () => {
+    const f = fake([json(409, { code: "RESOURCE_ALREADY_EXIST", message: "dup" }),
+      json(404, { code: "RESOURCE_NOT_FOUND" })]);
+    const mtn = new Mtn({ mode: "sandbox", fetch: f.fetch });
+    await expect(mtn.createApiUser({ subscriptionKey: "s", providerCallbackHost: "h", referenceId: "u1" }))
+      .rejects.toBeInstanceOf(MtnDuplicateError);
+    await expect(mtn.createApiKey("s", "u1")).rejects.toMatchObject({ status: 404, code: "RESOURCE_NOT_FOUND" });
+  });
+
+  it("hands back the API user when the answer is lost, so it can be asked", async () => {
+    const f = fake([() => new TypeError("fetch failed")]);
+    const err = await new Mtn({ mode: "sandbox", fetch: f.fetch })
+      .createApiUser({ subscriptionKey: "s", providerCallbackHost: "h" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MtnNoAnswerError);
+    expect((err as MtnNoAnswerError).referenceId).toBe(f.seen[0]!.headers["X-Reference-Id"]);
+  });
+});
+
 describe("parseMtnCallback", () => {
   it("reads a callback body and refuses anything else", () => {
     expect(parseMtnCallback('{"status":"SUCCESSFUL","amount":"1","currency":"XAF"}', "r1"))

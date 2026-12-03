@@ -1,15 +1,14 @@
 # mbongo (Node SDK)
 
-An MTN MoMo client for Node that runs the same code against three targets:
+MTN MoMo and Airtel Money Congo clients for Node that run the same code against three targets:
 
-| mode | calls | currency |
+| mode | MTN | Airtel |
 | --- | --- | --- |
-| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL) | XAF, or EUR for a `sandbox` API user |
-| `sandbox` | MTN's sandbox, `https://sandbox.momodeveloper.mtn.com`, environment `sandbox` | EUR |
-| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo` | XAF |
+| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) |
+| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` |
+| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` |
 
 Only the options change between modes. An app built on the mock goes live with new keys, not a new integration.
-Airtel Money Congo comes next, in the same package.
 
 Node 20 or later. No runtime dependencies. ESM and CommonJS, with types.
 
@@ -70,16 +69,27 @@ Collection (asking customers to pay):
 
 - `requestToPay({ amount, phone, externalId, currency?, payerMessage?, payeeNote?, referenceId?, callbackUrl? })`
 - `getStatus(referenceId)`, `waitFor(referenceId, { timeoutMs?, intervalMs? })`
-- `getBalance()`, `isActive(phone)` (MTN's sandbox environment does not answer it)
+- `getBalance()`, `isActive(id, type?)`: whether the account holder is active; `type` is `"msisdn"` (the default,
+  `242061234567`), `"email"` or `"party_code"`. MTN's sandbox environment does not answer it; Mbongo answers numbers only
 
 Disbursement (payouts; nobody approves them):
 
 - `transfer(input)`, `deposit(input)`: same input as `requestToPay`, `phone` is the payee
 - `refund({ amount, referenceIdToRefund, externalId, ... })`: pays back a successful request to pay
 - `getStatus(kind, referenceId)`, `waitFor(kind, referenceId)` with `kind` `"transfer"`, `"deposit"` or `"refund"`
-- `getBalance()`
+- `getBalance()`, `isActive(id, type?)` as for collection
 
 Tokens are asked for you, kept until a minute before they expire, and asked again once if MTN refuses one.
+
+Sandbox API users (MTN's sandbox, or Mbongo's `sandbox` environment; in production MTN's partner portal makes
+them), with a subscription key only:
+
+```ts
+const mtn = new Mtn({ mode: "sandbox" });
+const { apiUser } = await mtn.createApiUser({ subscriptionKey, providerCallbackHost: "example.com" });
+const { apiKey } = await mtn.createApiKey(subscriptionKey, apiUser);
+await mtn.getApiUser(subscriptionKey, apiUser); // { providerCallbackHost, targetEnvironment }
+```
 
 ## Retries: keep the reference
 
@@ -112,13 +122,95 @@ await mtn.collection.requestToPay({
 
 app.put("/momo/callback/:ref", express.json(), async (req, res) => {
   res.sendStatus(200);
-  const cb = parseMtnCallback(req.body, req.params.ref);
-  const confirmed = await mtn.collection.getStatus(cb.referenceId);
-  // act on confirmed.status, once per referenceId
+  try {
+    const cb = parseMtnCallback(req.body, req.params.ref); // throws on a body that is not a callback
+    const confirmed = await mtn.collection.getStatus(cb.referenceId);
+    // act on confirmed.status, once per referenceId
+  } catch (err) {
+    console.warn("MTN callback refused", err); // the status poll still catches the payment
+  }
 });
 ```
 
 Callbacks can arrive late, twice or not at all, so keep polling for payments still pending.
+
+## Airtel Money Congo
+
+```ts
+import { Airtel } from "mbongo";
+
+const airtel = new Airtel({
+  mode: "mock",                      // "sandbox" or "live" later
+  baseUrl: "http://localhost:8080",  // mock mode only
+  clientId: process.env.AIRTEL_CLIENT_ID!,
+  clientSecret: process.env.AIRTEL_CLIENT_SECRET!,
+  pin: process.env.AIRTEL_PIN,       // only for disbursements and cash-in
+});
+
+const { id } = await airtel.collect({ amount: 1500, phone: "051234567", reference: "order 42" });
+// Save id with the order before anything else.
+
+const s = await airtel.waitForPayment(id); // or wait for your callback
+if (s.status === "TS") {
+  // deliver; keep s.airtelMoneyId to refund
+}
+```
+
+`collect` sends the USSD prompt and resolves once Airtel has taken it, not once paid. Statuses: `TIP` in
+progress, `TS` paid, `TF` failed, `TE` expired, `TA` ambiguous. `TA` is not a failure: ask again later.
+`waitForPayment` keeps asking through `TIP`, `TA` and lost or 5xx answers, until a final status or the time is up.
+
+| option | default |
+| --- | --- |
+| `mode`, `baseUrl`, `timeoutMs`, `fetch` | as for MTN |
+| `clientId`, `clientSecret` | required: the app's keys |
+| `pin` | the app's PIN, for disbursements and cash-in; encrypted before it is sent |
+| `publicKey` | Airtel's RSA key in Base64, as the portal shows it; asked from Airtel when not given |
+| `country`, `currency` | `CG`, `XAF` |
+
+Calls: `collect`, `getPayment(id)`, `waitForPayment(id, { timeoutMs?, intervalMs? })`, `refund(airtelMoneyId)`
+(full amount, once), `disburse({ amount, phone, reference, id? })`, `getDisbursement(id)`,
+`waitForDisbursement(id)`, `getBalance()`, `getUser(phone)` (KYC: names, grade, `isBarred`, `registrationStatus`;
+an unknown number throws `AirtelError`). Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
+`051234567` (`airtelNumber`). Tokens last three minutes; they are renewed for you.
+
+`cashIn({ amount, phone, reference, id? })` pays the customer from the app's wallet (needs the PIN);
+`cashOut(...)`, same input, takes from the customer's wallet with no prompt documented. Both answer with the
+status: `TS` once Airtel's code says paid, otherwise the status as Airtel gives it. Ask it later with
+`getPayment(id)`, like a collection's. A short customer throws `AirtelError` with code `DP01000001007`.
+
+Retries work as for MTN, with your transaction `id` in place of the reference: on `AirtelNoAnswerError` or an
+`AirtelError` with `outcomeUnknown` (5xx, 408, an ambiguous `…00` code, `ROUTER117`, a 200 with no code), ask
+the status of the same `id`. `AirtelDuplicateError` means the id was used before (disbursements, cash-in, cash-out). Airtel's docs give
+no duplicate code for collections: a reused collection id comes back as a plain `AirtelError`, so ask
+`getPayment` for that id before anything else. Refusals come as HTTP 200 with Airtel's code in `code`, such as
+`DP00800001010` (unknown number) or `ROUTER115` (wrong PIN). On `ROUTER116` (PIN encrypted with another key),
+the SDK fetches Airtel's key again and sends once more with the same id, unless you gave `publicKey`.
+
+Refunds have no status call. On `AirtelNoAnswerError` from `refund`, check your balance before sending it again:
+Mbongo refuses a second refund of one payment, but Airtel's docs don't say whether Airtel does.
+
+Airtel posts callbacks to the one URL set in the app's settings. With a callback key there, check the `hash`.
+Give the body as the text received, so the hash is checked on the bytes Airtel sent:
+
+```ts
+import { parseAirtelCallback } from "mbongo";
+
+app.post("/airtel/callback", express.text({ type: "*/*" }), async (req, res) => {
+  res.sendStatus(200);
+  try {
+    // Throws if the hash is wrong, or if the body has a hash and the key is missing or empty.
+    const cb = parseAirtelCallback(req.body, process.env.AIRTEL_CALLBACK_KEY);
+    const confirmed = await airtel.getPayment(cb.id);
+    // act on confirmed.status, once per id
+  } catch (err) {
+    console.warn("Airtel callback refused", err); // the status poll still catches the payment
+  }
+});
+```
+
+Airtel's docs don't say which bytes the hash covers; the SDK follows Mbongo (the `transaction` object). Without a
+key and a hash, anyone can send a callback: confirm with `getPayment` before delivering.
 
 ## Testing with Mbongo: `mbongo/testing`
 
@@ -130,7 +222,7 @@ docker run --rm -p 8080:8080 -e MBONGO_ADMIN_TOKEN=dev-admin ghcr.io/chrismousso
 ```
 
 ```ts
-import { Mtn } from "mbongo";
+import { Airtel, Mtn } from "mbongo";
 import { Mbongo } from "mbongo/testing";
 
 const mb = new Mbongo({ url: "http://localhost:8080", token: "dev-admin" });
@@ -150,7 +242,17 @@ await mtn.collection.waitFor(referenceId);           // SUCCESSFUL
 await mb.report.expectClean({ operator: "mtn", client: keys.apiUser });
 ```
 
-Faults make Mbongo fail the way MTN does, so you can test your retries:
+For Airtel, the same with an app:
+
+```ts
+const app = await mb.airtel.createApp({ name: "my app", callbackUrl: "http://localhost:3000/airtel/callback" });
+await mb.createCustomer({ operator: "airtel", phone: "051234567", currency: "XAF", balance: 50_000 });
+const airtel = new Airtel({ mode: "mock", baseUrl: mb.url, ...app });
+const { id } = await airtel.collect({ amount: 1500, phone: "051234567", reference: "o-1" });
+await mb.airtel.approve(app.clientId, id);           // or mb.airtel.refuse(...)
+```
+
+Faults make Mbongo fail the way MTN and Airtel do, so you can test your retries:
 
 ```ts
 // The next request to pay is made, but its answer is lost: requestToPay throws MtnNoAnswerError.
@@ -170,6 +272,9 @@ Faults: `answer_lost`, `error_after_money`, `slow`, `rate_limited`, `maintenance
    `CREATED`, other numbers stay `PENDING`. The sandbox does not answer `isActive`, and sometimes not
    `getBalance` (500 or 503).
 2. `mode: "live"`, with the keys MTN Congo gives you. Nothing else changes.
+
+For Airtel, `mode: "sandbox"` calls Airtel's staging with the app's staging keys, and `mode: "live"` production.
+Not yet checked against Airtel's staging: only against Mbongo and Airtel's docs.
 
 ## Develop
 

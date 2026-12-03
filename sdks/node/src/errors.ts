@@ -55,3 +55,69 @@ function codeOf(body: unknown): string | undefined {
 function stringOf(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
+
+/** An answer from Airtel that is not a success. `code` is Airtel's response code (DP…, ROUTER…) when it sent one. */
+export class AirtelError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  readonly body: unknown;
+  private readonly neverSent: boolean;
+
+  /** `neverSent`: no payment went out, such as a failed token, key fetch or lookup. */
+  constructor(answer: Answer, what: string, neverSent = false) {
+    const st = field(answer.body, "status");
+    const code = stringOf(field(st, "response_code")) ?? stringOf(field(st, "result_code"))
+      ?? stringOf(field(answer.body, "error"));
+    const message = stringOf(field(st, "message")) ?? stringOf(field(answer.body, "error_description"))
+      ?? answer.text.slice(0, 200);
+    super(`${what}: HTTP ${answer.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}`);
+    this.name = "AirtelError";
+    this.status = answer.status;
+    this.code = code;
+    this.body = answer.body;
+    this.neverSent = neverSent;
+  }
+
+  /**
+   * True when the call may have gone through: a 5xx or 408, an ambiguous code (DP…00), ROUTER117
+   * (timeout), or an HTTP 200 with no code to read. Ask the status with the same id instead of sending it
+   * under a new one.
+   */
+  get outcomeUnknown(): boolean {
+    if (this.neverSent) return false;
+    const c = this.code ?? "";
+    return this.status >= 500 || this.status === 408 || /^DP\d{9}00$/.test(c) || c === "ROUTER117"
+      || (this.status === 200 && c === "");
+  }
+}
+
+/**
+ * The transaction id was used before (code …011 of disbursements, cash-in and cash-out): the payment exists.
+ * Ask its status. Airtel's docs give no such code for collections: a reused collection id comes back as a
+ * plain AirtelError, so ask getPayment for that id before anything else.
+ */
+export class AirtelDuplicateError extends AirtelError {
+  constructor(answer: Answer, what: string) {
+    super(answer, what);
+    this.name = "AirtelDuplicateError";
+  }
+
+  static matches(answer: Answer): boolean {
+    return /^DP0(09|10)00001011$/.test(String(field(field(answer.body, "status"), "response_code")));
+  }
+}
+
+/** No answer came back (timeout or network error). The payment may exist: ask its status. */
+export class AirtelNoAnswerError extends Error {
+  readonly id: string;
+
+  constructor(id: string, cause: unknown, advice = "ask its status before trying again") {
+    super(`no answer from Airtel for ${id}; ${advice}`, { cause });
+    this.name = "AirtelNoAnswerError";
+    this.id = id;
+  }
+
+  get outcomeUnknown(): boolean {
+    return true;
+  }
+}

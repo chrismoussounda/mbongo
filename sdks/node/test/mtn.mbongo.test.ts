@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Mtn, MtnError, MtnNoAnswerError } from "../src/index.js";
+import { Mtn, MtnDuplicateError, MtnError, MtnNoAnswerError } from "../src/index.js";
 import { Mbongo, ReportError } from "../src/testing.js";
 
 // Runs against a real Mbongo: MBONGO_URL and MBONGO_ADMIN_TOKEN (CI builds and starts the binary).
@@ -60,6 +60,30 @@ live("MTN against Mbongo", () => {
     const p = await payer();
     expect(await mtn.collection.isActive(p)).toBe(true);
     expect(await mtn.collection.getBalance()).toMatchObject({ currency: "XAF" });
+  });
+
+  it("checks account holders with the disbursement keys too, and refuses other account types", async () => {
+    const { mtn } = await client({ payouts: true });
+    const p = await payer();
+    expect(await mtn.disbursement.isActive(p)).toBe(true);
+    expect(await mtn.disbursement.isActive("242069999999")).toBe(false);
+    await expect(mtn.collection.isActive("a@b.cg", "email")).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" });
+  });
+
+  it("makes a sandbox API user and key with the subscription key, then gets a token with them", async () => {
+    const { subscriptionKey } = await mb.mtn.createSubscription("collection");
+    const mtn = new Mtn({ mode: "mock", baseUrl: url!, targetEnvironment: "sandbox", timeoutMs: 3_000 });
+    const { apiUser } = await mtn.createApiUser({ subscriptionKey, providerCallbackHost: "example.com" });
+    const { apiKey } = await mtn.createApiKey(subscriptionKey, apiUser);
+    expect(await mtn.getApiUser(subscriptionKey, apiUser))
+      .toEqual({ providerCallbackHost: "example.com", targetEnvironment: "sandbox" });
+    await expect(mtn.createApiUser({ subscriptionKey, providerCallbackHost: "example.com", referenceId: apiUser }))
+      .rejects.toBeInstanceOf(MtnDuplicateError);
+    await expect(mtn.getApiUser("wrong-key", apiUser)).rejects.toBeInstanceOf(MtnError);
+
+    const paid = new Mtn({ mode: "mock", baseUrl: url!, targetEnvironment: "sandbox", timeoutMs: 3_000,
+      collection: { subscriptionKey, apiUser, apiKey } });
+    expect(await paid.collection.getBalance()).toMatchObject({ currency: "EUR" });
   });
 
   it("pays out and refunds", async () => {
