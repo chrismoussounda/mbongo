@@ -354,7 +354,9 @@ def main():
         return lambda s: s.call("POST", "/disbursement/v1_0/refund", new_ref(s.bearer("disbursement")), {
             "amount": "100", "currency": "EUR", "externalId": "parity-refund", "payerMessage": "parity",
             "payeeNote": "parity", "referenceIdToRefund": of(s)})
-    check("refund of a pending request to pay", sides, refund(lambda s: pending[s.name]))
+    # Not the pending one: MTN's sandbox turns it SUCCESSFUL after about a minute and then refunds it.
+    failed = next(r for p, op, n, r in sent if op == "requesttopay" and n == FAILS)
+    check("refund of a failed request to pay", sides, refund(lambda s: failed[s.name]))
     check("refund of an unknown request to pay", sides, refund(lambda s: str(uuid.uuid4())))
 
     print("-- Statuses once settled")
