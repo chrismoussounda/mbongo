@@ -217,12 +217,11 @@ def main():
                           }.items():
             check(f"{op}, X-Callback-Url {what}", sides, lambda s, url=url, product=product, path=path, base=base: s.call(
                 "POST", path, {**mtn.new_ref(s.bearer(product)), "X-Callback-Url": url}, base(s)))
-        for what, ctype in {"missing": None, "text": "text/plain", "with charset": "application/json; charset=utf-8"
-                            }.items():
+        # urllib sends a form type when none is given, so a missing type can't be checked from here.
+        for what, ctype in {"form": "application/x-www-form-urlencoded", "text": "text/plain",
+                            "with charset": "application/json; charset=utf-8"}.items():
             def typed(s, ctype=ctype, product=product, path=path, base=base):
-                h = mtn.new_ref(s.bearer(product))
-                if ctype:
-                    h["Content-Type"] = ctype
+                h = {**mtn.new_ref(s.bearer(product)), "Content-Type": ctype}
                 return s.call("POST", path, h, raw=json.dumps(base(s)).encode())
             check(f"{op}, Content-Type {what}", sides, typed)
         for what, raw in {"empty": b"", "not JSON": b"{", "an array": b"[]", "null": b"null", "a string": b'"x"',
