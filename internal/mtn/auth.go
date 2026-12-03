@@ -91,13 +91,23 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			apimDenied(w)
 			return
 		}
-		if r.Header.Get("X-Target-Environment") != u.Environment {
+		if env := r.Header.Get("X-Target-Environment"); env != u.Environment {
+			_, named := r.Header["X-Target-Environment"]
+			switch {
+			// MTN's sandbox refuses a header sent empty on every call, unlike one left out.
+			case named && env == "":
+				w.WriteHeader(http.StatusBadRequest)
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
-			if r.Method == http.MethodGet && r.PathValue("ref") != "" {
+			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)
-				return
+			// MTN's sandbox fails a balance call that names no environment instead of refusing it.
+			case env == "" && strings.HasSuffix(r.URL.Path, "/account/balance"):
+				w.WriteHeader(http.StatusInternalServerError)
+			case env == "":
+				w.WriteHeader(http.StatusBadRequest)
+			default:
+				wrongEnvironment(w)
 			}
-			wrongEnvironment(w)
 			return
 		}
 		next(w, r, u)

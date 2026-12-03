@@ -62,6 +62,9 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Expired or other-product token | 401, empty body; MTN's sandbox takes the other product's token, Mbongo keeps a token to its own product | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
 | `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
+| `X-Target-Environment` missing, on a payment or account holder call | 400, empty body | sandbox |
+| `X-Target-Environment` missing, on a balance call | 500, empty body | sandbox |
+| `X-Target-Environment` sent empty, on any call | 400, empty body | sandbox |
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
