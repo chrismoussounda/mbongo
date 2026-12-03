@@ -149,6 +149,11 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
+	// MTN's sandbox reads a body sent as text too, but not one sent with no type at all.
+	if _, typed := r.Header["Content-Type"]; !typed {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
 	var body *paymentBody
 	if !readBody(w, r, &body) {
 		return request{}, 0, false
@@ -188,6 +193,10 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		return request{}, 0, false
 	}
 	callback := r.Header.Get("X-Callback-Url")
+	if _, sent := r.Header["X-Callback-Url"]; sent && callback == "" {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
 	if callback != "" {
 		cu, err := url.Parse(callback)
 		if err != nil || cu.Hostname() == "" {

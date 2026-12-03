@@ -34,6 +34,7 @@ func (e *env) callbackCount() int {
 func (e *env) raw(method, path string, headers map[string]string, body any) error {
 	raw, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(e.ctx, method, e.server.URL+path, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
