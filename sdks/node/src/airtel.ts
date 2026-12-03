@@ -175,7 +175,7 @@ export class Airtel {
       client_id: this.opts.clientId, client_secret: this.opts.clientSecret, grant_type: "client_credentials",
     });
     const value = field(a.body, "access_token");
-    if (a.status !== 200 || typeof value !== "string") throw new AirtelError(a, "token");
+    if (a.status !== 200 || typeof value !== "string") throw new AirtelError(a, "token", true);
     // expires_in comes as a string, "180" in the docs: renew a third of the life early, at most a minute.
     const life = (Number(field(a.body, "expires_in")) || 180) * 1000;
     this.token = { value, expiresAt: Date.now() + life - Math.min(60_000, life / 3) };
@@ -231,7 +231,8 @@ export class Airtel {
         if (FINAL.has(last.status)) return last;
       } catch (err) {
         // A lost or 5xx answer says nothing about the payment: ask again rather than call it failed.
-        const again = !(err instanceof AirtelError) || err.outcomeUnknown || err.status === 429;
+        const again = !(err instanceof AirtelError) || err.outcomeUnknown || err.status >= 500 || err.status === 408
+          || err.status === 429;
         if (!again) throw err;
         failure = err;
       }

@@ -449,4 +449,18 @@ describe("review of the Airtel client", () => {
       expect(err).toMatchObject({ status: 200, outcomeUnknown: true });
     }
   });
+
+  it("does not call a token failure an unknown outcome: the payment was never sent", async () => {
+    const { fetch, seen } = fake([json(503, {})]);
+    const err = await airtel(fetch).collect({ amount: 1, phone: "0", reference: "r" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AirtelError);
+    expect(err).toMatchObject({ status: 503, outcomeUnknown: false });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("keeps waiting through a token failure", async () => {
+    const st = env({ transaction: { id: "o1", status: "TS" } }, "DP00800001001");
+    const { fetch } = fake([json(503, {}), token, st]);
+    expect((await airtel(fetch).waitForPayment("o1", { intervalMs: 1, timeoutMs: 5_000 })).status).toBe("TS");
+  });
 });

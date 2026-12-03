@@ -61,8 +61,10 @@ export class AirtelError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly body: unknown;
+  private readonly neverSent: boolean;
 
-  constructor(answer: Answer, what: string) {
+  /** `neverSent`: the call failed before the payment went out, such as asking the token. */
+  constructor(answer: Answer, what: string, neverSent = false) {
     const st = field(answer.body, "status");
     const code = stringOf(field(st, "response_code")) ?? stringOf(field(st, "result_code"))
       ?? stringOf(field(answer.body, "error"));
@@ -73,6 +75,7 @@ export class AirtelError extends Error {
     this.status = answer.status;
     this.code = code;
     this.body = answer.body;
+    this.neverSent = neverSent;
   }
 
   /**
@@ -81,6 +84,7 @@ export class AirtelError extends Error {
    * under a new one.
    */
   get outcomeUnknown(): boolean {
+    if (this.neverSent) return false;
     const c = this.code ?? "";
     return this.status >= 500 || this.status === 408 || /^DP\d{9}00$/.test(c) || c === "ROUTER117"
       || (this.status === 200 && c === "");
