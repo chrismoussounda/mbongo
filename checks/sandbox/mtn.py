@@ -42,6 +42,8 @@ KNOWN = {
         "MTN's sandbox takes a payout token on a collection call; Mbongo keeps a token to its own product",
     "requesttopay with a payer that is not an MSISDN":
         "MTN's sandbox takes and pays an EMAIL payer; Mbongo's wallets and phone prompts are phone numbers",
+    "requesttopay with amount with three decimals":
+        "MTN's sandbox takes 1.555 EUR; Mbongo refuses more decimals than the currency has",
     "collection balance": "MTN's sandbox answers 200, 404 or 500 at random; Mbongo always answers 200",
     "disbursement balance": "MTN's sandbox answers 200, 404 or 500 at random; Mbongo always answers 200",
 }
@@ -114,7 +116,7 @@ class Side:
 
     def bearer(self, product, env="sandbox", token=None):
         h = {**self.sub(product), "Authorization": "Bearer " + (token or self.tokens[product])}
-        if env:
+        if env is not None:
             h["X-Target-Environment"] = env
         return h
 
@@ -294,7 +296,9 @@ def main():
             "requesttopay", ORDINARY, payer={"partyIdType": "EMAIL", "partyId": "a@example.com"})),
         "amount not a number": lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="abc")),
         "amount with decimals": lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="1.5")),
-        "an empty amount": lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="")),
+        "amount with three decimals": lambda s: (new_ref(s.bearer("collection")), payment(
+            "requesttopay", ORDINARY, amount="1.555")),
+        "an empty amount":lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="")),
         "a negative amount": lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="-5")),
         "amount zero": lambda s: (new_ref(s.bearer("collection")), payment("requesttopay", ORDINARY, amount="0")),
         "a 161-character payer message": lambda s: (new_ref(s.bearer("collection")), payment(
@@ -318,6 +322,33 @@ def main():
         "GET", f"{rtp}/{pending[s.name]}", s.bearer("collection", env="mtncongo")))
     check("balance in another target environment", sides, lambda s: s.call(
         "GET", "/disbursement/v1_0/account/balance", s.bearer("disbursement", env="mtncongo")))
+
+    transfer = next(r for p, op, n, r in sent if op == "transfer" and n == ORDINARY)
+
+    def routes(env):
+        return {
+            "requesttopay": lambda s: s.call("POST", rtp, new_ref(s.bearer("collection", env=env)),
+                                             payment("requesttopay", ORDINARY)),
+            "transfer": lambda s: s.call("POST", "/disbursement/v1_0/transfer", new_ref(s.bearer("disbursement", env=env)),
+                                         payment("transfer", ORDINARY)),
+            "deposit": lambda s: s.call("POST", "/disbursement/v1_0/deposit", new_ref(s.bearer("disbursement", env=env)),
+                                        payment("deposit", ORDINARY)),
+            "refund": lambda s: s.call("POST", "/disbursement/v1_0/refund", new_ref(s.bearer("disbursement", env=env)), {
+                "amount": "100", "currency": "EUR", "externalId": "parity-refund", "payerMessage": "parity",
+                "payeeNote": "parity", "referenceIdToRefund": pending[s.name]}),
+            "collection balance": lambda s: s.call("GET", "/collection/v1_0/account/balance",
+                                                   s.bearer("collection", env=env)),
+            "disbursement balance": lambda s: s.call("GET", "/disbursement/v1_0/account/balance",
+                                                     s.bearer("disbursement", env=env)),
+            "account holder active": lambda s: s.call("GET", f"/collection/v1_0/accountholder/msisdn/{ORDINARY}/active",
+                                                      s.bearer("collection", env=env)),
+            "transfer status": lambda s: s.call("GET", f"/disbursement/v1_0/transfer/{transfer[s.name]}",
+                                                s.bearer("disbursement", env=env)),
+        }
+    # MTN's sandbox answers a header sent empty differently from one left out.
+    for env, how in ((None, "without X-Target-Environment"), ("", "with an empty X-Target-Environment")):
+        for what, fn in routes(env).items():
+            check(f"{what} {how}", sides, fn)
 
     def refund(of):
         return lambda s: s.call("POST", "/disbursement/v1_0/refund", new_ref(s.bearer("disbursement")), {
