@@ -56,7 +56,7 @@ type partyBody struct {
 }
 
 type paymentBody struct {
-	Amount              text      `json:"amount"`
+	Amount              *text     `json:"amount"`
 	Currency            text      `json:"currency"`
 	ExternalID          text      `json:"externalId"`
 	Payer               partyBody `json:"payer"`
@@ -141,10 +141,15 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	var p paymentBody
-	if !readBody(w, r, &p) {
+	var body *paymentBody
+	if !readBody(w, r, &body) {
 		return request{}, 0, false
 	}
+	if body == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
+	p := *body
 	if !iso4217[string(p.Currency)] {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
@@ -152,11 +157,15 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if string(p.Currency) != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
 	}
-	if !decimalNumber.MatchString(string(p.Amount)) {
+	if p.Amount == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if !decimalNumber.MatchString(string(*p.Amount)) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return request{}, 0, false
 	}
-	plain := plainDecimal(string(p.Amount))
+	plain := plainDecimal(string(*p.Amount))
 	amount, err := money.Parse(strings.TrimPrefix(plain, "-"), string(p.Currency))
 	if strings.HasPrefix(plain, "-") || (err == nil && amount == 0) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -177,7 +186,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: string(p.Amount), Currency: string(p.Currency), ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
+		Amount: string(*p.Amount), Currency: string(p.Currency), ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
 		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
 		req.RefundOf = p.ReferenceIDToRefund

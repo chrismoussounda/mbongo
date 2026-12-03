@@ -180,3 +180,19 @@ func TestACurrencyThatIsNotISO4217IsRefused(t *testing.T) {
 		t.Errorf("another real currency: %d %v", a.status, a.body)
 	}
 }
+
+func TestANullBodyOrAMissingAmount(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	if a := c.requestToPay(ref1, []byte("null"), nil); a.status != 500 || a.body != nil {
+		t.Errorf("null body: %d %v", a.status, a.body)
+	}
+	if a := c.requestToPay(ref1, []byte("{}"), nil); a.status != 400 || a.body != nil {
+		t.Errorf("empty object: %d %v", a.status, a.body)
+	}
+	body := pay("46733123453", "10", "EUR")
+	delete(body, "amount")
+	if a := c.requestToPay(ref1, body, nil); a.status != 400 || a.body != nil {
+		t.Errorf("no amount: %d %v", a.status, a.body)
+	}
+}
