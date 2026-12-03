@@ -79,6 +79,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | No `Content-Type` on a payment (any type, `text/plain` too, is read as JSON) | 400, empty body | sandbox |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
 | Currency missing, empty, lower case or not an ISO 4217 code | 400, empty body | sandbox |
+| Path MTN's API doesn't have, such as a transfer under `/collection/` | 404 `{"statusCode":404,"message":"Resource not found"}` | sandbox |
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
 | Empty body, `null`, or JSON that is not an object | 500, empty body | sandbox |
 | Amount missing | 400, empty body | sandbox |

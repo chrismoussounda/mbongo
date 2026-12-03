@@ -272,3 +272,14 @@ func TestARefundNeedsAReferenceToRefund(t *testing.T) {
 		}
 	}
 }
+
+func TestAPathMTNDoesNotHave(t *testing.T) {
+	e := setup(t)
+	d := e.user("disbursement", "sandbox")
+	for _, p := range []string{"/collection/v1_0/transfer/" + ref1, "/disbursement/v1_0/nope", "/v1_0/apiuser/" + ref1 + "/nope"} {
+		a := e.call(http.MethodGet, p, d.headers(nil), nil)
+		if a.status != 404 || a.ctype != "application/json" || a.body["message"] != "Resource not found" || a.body["statusCode"] != float64(404) {
+			t.Errorf("%s: %d %s %v", p, a.status, a.ctype, a.body)
+		}
+	}
+}

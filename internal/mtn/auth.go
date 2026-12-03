@@ -136,6 +136,11 @@ func apimDenied(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusUnauthorized, map[string]any{"statusCode": 401, "message": message})
 }
 
+// gatewayNotFound copies the gateway's answer to a path or method MTN's API doesn't have.
+func gatewayNotFound(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusNotFound, map[string]any{"statusCode": 404, "message": "Resource not found"})
+}
+
 func notFound(w http.ResponseWriter) {
 	writeError(w, http.StatusNotFound, "RESOURCE_NOT_FOUND", "Requested resource was not found.")
 }
