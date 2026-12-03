@@ -67,6 +67,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | `X-Target-Environment` missing, on a payment or account holder call | 400, empty body | sandbox |
 | `X-Target-Environment` missing, on a balance call | 500, empty body | sandbox |
 | `X-Target-Environment` sent empty, on any call | 400, empty body | sandbox |
+| `X-Target-Environment` none of MTN's environments (`foo`, `SANDBOX`), on any call | 400, empty body; another country such as `mtnuganda` gets `NOT_ALLOWED_TARGET_ENVIRONMENT` | sandbox, docs (list) |
 | `X-Reference-Id` not a UUID | 400, empty body | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |

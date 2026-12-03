@@ -49,3 +49,29 @@ func TestAnAuthorizationThatIsNotABearerTokenIsRefused(t *testing.T) {
 		t.Errorf("unknown token: %d %v", a.status, a.body)
 	}
 }
+
+func TestAnEnvironmentMTNDoesNotHaveIsRefused(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	if a := c.requestToPay(ref1, pay("46733123454", "10", "EUR"), nil); a.status != 202 {
+		t.Fatalf("pay: %d %v", a.status, a.body)
+	}
+	paths := []string{"/collection/v1_0/account/balance", "/collection/v1_0/requesttopay/" + ref1,
+		"/collection/v1_0/accountholder/msisdn/46733123453/active"}
+	for _, env := range []string{"foo", "SANDBOX"} {
+		for _, p := range paths {
+			h := c.headers(map[string]string{"X-Target-Environment": env})
+			if a := e.call(http.MethodGet, p, h, nil); a.status != 400 || a.body != nil {
+				t.Errorf("%s %s: %d %v", env, p, a.status, a.body)
+			}
+		}
+		h := c.headers(map[string]string{"X-Target-Environment": env, "X-Reference-Id": ref2})
+		if a := e.call(http.MethodPost, "/collection/v1_0/requesttopay", h, pay("46733123453", "10", "EUR")); a.status != 400 || a.body != nil {
+			t.Errorf("%s pay: %d %v", env, a.status, a.body)
+		}
+	}
+	h := c.headers(map[string]string{"X-Target-Environment": "mtnuganda"})
+	if a := e.call(http.MethodGet, "/collection/v1_0/account/balance", h, nil); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
+		t.Errorf("another country: %d %v", a.status, a.body)
+	}
+}

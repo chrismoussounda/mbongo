@@ -102,6 +102,9 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			// MTN's sandbox refuses a header sent empty on every call, unlike one left out.
 			case named && env == "":
 				w.WriteHeader(http.StatusBadRequest)
+			// MTN's sandbox refuses a name that is none of MTN's environments before looking anything up.
+			case env != "" && !mtnEnvironments[env]:
+				w.WriteHeader(http.StatusBadRequest)
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
 			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)
@@ -118,6 +121,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		next(w, r, u)
 	}
 }
+
+// mtnEnvironments are the X-Target-Environment values MTN's docs list.
+var mtnEnvironments = map[string]bool{Sandbox: true, MTNCongo: true, "mtnuganda": true, "mtnghana": true,
+	"mtnivorycoast": true, "mtnzambia": true, "mtncameroon": true, "mtnbenin": true, "mtnswaziland": true,
+	"mtnguineaconakry": true, "mtnsouthafrica": true, "mtnliberia": true}
 
 // apimDenied copies the gateway's answer to a missing or wrong subscription key.
 func apimDenied(w http.ResponseWriter, r *http.Request) {
