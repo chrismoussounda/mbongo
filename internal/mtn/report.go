@@ -61,7 +61,7 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	if json.Unmarshal(e.Body, &p) != nil {
 		return c
 	}
-	c.RefundOf, c.Currency = p.ReferenceIDToRefund, string(p.Currency)
+	c.RefundOf, c.Currency = string(p.ReferenceIDToRefund), string(p.Currency)
 	if p.ExternalID != nil {
 		c.Order = string(*p.ExternalID)
 	}

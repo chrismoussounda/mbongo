@@ -256,3 +256,19 @@ func TestAnEmptyCallbackOrNoContentType(t *testing.T) {
 		t.Errorf("text Content-Type: %d %v", a.status, a.body)
 	}
 }
+
+func TestARefundNeedsAReferenceToRefund(t *testing.T) {
+	e := setup(t)
+	d := e.user("disbursement", "sandbox")
+	for i, of := range []any{"missing", "", "nope", 7} {
+		body := refund(ref1, "1")
+		body["referenceIdToRefund"] = of
+		if of == "missing" {
+			delete(body, "referenceIdToRefund")
+		}
+		ref := fmt.Sprintf("5b7f3e4a-1c2d-4e8f-9a0b-1c2d3e4f5a%02d", i)
+		if a := d.post("refund", ref, body); a.status != 400 || a.body != nil {
+			t.Errorf("referenceIdToRefund %v: %d %v", of, a.status, a.body)
+		}
+	}
+}

@@ -71,7 +71,7 @@ type paymentBody struct {
 	Payee               *partyBody `json:"payee"`
 	PayerMessage        text       `json:"payerMessage"`
 	PayeeNote           text       `json:"payeeNote"`
-	ReferenceIDToRefund string     `json:"referenceIdToRefund"`
+	ReferenceIDToRefund text       `json:"referenceIdToRefund"`
 }
 
 var (
@@ -211,7 +211,11 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		Amount: string(*p.Amount), Currency: string(p.Currency), ExternalID: string(*p.ExternalID), PayerMessage: string(p.PayerMessage),
 		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
-		req.RefundOf = p.ReferenceIDToRefund
+		if !isUUID(string(p.ReferenceIDToRefund)) {
+			w.WriteHeader(http.StatusBadRequest)
+			return request{}, 0, false
+		}
+		req.RefundOf = string(p.ReferenceIDToRefund)
 		return req, amount, true
 	}
 	customer := p.Payer

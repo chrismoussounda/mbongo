@@ -121,7 +121,8 @@ refund its collections (assumed).
 - The sandbox test numbers fail or stay pending as for collections; a payee can't reject (sandbox).
 - A deposit names the `payee`; one that names a `payer` gets 400 with an empty body (docs, sandbox).
 - A refund needs a successful request to pay of the same partner and environment; otherwise it gets
-  500 `TRANSACTION_NOT_FOUND` (sandbox; partner and environment assumed). All refunds of a payment
+  500 `TRANSACTION_NOT_FOUND` (sandbox; partner and environment assumed). A `referenceIdToRefund` missing,
+  empty or not a UUID gets 400 with an empty body (sandbox). All refunds of a payment
   together can't pass the amount paid, or the next one gets 400 `NOT_ALLOWED` (assumed).
 
 ## Callbacks
