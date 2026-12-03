@@ -87,6 +87,14 @@ export interface WaitOptions {
   intervalMs?: number;
 }
 
+/** How the account holder is named, as MTN's accountHolderIdType says. */
+export type MtnAccountType = "msisdn" | "email" | "party_code";
+
+export interface MtnApiUser {
+  providerCallbackHost: string;
+  targetEnvironment: string;
+}
+
 type Product = "collection" | "disbursement";
 export type PayoutKind = "transfer" | "deposit" | "refund";
 
@@ -169,6 +177,13 @@ class Product_ {
     return a.body as MtnBalance;
   }
 
+  async isActive(id: string, type: MtnAccountType): Promise<boolean> {
+    const a = await this.call("GET",
+      `/${this.product}/v1_0/accountholder/${encodeURIComponent(type)}/${encodeURIComponent(id)}/active`);
+    if (a.status !== 200) throw new MtnError(a, "account holder");
+    return field(a.body, "result") === true;
+  }
+
   async waitFor(get: () => Promise<MtnStatus>, opts: WaitOptions = {}): Promise<MtnStatus> {
     const deadline = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
     const interval = opts.intervalMs ?? 5_000;
@@ -217,11 +232,12 @@ export class MtnCollection {
     return this.p.balance();
   }
 
-  /** Whether the number holds an active MoMo account. Not answered by MTN's sandbox environment. */
-  async isActive(phone: string): Promise<boolean> {
-    const a = await this.p.call("GET", `/collection/v1_0/accountholder/msisdn/${encodeURIComponent(phone)}/active`);
-    if (a.status !== 200) throw new MtnError(a, "account holder");
-    return field(a.body, "result") === true;
+  /**
+   * Whether the account holder is active: a number by default (242061234567), or an email or party code.
+   * Not answered by MTN's sandbox environment; Mbongo answers numbers only.
+   */
+  isActive(id: string, type: MtnAccountType = "msisdn"): Promise<boolean> {
+    return this.p.isActive(id, type);
   }
 }
 
@@ -275,6 +291,11 @@ export class MtnDisbursement {
   getBalance(): Promise<MtnBalance> {
     return this.p.balance();
   }
+
+  /** As {@link MtnCollection.isActive}, with the disbursement keys. */
+  isActive(id: string, type: MtnAccountType = "msisdn"): Promise<boolean> {
+    return this.p.isActive(id, type);
+  }
 }
 
 /**
@@ -314,6 +335,43 @@ export class Mtn {
   get disbursement(): MtnDisbursement {
     if (!this._disbursement) throw new Error("no disbursement keys given");
     return this._disbursement;
+  }
+
+  /**
+   * Makes an API user under a subscription key (MTN's sandbox, and Mbongo's sandbox environment; in
+   * production MTN's partner portal makes them). Follow it with {@link createApiKey}. On
+   * {@link MtnNoAnswerError}, its `referenceId` is the API user: ask {@link getApiUser} before making another.
+   */
+  async createApiUser(input: { subscriptionKey: string; providerCallbackHost: string; referenceId?: string }):
+    Promise<{ apiUser: string }> {
+    const apiUser = input.referenceId ?? randomUUID();
+    let a: Answer;
+    try {
+      a = await this.raw("POST", "/v1_0/apiuser", {
+        "Ocp-Apim-Subscription-Key": input.subscriptionKey, "X-Reference-Id": apiUser,
+      }, { providerCallbackHost: input.providerCallbackHost });
+    } catch (err) {
+      throw new MtnNoAnswerError(apiUser, err);
+    }
+    if (a.status === 409) throw new MtnDuplicateError(a, "API user");
+    if (a.status !== 201) throw new MtnError(a, "API user");
+    return { apiUser };
+  }
+
+  /** A new API key for a sandbox API user. */
+  async createApiKey(subscriptionKey: string, apiUser: string): Promise<{ apiKey: string }> {
+    const a = await this.raw("POST", `/v1_0/apiuser/${encodeURIComponent(apiUser)}/apikey`,
+      { "Ocp-Apim-Subscription-Key": subscriptionKey });
+    const apiKey = field(a.body, "apiKey");
+    if (a.status !== 201 || typeof apiKey !== "string") throw new MtnError(a, "API key");
+    return { apiKey };
+  }
+
+  async getApiUser(subscriptionKey: string, apiUser: string): Promise<MtnApiUser> {
+    const a = await this.raw("GET", `/v1_0/apiuser/${encodeURIComponent(apiUser)}`,
+      { "Ocp-Apim-Subscription-Key": subscriptionKey });
+    if (a.status !== 200) throw new MtnError(a, "API user");
+    return a.body as MtnApiUser;
   }
 
   /** @internal */

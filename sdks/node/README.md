@@ -69,16 +69,27 @@ Collection (asking customers to pay):
 
 - `requestToPay({ amount, phone, externalId, currency?, payerMessage?, payeeNote?, referenceId?, callbackUrl? })`
 - `getStatus(referenceId)`, `waitFor(referenceId, { timeoutMs?, intervalMs? })`
-- `getBalance()`, `isActive(phone)` (MTN's sandbox environment does not answer it)
+- `getBalance()`, `isActive(id, type?)`: whether the account holder is active; `type` is `"msisdn"` (the default,
+  `242061234567`), `"email"` or `"party_code"`. MTN's sandbox environment does not answer it; Mbongo answers numbers only
 
 Disbursement (payouts; nobody approves them):
 
 - `transfer(input)`, `deposit(input)`: same input as `requestToPay`, `phone` is the payee
 - `refund({ amount, referenceIdToRefund, externalId, ... })`: pays back a successful request to pay
 - `getStatus(kind, referenceId)`, `waitFor(kind, referenceId)` with `kind` `"transfer"`, `"deposit"` or `"refund"`
-- `getBalance()`
+- `getBalance()`, `isActive(id, type?)` as for collection
 
 Tokens are asked for you, kept until a minute before they expire, and asked again once if MTN refuses one.
+
+Sandbox API users (MTN's sandbox, or Mbongo's `sandbox` environment; in production MTN's partner portal makes
+them), with a subscription key only:
+
+```ts
+const mtn = new Mtn({ mode: "sandbox" });
+const { apiUser } = await mtn.createApiUser({ subscriptionKey, providerCallbackHost: "example.com" });
+const { apiKey } = await mtn.createApiKey(subscriptionKey, apiUser);
+await mtn.getApiUser(subscriptionKey, apiUser); // { providerCallbackHost, targetEnvironment }
+```
 
 ## Retries: keep the reference
 
