@@ -442,7 +442,8 @@ export function rawTransaction(text: string): string | undefined {
       const end = stringEnd(text, i);
       let j = end + 1;
       while (/\s/.test(text[j] ?? "")) j++;
-      if (depth === 1 && text[j] === ":" && text.slice(i, end + 1) === '"transaction"') {
+      // Keys are compared decoded, as JSON.parse reads them: "\u0074ransaction" is a transaction key too.
+      if (depth === 1 && text[j] === ":" && keyName(text.slice(i, end + 1)) === "transaction") {
         if (found !== undefined) throw new Error("the callback has two transaction fields");
         j++;
         while (/\s/.test(text[j] ?? "")) j++;
@@ -456,6 +457,14 @@ export function rawTransaction(text: string): string | undefined {
     else if (c === "}" || c === "]") depth--;
   }
   return found;
+}
+
+function keyName(quoted: string): string | undefined {
+  try {
+    return JSON.parse(quoted) as string;
+  } catch {
+    return undefined;
+  }
 }
 
 function stringEnd(text: string, start: number): number {

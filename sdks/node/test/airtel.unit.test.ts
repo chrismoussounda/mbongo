@@ -394,6 +394,14 @@ describe("review of the Airtel client", () => {
     expect(() => parseAirtelCallback(body, "k")).toThrow(/two transaction/);
   });
 
+  it("sees a second transaction key written with escapes", () => {
+    const signed = '{"id":"mine","status_code":"TS"}';
+    const hash = createHmac("sha256", "k").update(signed).digest("base64");
+    const body = `{"transaction":${signed},"\\u0074ransaction":{"id":"victim","status_code":"TS"},"hash":"${hash}"}`;
+    expect(JSON.parse(body).transaction.id).toBe("victim");
+    expect(() => parseAirtelCallback(body, "k")).toThrow(/two transaction/);
+  });
+
   it("takes only a key named transaction, not a value", () => {
     expect(rawTransaction('{"kind":"transaction","transaction":{"amount":1500.00}}')).toBe('{"amount":1500.00}');
   });
