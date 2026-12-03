@@ -103,3 +103,18 @@ func TestIdsMustBeLowerCaseUUIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIUserCreationRefusals(t *testing.T) {
+	e := setup(t)
+	sub, _ := e.svc.CreateSubscription(e.ctx, "collection", "")
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", map[string]string{"Ocp-Apim-Subscription-Key": sub},
+		map[string]string{"providerCallbackHost": "acme.example"}); a.status != 500 || a.body != nil {
+		t.Errorf("no X-Reference-Id: %d %v", a.status, a.body)
+	}
+	for _, body := range []string{`{}`, `{"providerCallbackHost":""}`, `{"providerCallbackHost":null}`} {
+		h := map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": ref1}
+		if a := e.call(http.MethodPost, "/v1_0/apiuser", h, []byte(body)); a.status != 400 || a.body != nil {
+			t.Errorf("%s: %d %v", body, a.status, a.body)
+		}
+	}
+}

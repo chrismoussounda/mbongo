@@ -12,6 +12,11 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.Header.Get("X-Reference-Id")
+	if _, sent := r.Header["X-Reference-Id"]; !sent {
+		// MTN's sandbox fails without one instead of refusing, unlike one sent empty.
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	if !isUUID(id) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -23,7 +28,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.ProviderCallbackHost == "" {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "providerCallbackHost is required.")
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	if _, err := s.store.apiUser(r.Context(), id); err == nil {
