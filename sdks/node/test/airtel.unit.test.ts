@@ -469,4 +469,20 @@ describe("review of the Airtel client", () => {
     expect((await airtel(fetch, { pin: "1", publicKey: b64 }).disburse({ amount: 1, phone: "0", reference: "r", id: "d1" }))
       .status).toBe("TS");
   });
+
+  it("does not call a failed lookup an unknown outcome: it moves no money", async () => {
+    const notFound = json(200, { data: {}, status: { code: "200", message: "User not found", result_code: "", success: false } });
+    let { fetch } = fake([token, notFound]);
+    expect(await airtel(fetch).getUser("069999999").catch((e: unknown) => e))
+      .toMatchObject({ status: 200, outcomeUnknown: false, message: expect.stringMatching(/User not found/) });
+    ({ fetch } = fake([token, json(503, {})]));
+    expect(await airtel(fetch).getBalance().catch((e: unknown) => e)).toMatchObject({ status: 503, outcomeUnknown: false });
+  });
+
+  it("does not call a failed key fetch an unknown outcome: the payout was never sent", async () => {
+    const { fetch, seen } = fake([token, json(503, {})]);
+    const err = await airtel(fetch, { pin: "1" }).disburse({ amount: 1, phone: "0", reference: "r" }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 503, outcomeUnknown: false });
+    expect(seen).toHaveLength(2);
+  });
 });

@@ -332,7 +332,7 @@ export class Airtel {
     const d = data(a);
     // As for the status enquiries, the docs' examples may say success false beside real data: the data decides.
     const found = field(field(a.body, "status"), "success") === true || str(field(d, "msisdn")) !== undefined;
-    if (a.status !== 200 || !found) throw new AirtelError(a, "user");
+    if (a.status !== 200 || !found) throw new AirtelError(a, "user", true);
     const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
     return {
       msisdn: str(field(d, "msisdn")) ?? msisdn,
@@ -350,7 +350,7 @@ export class Airtel {
     const d = data(a);
     const balance = str(field(d, "balance"));
     // As for the enquiries, the data decides, not the success flag.
-    if (a.status !== 200 || balance === undefined) throw new AirtelError(a, "balance");
+    if (a.status !== 200 || balance === undefined) throw new AirtelError(a, "balance", true);
     return {
       balance,
       amount: Number(balance.replace(/,/g, "")),
@@ -366,7 +366,7 @@ export class Airtel {
     const d = data(a);
     const value = str(field(d, "key"));
     // As for the enquiries, the data decides, not the success flag.
-    if (a.status !== 200 || value === undefined) throw new AirtelError(a, "encryption key");
+    if (a.status !== 200 || value === undefined) throw new AirtelError(a, "encryption key", true);
     this.key = { value, expiresAt: Math.min(validUpto(str(field(d, "valid_upto"))), Date.now() + 24 * 3600_000) };
     return value;
   }

@@ -63,7 +63,7 @@ export class AirtelError extends Error {
   readonly body: unknown;
   private readonly neverSent: boolean;
 
-  /** `neverSent`: the call failed before the payment went out, such as asking the token. */
+  /** `neverSent`: no payment went out, such as a failed token, key fetch or lookup. */
   constructor(answer: Answer, what: string, neverSent = false) {
     const st = field(answer.body, "status");
     const code = stringOf(field(st, "response_code")) ?? stringOf(field(st, "result_code"))
