@@ -83,6 +83,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | `externalId` missing, null or only spaces (an empty one is taken) | 400, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
 | Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
+| Payer or payee `{}`, with `partyIdType` missing, empty or none of `MSISDN`, `EMAIL`, `PARTY_CODE` (any case), or with no `partyId` | 500, empty body | sandbox |
+| `partyIdType` `msisdn` in lower case | taken as `MSISDN` | sandbox |
 | Amount that is not a number | 500, empty body | sandbox |
 | A JSON number for `amount`, `externalId`, `payerMessage`, `payeeNote`, `partyId` or `providerCallbackHost` | taken as the text of the number | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |

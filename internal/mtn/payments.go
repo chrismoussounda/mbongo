@@ -52,22 +52,30 @@ type party struct {
 
 type partyBody struct {
 	PartyIDType string `json:"partyIdType"`
-	PartyID     text   `json:"partyId"`
+	PartyID     *text  `json:"partyId"`
+}
+
+// phone is the party's number, or "" when it has none.
+func (p *partyBody) phone() string {
+	if p == nil || p.PartyID == nil {
+		return ""
+	}
+	return string(*p.PartyID)
 }
 
 type paymentBody struct {
-	Amount              *text     `json:"amount"`
-	Currency            text      `json:"currency"`
-	ExternalID          *text     `json:"externalId"`
-	Payer               partyBody `json:"payer"`
-	Payee               partyBody `json:"payee"`
-	PayerMessage        text      `json:"payerMessage"`
-	PayeeNote           text      `json:"payeeNote"`
-	ReferenceIDToRefund string    `json:"referenceIdToRefund"`
+	Amount              *text      `json:"amount"`
+	Currency            text       `json:"currency"`
+	ExternalID          *text      `json:"externalId"`
+	Payer               *partyBody `json:"payer"`
+	Payee               *partyBody `json:"payee"`
+	PayerMessage        text       `json:"payerMessage"`
+	PayeeNote           text       `json:"payeeNote"`
+	ReferenceIDToRefund string     `json:"referenceIdToRefund"`
 }
 
 var (
-	digitsOnly    = regexp.MustCompile(`^[0-9]{6,15}$`)
+	digitsOnly = regexp.MustCompile(`^[0-9]{6,15}$`)
 	// The exponent is kept short so a huge one can't make the amount costly to expand.
 	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
 )
@@ -201,11 +209,21 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if op.party == "payee" {
 		customer = p.Payee
 	}
-	if customer.PartyIDType != "MSISDN" || !digitsOnly.MatchString(string(customer.PartyID)) {
+	if customer == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	req.PartyID = string(customer.PartyID)
+	// MTN's sandbox fails a party whose type it doesn't know or that has no id, and refuses one it can't pay.
+	kind := strings.ToUpper(customer.PartyIDType)
+	if (kind != "MSISDN" && kind != "EMAIL" && kind != "PARTY_CODE") || customer.PartyID == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
+	if kind != "MSISDN" || !digitsOnly.MatchString(customer.phone()) {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	req.PartyID = customer.phone()
 	return req, amount, true
 }
 

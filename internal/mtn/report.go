@@ -68,9 +68,9 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	if p.Amount != nil {
 		c.Amount = string(*p.Amount)
 	}
-	c.Phone = string(p.Payer.PartyID)
+	c.Phone = p.Payer.phone()
 	if c.Phone == "" {
-		c.Phone = string(p.Payee.PartyID)
+		c.Phone = p.Payee.phone()
 	}
 	return c
 }

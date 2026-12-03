@@ -217,3 +217,27 @@ func TestAnExternalIDIsNeeded(t *testing.T) {
 		t.Errorf("empty externalId: %d %v", a.status, a.body)
 	}
 }
+
+func TestAPartyMTNCannotReadFailsThePayment(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	parties := []map[string]any{{}, {"partyId": "46733123453"}, {"partyIdType": "", "partyId": "46733123453"},
+		{"partyIdType": "FOO", "partyId": "46733123453"}, {"partyIdType": "MSISDN"}}
+	for i, p := range parties {
+		body := pay("46733123453", "10", "EUR")
+		body["payer"] = p
+		ref := fmt.Sprintf("5b7f3e4a-1c2d-4e8f-9a0b-1c2d3e4f5a%02d", i)
+		if a := c.requestToPay(ref, body, nil); a.status != 500 || a.body != nil {
+			t.Errorf("payer %v: %d %v", p, a.status, a.body)
+		}
+	}
+	body := pay("46733123453", "10", "EUR")
+	body["payer"] = map[string]any{"partyIdType": "msisdn", "partyId": "46733123453"}
+	if a := c.requestToPay(ref1, body, nil); a.status != 202 {
+		t.Errorf("lower-case msisdn: %d %v", a.status, a.body)
+	}
+	delete(body, "payer")
+	if a := c.requestToPay(ref2, body, nil); a.status != 400 {
+		t.Errorf("no payer: %d %v", a.status, a.body)
+	}
+}
