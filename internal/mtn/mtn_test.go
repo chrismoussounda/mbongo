@@ -398,6 +398,12 @@ func TestCallsWithoutTargetEnvironment(t *testing.T) {
 			t.Errorf("%s: %d %v", tc.name, a.status, a.body)
 		}
 	}
+	for _, m := range []*merchant{c, d} {
+		a := e.call(http.MethodGet, "/"+m.product+"/v1_0/account/balance", without(m, ref1), nil)
+		if a.status != 500 || a.body != nil {
+			t.Errorf("%s balance: %d %v", m.product, a.status, a.body)
+		}
+	}
 }
 
 func TestSandboxPaymentSucceeds(t *testing.T) {

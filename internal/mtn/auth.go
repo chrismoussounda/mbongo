@@ -96,6 +96,9 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
 			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)
+			// MTN's sandbox fails a balance call that names no environment instead of refusing it.
+			case env == "" && strings.HasSuffix(r.URL.Path, "/account/balance"):
+				w.WriteHeader(http.StatusInternalServerError)
 			case env == "":
 				w.WriteHeader(http.StatusBadRequest)
 			default:
