@@ -313,6 +313,10 @@ func (s *Service) approve(ctx context.Context, u apiUser, op operation, id strin
 
 func (s *Service) status(op operation) func(http.ResponseWriter, *http.Request, apiUser) {
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
+		if !isUUID(r.PathValue("ref")) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		req, err := s.store.request(r.Context(), u.ID, r.PathValue("ref"))
 		if errors.Is(err, ErrNotFound) || (err == nil && req.Operation != op.name) {
 			notFound(w)

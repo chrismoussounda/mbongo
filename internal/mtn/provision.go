@@ -52,6 +52,10 @@ func (s *Service) sandboxUser(w http.ResponseWriter, r *http.Request) (apiUser, 
 		apimDenied(w, r)
 		return apiUser{}, false
 	}
+	if !isUUID(r.PathValue("id")) {
+		w.WriteHeader(http.StatusBadRequest)
+		return apiUser{}, false
+	}
 	u, err := s.store.apiUser(r.Context(), r.PathValue("id"))
 	if errors.Is(err, ErrNotFound) || (err == nil && (u.Subscription != key || u.Environment != Sandbox)) {
 		notFound(w)

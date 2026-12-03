@@ -22,7 +22,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			return
 		}
 		// MTN's sandbox refuses a well-formed login with 401 and fails one it can't even look up with 500.
-		if !isUUID(id) || secret == "" {
+		if !isUUID(strings.ToLower(id)) || secret == "" {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
 			return
 		}

@@ -2,6 +2,7 @@ package mtn_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +74,32 @@ func TestAnEnvironmentMTNDoesNotHaveIsRefused(t *testing.T) {
 	h := c.headers(map[string]string{"X-Target-Environment": "mtnuganda"})
 	if a := e.call(http.MethodGet, "/collection/v1_0/account/balance", h, nil); a.status != 500 || a.body["code"] != "NOT_ALLOWED_TARGET_ENVIRONMENT" {
 		t.Errorf("another country: %d %v", a.status, a.body)
+	}
+}
+
+func TestIdsMustBeLowerCaseUUIDs(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	upper := strings.ToUpper(ref1)
+	h := map[string]string{"Ocp-Apim-Subscription-Key": c.sub, "X-Reference-Id": upper}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", h, map[string]string{"providerCallbackHost": "acme.example"}); a.status != 400 || a.body != nil {
+		t.Errorf("api user with an upper-case id: %d %v", a.status, a.body)
+	}
+	for _, id := range []string{"nope", strings.ToUpper(c.user)} {
+		h := map[string]string{"Ocp-Apim-Subscription-Key": c.sub}
+		if a := e.call(http.MethodGet, "/v1_0/apiuser/"+id, h, nil); a.status != 400 || a.body != nil {
+			t.Errorf("get api user %s: %d %v", id, a.status, a.body)
+		}
+		if a := e.call(http.MethodPost, "/v1_0/apiuser/"+id+"/apikey", h, nil); a.status != 400 || a.body != nil {
+			t.Errorf("api key for %s: %d %v", id, a.status, a.body)
+		}
+	}
+	if a := c.requestToPay(upper, pay("46733123453", "10", "EUR"), nil); a.status != 400 || a.body != nil {
+		t.Errorf("pay with an upper-case reference: %d %v", a.status, a.body)
+	}
+	for _, ref := range []string{"nope", upper} {
+		if a := c.status(ref); a.status != 400 || a.body != nil {
+			t.Errorf("status of %s: %d %v", ref, a.status, a.body)
+		}
 	}
 }
