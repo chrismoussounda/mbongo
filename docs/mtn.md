@@ -55,7 +55,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 
 | Case | Answer | Source |
 | --- | --- | --- |
-| Missing or wrong subscription key | 401, Azure API Management body `{"statusCode":401,"message":...}` | assumed |
+| Wrong or empty subscription key | 401, Azure API Management body `{"statusCode":401,"message":"Access denied due to invalid subscription key. ..."}` | sandbox |
+| Missing subscription key, on any call | 401, same body with "Access denied due to missing subscription key. ..." | sandbox |
 | Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
 | Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing or wrong token | 401, empty body | sandbox |

@@ -1,0 +1,36 @@
+package mtn_test
+
+import (
+	"net/http"
+	"testing"
+)
+
+func TestTheGatewayNamesAMissingSubscriptionKey(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	d := e.user("disbursement", "sandbox")
+	routes := []struct{ method, path string }{
+		{http.MethodPost, "/v1_0/apiuser"},
+		{http.MethodGet, "/v1_0/apiuser/" + c.user},
+		{http.MethodPost, "/v1_0/apiuser/" + c.user + "/apikey"},
+		{http.MethodPost, "/collection/token/"},
+		{http.MethodPost, "/disbursement/token/"},
+		{http.MethodGet, "/collection/v1_0/account/balance"},
+		{http.MethodGet, "/collection/v1_0/accountholder/msisdn/46733123453/active"},
+		{http.MethodPost, "/collection/v1_0/requesttopay"},
+		{http.MethodGet, "/collection/v1_0/requesttopay/" + ref1},
+		{http.MethodPost, "/disbursement/v1_0/transfer"},
+	}
+	const missing = "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API."
+	for _, r := range routes {
+		h := d.headers(map[string]string{"X-Reference-Id": ref2})
+		delete(h, "Ocp-Apim-Subscription-Key")
+		if a := e.call(r.method, r.path, h, map[string]string{}); a.status != 401 || a.body["message"] != missing {
+			t.Errorf("%s %s without a key: %d %v", r.method, r.path, a.status, a.body)
+		}
+		h["Ocp-Apim-Subscription-Key"] = ""
+		if a := e.call(r.method, r.path, h, map[string]string{}); a.status != 401 || a.body["message"] == missing {
+			t.Errorf("%s %s with an empty key: %d %v", r.method, r.path, a.status, a.body)
+		}
+	}
+}

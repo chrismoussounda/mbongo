@@ -8,7 +8,7 @@ import (
 func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 	key := r.Header.Get("Ocp-Apim-Subscription-Key")
 	if _, err := s.store.subscriptionProduct(r.Context(), key); err != nil {
-		apimDenied(w)
+		apimDenied(w, r)
 		return
 	}
 	id := r.Header.Get("X-Reference-Id")
@@ -49,7 +49,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 func (s *Service) sandboxUser(w http.ResponseWriter, r *http.Request) (apiUser, bool) {
 	key := r.Header.Get("Ocp-Apim-Subscription-Key")
 	if _, err := s.store.subscriptionProduct(r.Context(), key); err != nil {
-		apimDenied(w)
+		apimDenied(w, r)
 		return apiUser{}, false
 	}
 	u, err := s.store.apiUser(r.Context(), r.PathValue("id"))

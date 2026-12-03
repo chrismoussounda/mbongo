@@ -9,7 +9,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("Ocp-Apim-Subscription-Key")
 		if p, err := s.store.subscriptionProduct(r.Context(), key); err != nil || p != product {
-			apimDenied(w)
+			apimDenied(w, r)
 			return
 		}
 		if _, sent := r.Header["Authorization"]; !sent {
@@ -65,7 +65,7 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("Ocp-Apim-Subscription-Key")
 		if p, err := s.store.subscriptionProduct(r.Context(), key); err != nil || p != product {
-			apimDenied(w)
+			apimDenied(w, r)
 			return
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -88,7 +88,7 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if u.Subscription != key {
-			apimDenied(w)
+			apimDenied(w, r)
 			return
 		}
 		if env := r.Header.Get("X-Target-Environment"); env != u.Environment {
@@ -115,9 +115,12 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 }
 
 // apimDenied copies the gateway's answer to a missing or wrong subscription key.
-func apimDenied(w http.ResponseWriter) {
-	writeJSON(w, http.StatusUnauthorized, map[string]any{"statusCode": 401,
-		"message": "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."})
+func apimDenied(w http.ResponseWriter, r *http.Request) {
+	message := "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."
+	if _, sent := r.Header["Ocp-Apim-Subscription-Key"]; !sent {
+		message = "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API."
+	}
+	writeJSON(w, http.StatusUnauthorized, map[string]any{"statusCode": 401, "message": message})
 }
 
 func notFound(w http.ResponseWriter) {
