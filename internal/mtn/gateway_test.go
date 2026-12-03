@@ -1,6 +1,7 @@
 package mtn_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -157,5 +158,25 @@ func TestAnAmountWithAnExponentIsTaken(t *testing.T) {
 	acct, _ := e.svc.Account(e.ctx, c.user)
 	if acct.Balance != 100_00 {
 		t.Errorf("1e2 EUR paid %d cents", acct.Balance)
+	}
+}
+
+func TestACurrencyThatIsNotISO4217IsRefused(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	for i, cur := range []any{nil, "", "eur", "ABC", 978} {
+		body := pay("46733123453", "10", "EUR")
+		if cur == nil {
+			delete(body, "currency")
+		} else {
+			body["currency"] = cur
+		}
+		ref := fmt.Sprintf("5b7f3e4a-1c2d-4e8f-9a0b-1c2d3e4f5a%02d", i)
+		if a := c.requestToPay(ref, body, nil); a.status != 400 || a.body != nil {
+			t.Errorf("currency %v: %d %v", cur, a.status, a.body)
+		}
+	}
+	if a := c.requestToPay(ref1, pay("46733123453", "10", "XAF"), nil); a.status != 500 || a.body["code"] != "INVALID_CURRENCY" {
+		t.Errorf("another real currency: %d %v", a.status, a.body)
 	}
 }

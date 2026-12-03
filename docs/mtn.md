@@ -76,6 +76,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Callback host not the user's `providerCallbackHost` | 500 `INVALID_CALLBACK_URL_HOST` | docs, sandbox |
 | Callback that is not a URL | 500, empty body | sandbox |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
+| Currency missing, empty, lower case or not an ISO 4217 code | 400, empty body | sandbox |
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
 | Empty body, or JSON that is not an object | 500, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |

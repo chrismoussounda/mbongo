@@ -57,7 +57,7 @@ type partyBody struct {
 
 type paymentBody struct {
 	Amount              text      `json:"amount"`
-	Currency            string    `json:"currency"`
+	Currency            text      `json:"currency"`
 	ExternalID          text      `json:"externalId"`
 	Payer               partyBody `json:"payer"`
 	Payee               partyBody `json:"payee"`
@@ -145,7 +145,11 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if !readBody(w, r, &p) {
 		return request{}, 0, false
 	}
-	if p.Currency != currency(u.Environment) {
+	if !iso4217[string(p.Currency)] {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if string(p.Currency) != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
 	}
 	if !decimalNumber.MatchString(string(p.Amount)) {
@@ -153,7 +157,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		return request{}, 0, false
 	}
 	plain := plainDecimal(string(p.Amount))
-	amount, err := money.Parse(strings.TrimPrefix(plain, "-"), p.Currency)
+	amount, err := money.Parse(strings.TrimPrefix(plain, "-"), string(p.Currency))
 	if strings.HasPrefix(plain, "-") || (err == nil && amount == 0) {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
@@ -173,7 +177,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: string(p.Amount), Currency: p.Currency, ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
+		Amount: string(p.Amount), Currency: string(p.Currency), ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
 		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
 		req.RefundOf = p.ReferenceIDToRefund
