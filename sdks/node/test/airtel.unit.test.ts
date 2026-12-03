@@ -463,4 +463,10 @@ describe("review of the Airtel client", () => {
     const { fetch } = fake([json(503, {}), token, st]);
     expect((await airtel(fetch).waitForPayment("o1", { intervalMs: 1, timeoutMs: 5_000 })).status).toBe("TS");
   });
+
+  it("reads a disbursement's SUCCESS with a ...001 code as TS, like the other calls", async () => {
+    const { fetch } = fake([token, env({ transaction: { id: "d1", status: "SUCCESS" } }, "DP00900001001")]);
+    expect((await airtel(fetch, { pin: "1", publicKey: b64 }).disburse({ amount: 1, phone: "0", reference: "r", id: "d1" }))
+      .status).toBe("TS");
+  });
 });

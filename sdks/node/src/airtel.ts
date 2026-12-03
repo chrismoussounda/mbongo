@@ -114,7 +114,8 @@ function succeeded(a: Answer): boolean {
   return field(st, "success") === true || SUCCESS_CODES.has(String(field(st, "response_code")));
 }
 
-// Refunds and the cash pages answer SUCCESS; with a ...001 code it means paid, as TS does elsewhere.
+// Refunds and the cash pages answer SUCCESS, and disbursements may: with a ...001 code it means paid, as TS
+// does elsewhere.
 function paidStatus(raw: string, code: string | undefined): string {
   return raw === "SUCCESS" && code?.endsWith("001") ? "TS" : raw;
 }
@@ -293,7 +294,8 @@ export class Airtel {
       pin,
       transaction: { amount: amountOf(input.amount), id },
     }));
-    return toStatus(id, a);
+    const s = toStatus(id, a);
+    return { ...s, status: paidStatus(s.status, s.code) };
   }
 
   getDisbursement(id: string): Promise<AirtelStatus> {
