@@ -1,6 +1,7 @@
 package mtn
 
 import (
+	"encoding/base64"
 	"net/http"
 	"strings"
 )
@@ -17,6 +18,11 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			return
 		}
 		id, secret, ok := r.BasicAuth()
+		if creds, basic := strings.CutPrefix(r.Header.Get("Authorization"), "Basic "); basic && !ok && !isBase64(creds) {
+			// The firewall in front of MTN's API stops credentials that aren't base64.
+			gatewayRejected(w)
+			return
+		}
 		if !ok {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -120,6 +126,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		}
 		next(w, r, u)
 	}
+}
+
+func isBase64(s string) bool {
+	_, err := base64.StdEncoding.DecodeString(s)
+	return err == nil
 }
 
 // mtnEnvironments are the X-Target-Environment values MTN's docs list.

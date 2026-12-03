@@ -310,3 +310,12 @@ func TestAccountHolderPaths(t *testing.T) {
 		t.Errorf("sandbox number: %d %v", a.status, a.body)
 	}
 }
+
+func TestATokenCallWithCredentialsThatAreNotBase64(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	auth := "Basic ***"
+	if a := m.tokenWith(&auth); a.status != 200 || a.ctype != "text/html; charset=utf-8" || a.body != nil {
+		t.Errorf("%d %q %v", a.status, a.ctype, a.body)
+	}
+}
