@@ -122,9 +122,13 @@ await mtn.collection.requestToPay({
 
 app.put("/momo/callback/:ref", express.json(), async (req, res) => {
   res.sendStatus(200);
-  const cb = parseMtnCallback(req.body, req.params.ref);
-  const confirmed = await mtn.collection.getStatus(cb.referenceId);
-  // act on confirmed.status, once per referenceId
+  try {
+    const cb = parseMtnCallback(req.body, req.params.ref); // throws on a body that is not a callback
+    const confirmed = await mtn.collection.getStatus(cb.referenceId);
+    // act on confirmed.status, once per referenceId
+  } catch (err) {
+    console.warn("MTN callback refused", err); // the status poll still catches the payment
+  }
 });
 ```
 
