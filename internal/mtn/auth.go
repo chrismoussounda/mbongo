@@ -92,7 +92,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		if env := r.Header.Get("X-Target-Environment"); env != u.Environment {
+			_, named := r.Header["X-Target-Environment"]
 			switch {
+			// MTN's sandbox refuses a header sent empty on every call, unlike one left out.
+			case named && env == "":
+				w.WriteHeader(http.StatusBadRequest)
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
 			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)
