@@ -118,3 +118,32 @@ func TestAPIUserCreationRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestNumbersAreTakenForTextFields(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	d := e.user("disbursement", "sandbox")
+	body := `{"amount":100,"currency":"EUR","externalId":7,"payer":{"partyIdType":"MSISDN","partyId":46733123453},` +
+		`"payerMessage":7,"payeeNote":7}`
+	if a := c.requestToPay(ref1, []byte(body), nil); a.status != 202 {
+		t.Fatalf("pay: %d %v", a.status, a.body)
+	}
+	if a := c.status(ref1); a.body["amount"] != "100" || a.body["externalId"] != "7" || a.body["payerMessage"] != "7" {
+		t.Errorf("status: %v", a.body)
+	}
+	h := d.headers(map[string]string{"X-Reference-Id": ref2})
+	body = `{"amount":"10","currency":"EUR","externalId":"x","payee":{"partyIdType":"MSISDN","partyId":"46733123453"},` +
+		`"payerMessage":7,"payeeNote":7}`
+	if a := e.call(http.MethodPost, "/disbursement/v1_0/transfer", h, []byte(body)); a.status != 202 {
+		t.Errorf("transfer: %d %v", a.status, a.body)
+	}
+	sub, _ := e.svc.CreateSubscription(e.ctx, "collection", "")
+	h = map[string]string{"Ocp-Apim-Subscription-Key": sub, "X-Reference-Id": "7d9a5a6c-3e4f-4a01-9c2d-3e4f5a6b7c8d"}
+	if a := e.call(http.MethodPost, "/v1_0/apiuser", h, []byte(`{"providerCallbackHost":7}`)); a.status != 201 {
+		t.Errorf("api user: %d %v", a.status, a.body)
+	}
+	if a := c.requestToPay("8e0b6b7d-4f5a-4b12-8d3e-4f5a6b7c8d9e", []byte(`{"amount":"10","currency":"EUR","externalId":"x",`+
+		`"payer":{"partyIdType":"MSISDN","partyId":"46733123453"},"payerMessage":true}`), nil); a.status != 500 {
+		t.Errorf("a boolean is still refused: %d %v", a.status, a.body)
+	}
+}

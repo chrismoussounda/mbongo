@@ -22,7 +22,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ProviderCallbackHost string `json:"providerCallbackHost"`
+		ProviderCallbackHost text `json:"providerCallbackHost"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -44,7 +44,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		defer done()
 	}
 	if err := s.store.addAPIUser(r.Context(), apiUser{ID: id, Subscription: key,
-		CallbackHost: body.ProviderCallbackHost, Environment: Sandbox}); err != nil {
+		CallbackHost: string(body.ProviderCallbackHost), Environment: Sandbox}); err != nil {
 		s.internal(w, err)
 		return
 	}

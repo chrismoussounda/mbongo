@@ -49,15 +49,20 @@ type party struct {
 	PartyID     string `json:"partyId"`
 }
 
+type partyBody struct {
+	PartyIDType string `json:"partyIdType"`
+	PartyID     text   `json:"partyId"`
+}
+
 type paymentBody struct {
-	Amount              string `json:"amount"`
-	Currency            string `json:"currency"`
-	ExternalID          string `json:"externalId"`
-	Payer               party  `json:"payer"`
-	Payee               party  `json:"payee"`
-	PayerMessage        string `json:"payerMessage"`
-	PayeeNote           string `json:"payeeNote"`
-	ReferenceIDToRefund string `json:"referenceIdToRefund"`
+	Amount              text      `json:"amount"`
+	Currency            string    `json:"currency"`
+	ExternalID          text      `json:"externalId"`
+	Payer               partyBody `json:"payer"`
+	Payee               partyBody `json:"payee"`
+	PayerMessage        text      `json:"payerMessage"`
+	PayeeNote           text      `json:"payeeNote"`
+	ReferenceIDToRefund string    `json:"referenceIdToRefund"`
 }
 
 var (
@@ -131,12 +136,12 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if p.Currency != currency(u.Environment) {
 		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
 	}
-	if !decimalNumber.MatchString(p.Amount) {
+	if !decimalNumber.MatchString(string(p.Amount)) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return request{}, 0, false
 	}
-	amount, err := money.Parse(strings.TrimPrefix(p.Amount, "-"), p.Currency)
-	if strings.HasPrefix(p.Amount, "-") || (err == nil && amount == 0) {
+	amount, err := money.Parse(strings.TrimPrefix(string(p.Amount), "-"), p.Currency)
+	if strings.HasPrefix(string(p.Amount), "-") || (err == nil && amount == 0) {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
@@ -155,8 +160,8 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: p.Amount, Currency: p.Currency, ExternalID: p.ExternalID, PayerMessage: p.PayerMessage,
-		PayeeNote: p.PayeeNote, CallbackURL: callback}
+		Amount: string(p.Amount), Currency: p.Currency, ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
+		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
 		req.RefundOf = p.ReferenceIDToRefund
 		return req, amount, true
@@ -165,11 +170,11 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if op.party == "payee" {
 		customer = p.Payee
 	}
-	if customer.PartyIDType != "MSISDN" || !digitsOnly.MatchString(customer.PartyID) {
+	if customer.PartyIDType != "MSISDN" || !digitsOnly.MatchString(string(customer.PartyID)) {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	req.PartyID = customer.PartyID
+	req.PartyID = string(customer.PartyID)
 	return req, amount, true
 }
 

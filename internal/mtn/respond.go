@@ -76,3 +76,22 @@ func newUUID() string {
 	h := hex.EncodeToString(b)
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
+
+// text is a string field that MTN's sandbox also takes as a JSON number, keeping the number as written.
+type text string
+
+func (t *text) UnmarshalJSON(raw []byte) error {
+	var n json.Number
+	if err := json.Unmarshal(raw, &n); err == nil && len(raw) > 0 && raw[0] != '"' {
+		*t = text(n)
+		return nil
+	}
+	var s *string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return err
+	}
+	if s != nil {
+		*t = text(*s)
+	}
+	return nil
+}

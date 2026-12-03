@@ -80,7 +80,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Empty body, or JSON that is not an object | 500, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
 | Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
-| Amount that is not a number, or missing | 500, empty body | sandbox |
+| Amount that is not a number | 500, empty body | sandbox |
+| A JSON number for `amount`, `externalId`, `payerMessage`, `payeeNote`, `partyId` or `providerCallbackHost` | taken as the text of the number | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
 
