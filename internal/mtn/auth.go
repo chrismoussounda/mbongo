@@ -69,6 +69,11 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			return
 		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if _, sent := r.Header["Authorization"]; sent && (!ok || token == "") {
+			// MTN's sandbox refuses a header that can't hold a token, unlike one left out or a token it doesn't know.
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if !ok {
 			w.WriteHeader(http.StatusUnauthorized)
 			return

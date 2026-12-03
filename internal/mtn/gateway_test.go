@@ -34,3 +34,18 @@ func TestTheGatewayNamesAMissingSubscriptionKey(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAuthorizationThatIsNotABearerTokenIsRefused(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	for _, auth := range []string{"", "Basic dTpw", "Bearer "} {
+		h := m.headers(map[string]string{"Authorization": auth})
+		if a := e.call(http.MethodGet, "/collection/v1_0/requesttopay/"+ref1, h, nil); a.status != 400 || a.body != nil {
+			t.Errorf("%q: %d %v", auth, a.status, a.body)
+		}
+	}
+	h := m.headers(map[string]string{"Authorization": "Bearer nope"})
+	if a := e.call(http.MethodGet, "/collection/v1_0/account/balance", h, nil); a.status != 401 {
+		t.Errorf("unknown token: %d %v", a.status, a.body)
+	}
+}
