@@ -199,7 +199,7 @@ func TestRefundNeedsASuccessfulPayment(t *testing.T) {
 		t.Fatalf("refund of another partner's payment: %d %v", a.status, a.body)
 	}
 	congo := e.user("disbursement", "mtncongo")
-	if a := congo.post("refund", ref2, map[string]any{"amount": "1", "currency": "XAF", "referenceIdToRefund": ref1}); a.status != 500 || a.body["code"] != "TRANSACTION_NOT_FOUND" {
+	if a := congo.post("refund", ref2, map[string]any{"amount": "1", "currency": "XAF", "externalId": "r", "referenceIdToRefund": ref1}); a.status != 500 || a.body["code"] != "TRANSACTION_NOT_FOUND" {
 		t.Fatalf("refund across environments: %d %v", a.status, a.body)
 	}
 }

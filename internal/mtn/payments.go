@@ -58,7 +58,7 @@ type partyBody struct {
 type paymentBody struct {
 	Amount              *text     `json:"amount"`
 	Currency            text      `json:"currency"`
-	ExternalID          text      `json:"externalId"`
+	ExternalID          *text     `json:"externalId"`
 	Payer               partyBody `json:"payer"`
 	Payee               partyBody `json:"payee"`
 	PayerMessage        text      `json:"payerMessage"`
@@ -174,6 +174,11 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 	if err != nil {
 		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
 	}
+	// MTN's sandbox takes an empty externalId but not a missing, null or blank one.
+	if p.ExternalID == nil || (*p.ExternalID != "" && strings.TrimSpace(string(*p.ExternalID)) == "") {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
 	callback := r.Header.Get("X-Callback-Url")
 	if callback != "" {
 		cu, err := url.Parse(callback)
@@ -186,7 +191,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: string(*p.Amount), Currency: string(p.Currency), ExternalID: string(p.ExternalID), PayerMessage: string(p.PayerMessage),
+		Amount: string(*p.Amount), Currency: string(p.Currency), ExternalID: string(*p.ExternalID), PayerMessage: string(p.PayerMessage),
 		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
 		req.RefundOf = p.ReferenceIDToRefund

@@ -196,3 +196,24 @@ func TestANullBodyOrAMissingAmount(t *testing.T) {
 		t.Errorf("no amount: %d %v", a.status, a.body)
 	}
 }
+
+func TestAnExternalIDIsNeeded(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	for i, id := range []any{"missing", nil, "   "} {
+		body := pay("46733123453", "10", "EUR")
+		body["externalId"] = id
+		if id == "missing" {
+			delete(body, "externalId")
+		}
+		ref := fmt.Sprintf("5b7f3e4a-1c2d-4e8f-9a0b-1c2d3e4f5a%02d", i)
+		if a := c.requestToPay(ref, body, nil); a.status != 400 || a.body != nil {
+			t.Errorf("externalId %v: %d %v", id, a.status, a.body)
+		}
+	}
+	body := pay("46733123453", "10", "EUR")
+	body["externalId"] = ""
+	if a := c.requestToPay(ref1, body, nil); a.status != 202 {
+		t.Errorf("empty externalId: %d %v", a.status, a.body)
+	}
+}
