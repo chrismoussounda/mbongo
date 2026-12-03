@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"math/big"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -149,8 +150,8 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	// MTN's sandbox reads a body sent as text too, but not one sent with no type at all.
-	if _, typed := r.Header["Content-Type"]; !typed {
+	// MTN's sandbox reads the body as JSON whatever the type, untyped too, except a form.
+	if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t == "application/x-www-form-urlencoded" {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}

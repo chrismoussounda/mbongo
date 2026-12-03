@@ -242,14 +242,18 @@ func TestAPartyMTNCannotReadFailsThePayment(t *testing.T) {
 	}
 }
 
-func TestAnEmptyCallbackOrNoContentType(t *testing.T) {
+func TestAnEmptyCallbackOrAFormContentType(t *testing.T) {
 	e := setup(t)
 	c := e.merchant("sandbox")
 	if a := c.requestToPay(ref1, pay("46733123453", "10", "EUR"), map[string]string{"X-Callback-Url": ""}); a.status != 500 || a.body != nil {
 		t.Errorf("empty callback: %d %v", a.status, a.body)
 	}
-	if a := c.requestToPay(ref2, pay("46733123453", "10", "EUR"), map[string]string{"Content-Type": noHeader}); a.status != 400 || a.body != nil {
+	if a := c.requestToPay(ref2, pay("46733123453", "10", "EUR"), map[string]string{"Content-Type": noHeader}); a.status != 202 {
 		t.Errorf("no Content-Type: %d %v", a.status, a.body)
+	}
+	if a := c.requestToPay("2b6f0c1e-8d4a-4f3b-9e7c-1a2b3c4d5e6f", pay("46733123453", "10", "EUR"),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"}); a.status != 400 || a.body != nil {
+		t.Errorf("form Content-Type: %d %v", a.status, a.body)
 	}
 	if a := c.requestToPay("7d9a5a6c-3e4f-4a01-9c2d-3e4f5a6b7c8d", pay("46733123453", "10", "EUR"),
 		map[string]string{"Content-Type": "text/plain"}); a.status != 202 {
