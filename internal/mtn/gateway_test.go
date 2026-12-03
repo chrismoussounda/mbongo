@@ -147,3 +147,15 @@ func TestNumbersAreTakenForTextFields(t *testing.T) {
 		t.Errorf("a boolean is still refused: %d %v", a.status, a.body)
 	}
 }
+
+func TestAnAmountWithAnExponentIsTaken(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	if a := c.requestToPay(ref1, pay("46733123453", "1e2", "EUR"), nil); a.status != 202 {
+		t.Fatalf("pay: %d %v", a.status, a.body)
+	}
+	acct, _ := e.svc.Account(e.ctx, c.user)
+	if acct.Balance != 100_00 {
+		t.Errorf("1e2 EUR paid %d cents", acct.Balance)
+	}
+}

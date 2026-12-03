@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -67,8 +68,19 @@ type paymentBody struct {
 
 var (
 	digitsOnly    = regexp.MustCompile(`^[0-9]{6,15}$`)
-	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+	// The exponent is kept short so a huge one can't make the amount costly to expand.
+	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
 )
+
+// plainDecimal writes an amount such as 1e2 without its exponent.
+func plainDecimal(s string) string {
+	if !strings.ContainsAny(s, "eE") {
+		return s
+	}
+	r, _ := new(big.Rat).SetString(s)
+	out := r.FloatString(100)
+	return strings.TrimSuffix(strings.TrimRight(out, "0"), ".")
+}
 
 // congoNumber is an MTN Congo line in the form the API takes: 242, then 06 and seven digits.
 // Only such numbers become automatic customers; others stay unknown, as at MTN.
@@ -140,8 +152,9 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusInternalServerError)
 		return request{}, 0, false
 	}
-	amount, err := money.Parse(strings.TrimPrefix(string(p.Amount), "-"), p.Currency)
-	if strings.HasPrefix(string(p.Amount), "-") || (err == nil && amount == 0) {
+	plain := plainDecimal(string(p.Amount))
+	amount, err := money.Parse(strings.TrimPrefix(plain, "-"), p.Currency)
+	if strings.HasPrefix(plain, "-") || (err == nil && amount == 0) {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
