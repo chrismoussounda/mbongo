@@ -370,6 +370,36 @@ func TestCallsNeedAValidToken(t *testing.T) {
 	}
 }
 
+func TestCallsWithoutTargetEnvironment(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	d := e.user("disbursement", "sandbox")
+	without := func(m *merchant, ref string) map[string]string {
+		h := m.headers(map[string]string{"X-Reference-Id": ref})
+		delete(h, "X-Target-Environment")
+		return h
+	}
+	refs := []string{ref1, "6c8f4f5b-2d3e-4f90-8b1c-2d3e4f5a6b7c", "7d9a5a6c-3e4f-4a01-9c2d-3e4f5a6b7c8d",
+		"8e0b6b7d-4f5a-4b12-8d3e-4f5a6b7c8d9e"}
+	cases := []struct {
+		name, method, path string
+		m                  *merchant
+		body               any
+	}{
+		{"requesttopay", http.MethodPost, "/collection/v1_0/requesttopay", c, pay("46733123453", "10", "EUR")},
+		{"transfer", http.MethodPost, "/disbursement/v1_0/transfer", d, send("46733123453", "10", "EUR")},
+		{"deposit", http.MethodPost, "/disbursement/v1_0/deposit", d, send("46733123453", "10", "EUR")},
+		{"refund", http.MethodPost, "/disbursement/v1_0/refund", d, refund(ref1, "10")},
+		{"account holder", http.MethodGet, "/collection/v1_0/accountholder/msisdn/46733123453/active", c, nil},
+	}
+	for i, tc := range cases {
+		a := e.call(tc.method, tc.path, without(tc.m, refs[i%len(refs)]), tc.body)
+		if a.status != 400 || a.body != nil {
+			t.Errorf("%s: %d %v", tc.name, a.status, a.body)
+		}
+	}
+}
+
 func TestSandboxPaymentSucceeds(t *testing.T) {
 	e := setup(t)
 	m := e.merchant("sandbox")

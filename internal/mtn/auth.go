@@ -91,13 +91,16 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			apimDenied(w)
 			return
 		}
-		if r.Header.Get("X-Target-Environment") != u.Environment {
+		if env := r.Header.Get("X-Target-Environment"); env != u.Environment {
+			switch {
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
-			if r.Method == http.MethodGet && r.PathValue("ref") != "" {
+			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)
-				return
+			case env == "":
+				w.WriteHeader(http.StatusBadRequest)
+			default:
+				wrongEnvironment(w)
 			}
-			wrongEnvironment(w)
 			return
 		}
 		next(w, r, u)
