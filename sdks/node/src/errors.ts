@@ -76,12 +76,14 @@ export class AirtelError extends Error {
   }
 
   /**
-   * True when the call may have gone through: a 5xx or 408, an ambiguous code (DP…00) or ROUTER117
-   * (timeout). Ask the status with the same id instead of sending it under a new one.
+   * True when the call may have gone through: a 5xx or 408, an ambiguous code (DP…00), ROUTER117
+   * (timeout), or an HTTP 200 with no code to read. Ask the status with the same id instead of sending it
+   * under a new one.
    */
   get outcomeUnknown(): boolean {
     const c = this.code ?? "";
-    return this.status >= 500 || this.status === 408 || /^DP\d{9}00$/.test(c) || c === "ROUTER117";
+    return this.status >= 500 || this.status === 408 || /^DP\d{9}00$/.test(c) || c === "ROUTER117"
+      || (this.status === 200 && c === "");
   }
 }
 

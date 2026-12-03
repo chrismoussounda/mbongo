@@ -180,8 +180,8 @@ status: `TS` once Airtel's code says paid, otherwise the status as Airtel gives 
 `getPayment(id)`, like a collection's. A short customer throws `AirtelError` with code `DP01000001007`.
 
 Retries work as for MTN, with your transaction `id` in place of the reference: on `AirtelNoAnswerError` or an
-`AirtelError` with `outcomeUnknown` (5xx, 408, an ambiguous `…00` code, `ROUTER117`), ask the status of the same
-`id`. `AirtelDuplicateError` means the id was used before (disbursements, cash-in, cash-out). Airtel's docs give
+`AirtelError` with `outcomeUnknown` (5xx, 408, an ambiguous `…00` code, `ROUTER117`, a 200 with no code), ask
+the status of the same `id`. `AirtelDuplicateError` means the id was used before (disbursements, cash-in, cash-out). Airtel's docs give
 no duplicate code for collections: a reused collection id comes back as a plain `AirtelError`, so ask
 `getPayment` for that id before anything else. Refusals come as HTTP 200 with Airtel's code in `code`, such as
 `DP00800001010` (unknown number) or `ROUTER115` (wrong PIN). On `ROUTER116` (PIN encrypted with another key),

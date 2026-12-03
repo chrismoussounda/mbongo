@@ -440,4 +440,13 @@ describe("review of the Airtel client", () => {
     const { fetch } = fake([]);
     await expect(airtel(fetch).disburse({ amount: 1, phone: "0", reference: "r" })).rejects.toThrow(/^this call needs the app's pin$/);
   });
+
+  it("says the outcome is unknown when a 200 answer can't be read", async () => {
+    for (const answer of [() => new Response("<html>gateway", { status: 200 }), json(200, {}), json(200)]) {
+      const { fetch } = fake([token, answer]);
+      const err = await airtel(fetch).collect({ amount: 1, phone: "0", reference: "r" }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AirtelError);
+      expect(err).toMatchObject({ status: 200, outcomeUnknown: true });
+    }
+  });
 });
