@@ -91,6 +91,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | `externalId` missing, null or only spaces (an empty one is taken) | 400, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
 | Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
+| `partyId` with `+` or longer than 15 digits | 400, empty body; MTN's sandbox takes it, Mbongo's wallets are phone numbers | sandbox |
 | Payer or payee `{}`, with `partyIdType` missing, empty or none of `MSISDN`, `EMAIL`, `PARTY_CODE` (any case), or with no `partyId` | 500, empty body | sandbox |
 | `partyIdType` `msisdn` in lower case | taken as `MSISDN` | sandbox |
 | Amount that is not a number | 500, empty body | sandbox |
@@ -129,7 +130,8 @@ refund its collections (assumed).
 - A refund needs a successful request to pay of the same partner and environment; otherwise it gets
   500 `TRANSACTION_NOT_FOUND` (sandbox; partner and environment assumed). A `referenceIdToRefund` missing,
   empty or not a UUID gets 400 with an empty body (sandbox). All refunds of a payment
-  together can't pass the amount paid, or the next one gets 400 `NOT_ALLOWED` (assumed).
+  together can't pass the amount paid, or the next one gets 400 `NOT_ALLOWED` (assumed; MTN's sandbox
+  takes a refund larger than the payment).
 
 ## Callbacks
 

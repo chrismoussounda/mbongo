@@ -24,6 +24,11 @@ KNOWN = {
        for op in ("requesttopay",)},
     **{f"{op} amount 1.555": "MTN's sandbox takes 1.555 EUR; Mbongo refuses more decimals than the currency has"
        for op in ("requesttopay", "transfer", "deposit", "refund")},
+    **{f"refund amount {what}": "MTN's sandbox refunds more than was paid; Mbongo stops at the amount paid"
+       for what in ("huge", "leading zeros")},
+    **{f"{op} {who} partyId {what}": "MTN's sandbox takes any id; Mbongo's wallets are phone numbers of 6 to 15 digits"
+       for op, who in (("requesttopay", "payer"), ("transfer", "payee"), ("deposit", "payee"))
+       for what in ("with plus", "too long")},
 }
 
 # Random: a made-up but guessable one may belong to someone else in the shared sandbox.
