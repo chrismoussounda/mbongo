@@ -295,7 +295,9 @@ func TestAccountHolderPaths(t *testing.T) {
 		{"msisdn", "abc", 400, ""},
 		{"msisdn", "+46733123453", 404, ""},
 		{"email", "46733123453", 400, ""},
+		{"email", "+46733123453", 404, ""},
 		{"party_code", "abc", 400, ""},
+		{"party_code", "+46733123453", 404, ""},
 		{"MSISDN", "46733123453", 200, "text/html; charset=utf-8"},
 		{"foo", "abc", 200, "text/html; charset=utf-8"},
 	}

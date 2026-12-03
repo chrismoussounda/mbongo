@@ -485,17 +485,17 @@ func (s *Service) balance() func(http.ResponseWriter, *http.Request, apiUser) {
 
 func (s *Service) accountHolder(w http.ResponseWriter, r *http.Request, u apiUser) {
 	id := r.PathValue("id")
-	switch r.PathValue("type") {
-	case "msisdn":
-		switch {
-		case strings.HasPrefix(id, "+"):
-			w.WriteHeader(http.StatusNotFound)
-			return
-		case strings.Trim(id, "0123456789") != "":
+	kind := r.PathValue("type")
+	switch {
+	case (kind == "msisdn" || kind == "email" || kind == "party_code") && strings.HasPrefix(id, "+"):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case kind == "msisdn":
+		if strings.Trim(id, "0123456789") != "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-	case "email", "party_code":
+	case kind == "email" || kind == "party_code":
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	default:

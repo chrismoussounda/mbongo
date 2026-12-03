@@ -81,7 +81,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Currency missing, empty, lower case or not an ISO 4217 code | 400, empty body | sandbox |
 | Path MTN's API doesn't have, such as a transfer under `/collection/` | 404 `{"statusCode":404,"message":"Resource not found"}` | sandbox |
 | Account holder: `msisdn` with letters | 400, empty body | sandbox |
-| Account holder: `msisdn` starting with `+` | 404, empty body | sandbox |
+| Account holder: `msisdn`, `email` or `party_code` id starting with `+` | 404, empty body | sandbox |
 | Account holder: `email` or `party_code` | 400, empty body; Mbongo's wallets are phone numbers | sandbox |
 | Account holder: any other type, `MSISDN` in upper case too | 200 `text/html` "Request Rejected" page from the firewall | sandbox |
 | Token call whose Basic credentials are not base64 | 200 `text/html` "Request Rejected" page from the firewall | sandbox |
