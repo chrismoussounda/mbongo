@@ -86,9 +86,10 @@ jobs:
           python -m build -o "$RUNNER_TEMP/dist"
           python -m venv "$RUNNER_TEMP/wheel-venv"
           "$RUNNER_TEMP/wheel-venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl pytest
-          cd "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/wheel-check" && cd "$RUNNER_TEMP/wheel-check"
           "$RUNNER_TEMP/wheel-venv/bin/python" -c 'from mbongo import Mtn, AsyncMtn; from mbongo.testing import Mbongo, AsyncMbongo'
-          "$RUNNER_TEMP/wheel-venv/bin/pytest" --fixtures 2>/dev/null | grep "^mbongo " >/dev/null
+          "$RUNNER_TEMP/wheel-venv/bin/pytest" --fixtures > fixtures.txt 2>&1 || { cat fixtures.txt; exit 1; }
+          grep -q "^mbongo " fixtures.txt || { cat fixtures.txt; exit 1; }
       - name: Test against the Mbongo binary
         env:
           MBONGO_DB: ${{ runner.temp }}/sdk-python.db
