@@ -241,9 +241,14 @@ class ProductCore:
     def wait_for(self, path: str, reference_id: str, what: str, timeout: float, interval: float) -> Step[MtnStatus]:
         deadline = time.monotonic() + timeout
         while True:
-            s = yield from self.status(path, reference_id, what)
-            if s.status in ("SUCCESSFUL", "FAILED") or time.monotonic() + interval > deadline:
-                return s
+            try:
+                s = yield from self.status(path, reference_id, what)
+            except (httpx.RequestError, MtnError) as e:
+                if not _passing(e) or time.monotonic() + interval > deadline:
+                    raise
+            else:
+                if s.status in ("SUCCESSFUL", "FAILED") or time.monotonic() + interval > deadline:
+                    return s
             yield from sleep(interval)
 
     def payment(
@@ -266,6 +271,12 @@ class ProductCore:
         body["payerMessage"] = payer_message
         body["payeeNote"] = payee_note
         return body
+
+
+def _passing(e: Exception) -> bool:
+    if isinstance(e, MtnError):
+        return e.status >= 500 or e.status == 429
+    return True
 
 
 def create_api_user(

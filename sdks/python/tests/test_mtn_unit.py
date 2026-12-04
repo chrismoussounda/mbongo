@@ -207,6 +207,22 @@ class TestStatus:
         g = Fake([TOKEN, pending])
         assert mtn(g, collection=KEYS).collection.wait_for("r", interval=0.05, timeout=0.01).status == "PENDING"
 
+    def test_keeps_waiting_through_5xx_429_and_lost_answers(self) -> None:
+        done = reply(200, {"status": "SUCCESSFUL", "amount": "1", "currency": "XAF"})
+        f = Fake([TOKEN, reply(503), reply(429), lost, done])
+        assert mtn(f, collection=KEYS).collection.wait_for("r", interval=0.001).status == "SUCCESSFUL"
+
+    def test_raises_a_passing_error_once_the_time_is_up_and_a_refusal_at_once(self) -> None:
+        f = Fake([TOKEN, reply(503, {"code": "X"})])
+        with pytest.raises(MtnError) as e:
+            mtn(f, collection=KEYS).collection.wait_for("r", interval=0.05, timeout=0.01)
+        assert e.value.status == 503
+
+        g = Fake([TOKEN, reply(404, {"code": "RESOURCE_NOT_FOUND"})])
+        with pytest.raises(MtnError) as e:
+            mtn(g, collection=KEYS).collection.wait_for("r", interval=0.001)
+        assert e.value.status == 404
+
     def test_keeps_waiting_on_created(self) -> None:
         created = reply(200, {"status": "CREATED", "amount": "1", "currency": "EUR"})
         failed = reply(200, {"status": "FAILED", "reason": "EXPIRED", "amount": "1", "currency": "EUR"})

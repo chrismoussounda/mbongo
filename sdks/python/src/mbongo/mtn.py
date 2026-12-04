@@ -127,7 +127,7 @@ class MtnCollection(_Collection):
 
     def wait_for(self, reference_id: str, *, timeout: float = FIVE_MINUTES, interval: float = 5.0) -> MtnStatus:
         """Asks the status until SUCCESSFUL or FAILED, or the time is up (then the last status, still PENDING
-        or CREATED)."""
+        or CREATED). A 5xx, a 429 or no answer is asked again; it raises only once the time is up."""
         return run_sync(
             self._client, self._p.wait_for(_REQUEST, reference_id, "request to pay status", timeout, interval)
         )

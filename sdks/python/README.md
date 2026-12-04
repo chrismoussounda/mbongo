@@ -77,7 +77,7 @@ Collection (asking customers to pay):
   returns the reference id
 - `get_status(reference_id)`, `wait_for(reference_id, *, timeout=300, interval=5)`: an `MtnStatus`
   (`status`, `amount`, `currency`, `external_id`, `payer`, `financial_transaction_id`, `reason`, ...; `raw` is
-  MTN's body)
+  MTN's body). `wait_for` asks again after a 5xx, a 429 or no answer, and raises only once the time is up
 - `get_balance()`, `is_active(id, type="msisdn")`: whether the account holder is active; `type` is `"msisdn"`
   (`242061234567`), `"email"` or `"party_code"`. MTN's sandbox environment does not answer it; Mbongo answers
   numbers only
