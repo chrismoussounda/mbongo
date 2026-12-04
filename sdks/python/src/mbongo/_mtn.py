@@ -224,6 +224,8 @@ class ProductCore:
         a = yield from self.call("GET", f"{path}/{enc(reference_id)}")
         if a.status != 200:
             raise MtnError(a, what)
+        if get(a.body, "status") not in STATUSES:
+            raise MtnError(a, f"{what}, no known status")
         return status_of(a.body, reference_id)
 
     def balance(self) -> Step[MtnBalance]:

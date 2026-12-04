@@ -207,6 +207,14 @@ class TestStatus:
         g = Fake([TOKEN, pending])
         assert mtn(g, collection=KEYS).collection.wait_for("r", interval=0.05, timeout=0.01).status == "PENDING"
 
+    def test_refuses_an_answer_without_a_known_status(self) -> None:
+        f = Fake([TOKEN, reply(200), reply(200, {"status": "DONE"})])
+        c = mtn(f, collection=KEYS).collection
+        with pytest.raises(MtnError, match="no known status"):
+            c.get_status("r")
+        with pytest.raises(MtnError, match="no known status"):
+            c.wait_for("r", interval=0.001)
+
     def test_keeps_waiting_through_5xx_429_and_lost_answers(self) -> None:
         done = reply(200, {"status": "SUCCESSFUL", "amount": "1", "currency": "XAF"})
         f = Fake([TOKEN, reply(503), reply(429), lost, done])
