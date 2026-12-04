@@ -182,6 +182,10 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
+	if errors.Is(err, money.ErrTooLarge) {
+		// MTN's sandbox takes any size; Mbongo's ledger holds amounts in 64 bits.
+		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount is too large.")
+	}
 	if err != nil {
 		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
 	}

@@ -100,6 +100,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Amount with an exponent, such as `1e2` | taken as 100 | sandbox |
 | Amount echoed by a status call | its shortest form: `1e2`, `0100` and `100.00` come back as `100`, `1.50` as `1.5` | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
+| Amount too large for 64 bits of the currency's smallest unit, such as `1e30` | 400 `VALIDATION_ERROR` "amount is too large."; MTN's sandbox takes it, Mbongo's ledger can't hold it | sandbox |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:
 `LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED`, sdk), `APPROVAL_REJECTED`, `EXPIRED`,

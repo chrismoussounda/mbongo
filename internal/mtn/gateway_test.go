@@ -179,6 +179,15 @@ func TestTheStatusEchoesTheAmountInItsShortestForm(t *testing.T) {
 	}
 }
 
+func TestAnAmountTooLargeToHoldIsNotCalledADecimalsError(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	a := c.requestToPay(ref1, pay("46733123453", "1e30", "EUR"), nil)
+	if a.status != 400 || a.body["code"] != "VALIDATION_ERROR" || a.body["message"] != "amount is too large." {
+		t.Errorf("%d %v", a.status, a.body)
+	}
+}
+
 func TestACurrencyThatIsNotISO4217IsRefused(t *testing.T) {
 	e := setup(t)
 	c := e.merchant("sandbox")
