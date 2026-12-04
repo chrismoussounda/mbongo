@@ -435,9 +435,10 @@ class Mtn(_MtnBase):
     (``live``): only the options change.
 
     ``base_url`` is required in mock mode (Mbongo's URL) and defaults to MTN's URL otherwise.
-    ``target_environment`` is ``sandbox`` in sandbox mode, ``mtncongo`` otherwise; in mock mode, the one the
-    API user was made with. ``currency`` is EUR for the sandbox environment, XAF otherwise. ``callback_url``
-    is sent as X-Callback-Url when a call gives none; its host must be the API user's providerCallbackHost.
+    ``target_environment`` is ``sandbox`` in sandbox mode, ``mtncongo`` otherwise. In mock mode, pass
+    ``sandbox`` for an API user made in Mbongo's sandbox environment. ``currency`` is EUR for the sandbox
+    environment, XAF otherwise. ``callback_url`` is sent as X-Callback-Url when a call gives none; its host must
+    be the API user's providerCallbackHost.
     Give ``http_client`` to use your own ``httpx.Client``; it is then yours to close.
     """
 

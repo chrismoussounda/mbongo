@@ -62,7 +62,7 @@ async with AsyncMtn("live", collection=keys) as mtn:
 | --- | --- |
 | `mode` | required: `"mock"`, `"sandbox"` or `"live"` |
 | `base_url` | required in mock mode; MTN's URL for the mode otherwise |
-| `target_environment` | `sandbox` in sandbox mode, `mtncongo` otherwise; in mock mode, the one the API user was made with |
+| `target_environment` | `sandbox` in sandbox mode, `mtncongo` otherwise. In mock mode, pass `sandbox` for an API user made in Mbongo's sandbox environment |
 | `currency` | `EUR` for the `sandbox` environment, `XAF` otherwise |
 | `collection`, `disbursement` | `MtnKeys(subscription_key, api_user, api_key)` for each product you use |
 | `callback_url` | sent as `X-Callback-Url`; its host must be the API user's `providerCallbackHost` |
