@@ -85,6 +85,9 @@ func (e *env) call(method, path string, headers map[string]string, body any) (in
 		reader = bytes.NewReader(raw)
 	}
 	req, _ := http.NewRequestWithContext(context.Background(), method, e.server.URL+path, reader)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

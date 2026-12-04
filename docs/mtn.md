@@ -55,29 +55,56 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 
 | Case | Answer | Source |
 | --- | --- | --- |
-| Missing or wrong subscription key | 401, Azure API Management body `{"statusCode":401,"message":...}` | assumed |
-| Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
-| Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
+| Wrong or empty subscription key | 401, Azure API Management body `{"statusCode":401,"message":"Access denied due to invalid subscription key. ..."}` | sandbox |
+| Missing subscription key, on any call | 401, same body with "Access denied due to missing subscription key. ..." | sandbox |
+| Wrong API key of 32 lower-case letters or digits, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
+| API key that is not 32 lower-case letters or digits (empty, 31 or 33 long, upper case, with `-`), or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing or wrong token | 401, empty body | sandbox |
+| `Authorization` sent but not `Bearer <token>` (empty, Basic, `Bearer` alone) | 400, empty body | sandbox |
+| `bearer <token>` in lower case | 400, empty body; MTN's sandbox is not steady here: status and account holder calls take it, balance and transfer refuse it, a payment did both | sandbox |
 | Expired or other-product token | 401, empty body; MTN's sandbox takes the other product's token, Mbongo keeps a token to its own product | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
 | `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
 | `X-Target-Environment` missing, on a payment or account holder call | 400, empty body | sandbox |
 | `X-Target-Environment` missing, on a balance call | 500, empty body | sandbox |
 | `X-Target-Environment` sent empty, on any call | 400, empty body | sandbox |
-| `X-Reference-Id` not a UUID | 400, empty body | sandbox |
+| `X-Target-Environment` none of MTN's environments (`foo`, `SANDBOX`), on any call | 400, empty body; another country such as `mtnuganda` gets `NOT_ALLOWED_TARGET_ENVIRONMENT` | sandbox, docs (list) |
+| `X-Reference-Id`, a status reference or an API user id in the path not a lower-case UUID | 400, empty body, whatever `X-Target-Environment` says | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
+| `X-Reference-Id` missing, on `POST /v1_0/apiuser` | 500, empty body | sandbox |
+| `providerCallbackHost` missing, empty or null | 400, empty body | sandbox |
 | Unknown reference on status | 404 `RESOURCE_NOT_FOUND` | docs, sandbox |
 | Callback host not the user's `providerCallbackHost` | 500 `INVALID_CALLBACK_URL_HOST` | docs, sandbox |
 | Callback that is not a URL | 500, empty body | sandbox |
+| `X-Callback-Url` sent empty | 500, empty body | sandbox |
+| `Content-Type: application/x-www-form-urlencoded` on a payment (any other type, or none, is read as JSON) | 400, empty body | sandbox |
 | Wrong currency | 500 `INVALID_CURRENCY` | docs, sandbox |
+| Currency missing, empty, lower case or not an ISO 4217 code | 400, empty body | sandbox |
+| Path MTN's API doesn't have, such as a transfer under `/collection/` | 404 `{"statusCode":404,"message":"Resource not found"}` | sandbox |
+| Account holder: `msisdn` with letters | 400, empty body | sandbox |
+| Account holder: `msisdn`, `email` or `party_code` id starting with `+` | 404, empty body | sandbox |
+| Account holder: `email` or `party_code` | 400, empty body; Mbongo's wallets are phone numbers | sandbox |
+| Account holder: any other type, `MSISDN` in upper case too | 200 `text/html` "Request Rejected" page from the firewall | sandbox |
+| Token call whose Basic credentials are not base64 | 200 `text/html` "Request Rejected" page from the firewall | sandbox |
+| Token call whose Basic credentials are base64 without `=` padding | read as if padded: `dXNlcjpwYXM` (`user:pas`) gets 500 `login_failed` | sandbox |
 | Body that is not JSON | 200 `text/html` "Request Rejected" page from the firewall in front of the API | sandbox |
-| Empty body, or JSON that is not an object | 500, empty body | sandbox |
+| Empty body, `null`, or JSON that is not an object | 500, empty body | sandbox |
+| Amount missing | 400, empty body | sandbox |
+| `externalId` missing, null or only spaces (an empty one is taken) | 400, empty body | sandbox |
 | Body over 64 KiB | 400 `VALIDATION_ERROR` | assumed |
 | Payer or payee missing or not an MSISDN | 400, empty body; MTN's sandbox takes and pays an `EMAIL` payer, Mbongo's wallets are phone numbers | sandbox |
-| Amount that is not a number, or missing | 500, empty body | sandbox |
+| `partyId` with `+` or longer than 15 digits | 400, empty body; MTN's sandbox takes it, Mbongo's wallets are phone numbers | sandbox |
+| Payer or payee `{}`, with `partyIdType` missing, empty or none of `MSISDN`, `EMAIL`, `PARTY_CODE` (any case), or with no `partyId` | 500, empty body | sandbox |
+| `partyIdType` `msisdn` in lower case | taken as `MSISDN` | sandbox |
+| Amount that is not a number | 500, empty body | sandbox |
+| A JSON number for `amount`, `externalId`, `payerMessage`, `payeeNote`, `partyId` or `providerCallbackHost` | taken as the text of the number | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |
+| Amount with an exponent, such as `1e2` | taken as 100 | sandbox |
+| Amount echoed by a status call | its shortest form: `1e2`, `0100` and `100.00` come back as `100`, `1.50` as `1.5` | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
+| Amount with more decimals than the currency however many, such as a `1.` followed by a hundred zeros and a `1` | 400 `VALIDATION_ERROR` "amount has more decimals than the currency.", never rounded away | assumed |
+| Amount too large for 64 bits of the currency's smallest unit, such as `1e30`, `1e100` or `1E+100` | 400 `VALIDATION_ERROR` "amount is too large."; MTN's sandbox takes it, Mbongo's ledger can't hold it | sandbox |
+| Positive amount beyond what a double holds, too large like `1e999` or too small like `1e-999` | 500, empty body; a negative one such as `-1e999` gets the 400 for a negative amount | sandbox |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:
 `LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED`, sdk), `APPROVAL_REJECTED`, `EXPIRED`,
@@ -107,8 +134,10 @@ refund its collections (assumed).
 - The sandbox test numbers fail or stay pending as for collections; a payee can't reject (sandbox).
 - A deposit names the `payee`; one that names a `payer` gets 400 with an empty body (docs, sandbox).
 - A refund needs a successful request to pay of the same partner and environment; otherwise it gets
-  500 `TRANSACTION_NOT_FOUND` (sandbox; partner and environment assumed). All refunds of a payment
-  together can't pass the amount paid, or the next one gets 400 `NOT_ALLOWED` (assumed).
+  500 `TRANSACTION_NOT_FOUND` (sandbox; partner and environment assumed). A `referenceIdToRefund` missing,
+  empty or not a UUID gets 400 with an empty body (sandbox). All refunds of a payment
+  together can't pass the amount paid, or the next one gets 400 `NOT_ALLOWED` (assumed; MTN's sandbox
+  takes a refund larger than the payment).
 
 ## Callbacks
 

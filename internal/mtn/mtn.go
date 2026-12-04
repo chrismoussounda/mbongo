@@ -139,6 +139,9 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h http.HandlerFunc) {
 		mux.Handle(pattern, s.journal.Wrap("mtn", operation, s.describe, s.faults.Wrap("mtn", operation, answers{}, s.caller, h)))
 	}
+	for _, prefix := range []string{"/v1_0/", "/collection/", "/disbursement/"} {
+		mux.HandleFunc(prefix, gatewayNotFound)
+	}
 	handle("POST /v1_0/apiuser", "apiuser", s.createAPIUser)
 	handle("GET /v1_0/apiuser/{id}", "apiuser", s.getAPIUser)
 	handle("POST /v1_0/apiuser/{id}/apikey", "apiuser", s.createAPIKey)

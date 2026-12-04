@@ -8,22 +8,27 @@ import (
 func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 	key := r.Header.Get("Ocp-Apim-Subscription-Key")
 	if _, err := s.store.subscriptionProduct(r.Context(), key); err != nil {
-		apimDenied(w)
+		apimDenied(w, r)
 		return
 	}
 	id := r.Header.Get("X-Reference-Id")
+	if _, sent := r.Header["X-Reference-Id"]; !sent {
+		// MTN's sandbox fails without one instead of refusing, unlike one sent empty.
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	if !isUUID(id) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	var body struct {
-		ProviderCallbackHost string `json:"providerCallbackHost"`
+		ProviderCallbackHost text `json:"providerCallbackHost"`
 	}
 	if !readBody(w, r, &body) {
 		return
 	}
 	if body.ProviderCallbackHost == "" {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "providerCallbackHost is required.")
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	if _, err := s.store.apiUser(r.Context(), id); err == nil {
@@ -39,7 +44,7 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 		defer done()
 	}
 	if err := s.store.addAPIUser(r.Context(), apiUser{ID: id, Subscription: key,
-		CallbackHost: body.ProviderCallbackHost, Environment: Sandbox}); err != nil {
+		CallbackHost: string(body.ProviderCallbackHost), Environment: Sandbox}); err != nil {
 		s.internal(w, err)
 		return
 	}
@@ -49,7 +54,11 @@ func (s *Service) createAPIUser(w http.ResponseWriter, r *http.Request) {
 func (s *Service) sandboxUser(w http.ResponseWriter, r *http.Request) (apiUser, bool) {
 	key := r.Header.Get("Ocp-Apim-Subscription-Key")
 	if _, err := s.store.subscriptionProduct(r.Context(), key); err != nil {
-		apimDenied(w)
+		apimDenied(w, r)
+		return apiUser{}, false
+	}
+	if !isUUID(r.PathValue("id")) {
+		w.WriteHeader(http.StatusBadRequest)
 		return apiUser{}, false
 	}
 	u, err := s.store.apiUser(r.Context(), r.PathValue("id"))

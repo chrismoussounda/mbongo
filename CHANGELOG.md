@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## Unreleased
+
+- **Breaking:** MTN calls answer like MTN's sandbox on malformed input (see [docs/mtn.md](docs/mtn.md)). A
+  reference or API user id must be a lower-case UUID: a payment or API user saved with an upper-case id before
+  this version answers 400 on its status and lookup calls, so create it again.
+
 ## 0.13.0 (2026-12-01)
 
 - An embedded prompt follows your page's theme switch: `setAppearance()` on the object `Mbongo.phone` returns

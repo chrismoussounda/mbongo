@@ -6,9 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math"
+	"math/big"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,21 +53,57 @@ type party struct {
 	PartyID     string `json:"partyId"`
 }
 
+type partyBody struct {
+	PartyIDType string `json:"partyIdType"`
+	PartyID     *text  `json:"partyId"`
+}
+
+// phone is the party's number, or "" when it has none.
+func (p *partyBody) phone() string {
+	if p == nil || p.PartyID == nil {
+		return ""
+	}
+	return string(*p.PartyID)
+}
+
 type paymentBody struct {
-	Amount              string `json:"amount"`
-	Currency            string `json:"currency"`
-	ExternalID          string `json:"externalId"`
-	Payer               party  `json:"payer"`
-	Payee               party  `json:"payee"`
-	PayerMessage        string `json:"payerMessage"`
-	PayeeNote           string `json:"payeeNote"`
-	ReferenceIDToRefund string `json:"referenceIdToRefund"`
+	Amount              *text      `json:"amount"`
+	Currency            text       `json:"currency"`
+	ExternalID          *text      `json:"externalId"`
+	Payer               *partyBody `json:"payer"`
+	Payee               *partyBody `json:"payee"`
+	PayerMessage        text       `json:"payerMessage"`
+	PayeeNote           text       `json:"payeeNote"`
+	ReferenceIDToRefund text       `json:"referenceIdToRefund"`
 }
 
 var (
-	digitsOnly    = regexp.MustCompile(`^[0-9]{6,15}$`)
-	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+	digitsOnly = regexp.MustCompile(`^[0-9]{6,15}$`)
+	// The exponent is kept short so a huge one can't make the amount costly to expand.
+	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,3})?$`)
 )
+
+// beyondDouble tells a positive amount MTN's sandbox can't read as a double, too large like 1e999 or too
+// small like 1e-999, which it answers with a 500; a negative one gets its 400 first.
+func beyondDouble(s string) bool {
+	r, _ := new(big.Rat).SetString(s)
+	f, _ := r.Float64()
+	return r.Sign() > 0 && (math.IsInf(f, 1) || f == 0)
+}
+
+// plainDecimal writes an amount as MTN's sandbox echoes it: 1e2, 0100 and 100.00 all become 100.
+// It writes every decimal the amount has, so one past the currency's limit is refused, not rounded away.
+func plainDecimal(s string) string {
+	r, _ := new(big.Rat).SetString(s)
+	mantissa, exp, _ := strings.Cut(strings.ToLower(s), "e")
+	_, frac, _ := strings.Cut(mantissa, ".")
+	shift, _ := strconv.Atoi(exp)
+	places := max(len(frac)-shift, 0)
+	if places == 0 {
+		return r.FloatString(0)
+	}
+	return strings.TrimSuffix(strings.TrimRight(r.FloatString(places), "0"), ".")
+}
 
 // congoNumber is an MTN Congo line in the form the API takes: 242, then 06 and seven digits.
 // Only such numbers become automatic customers; others stay unknown, as at MTN.
@@ -124,26 +164,58 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	var p paymentBody
-	if !readBody(w, r, &p) {
+	// MTN's sandbox reads the body as JSON whatever the type, untyped too, except a form.
+	if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t == "application/x-www-form-urlencoded" {
+		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	if p.Currency != currency(u.Environment) {
-		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
+	var body *paymentBody
+	if !readBody(w, r, &body) {
+		return request{}, 0, false
 	}
-	if !decimalNumber.MatchString(p.Amount) {
+	if body == nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return request{}, 0, false
 	}
-	amount, err := money.Parse(strings.TrimPrefix(p.Amount, "-"), p.Currency)
-	if strings.HasPrefix(p.Amount, "-") || (err == nil && amount == 0) {
+	p := *body
+	if !iso4217[string(p.Currency)] {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
+	}
+	if string(p.Currency) != currency(u.Environment) {
+		return fail(http.StatusInternalServerError, "INVALID_CURRENCY", "Currency not supported.")
+	}
+	if p.Amount == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if !decimalNumber.MatchString(string(*p.Amount)) || beyondDouble(string(*p.Amount)) {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
+	plain := plainDecimal(string(*p.Amount))
+	amount, err := money.Parse(strings.TrimPrefix(plain, "-"), string(p.Currency))
+	if strings.HasPrefix(plain, "-") || (err == nil && amount == 0) {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	if errors.Is(err, money.ErrTooLarge) {
+		// MTN's sandbox takes any size; Mbongo's ledger holds amounts in 64 bits.
+		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount is too large.")
 	}
 	if err != nil {
 		return fail(http.StatusBadRequest, "VALIDATION_ERROR", "amount has more decimals than the currency.")
 	}
+	// MTN's sandbox takes an empty externalId but not a missing, null or blank one.
+	if p.ExternalID == nil || (*p.ExternalID != "" && strings.TrimSpace(string(*p.ExternalID)) == "") {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
 	callback := r.Header.Get("X-Callback-Url")
+	if _, sent := r.Header["X-Callback-Url"]; sent && callback == "" {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
 	if callback != "" {
 		cu, err := url.Parse(callback)
 		if err != nil || cu.Hostname() == "" {
@@ -155,21 +227,35 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: p.Amount, Currency: p.Currency, ExternalID: p.ExternalID, PayerMessage: p.PayerMessage,
-		PayeeNote: p.PayeeNote, CallbackURL: callback}
+		Amount: plain, Currency: string(p.Currency), ExternalID: string(*p.ExternalID), PayerMessage: string(p.PayerMessage),
+		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
-		req.RefundOf = p.ReferenceIDToRefund
+		if !isUUID(string(p.ReferenceIDToRefund)) {
+			w.WriteHeader(http.StatusBadRequest)
+			return request{}, 0, false
+		}
+		req.RefundOf = string(p.ReferenceIDToRefund)
 		return req, amount, true
 	}
 	customer := p.Payer
 	if op.party == "payee" {
 		customer = p.Payee
 	}
-	if customer.PartyIDType != "MSISDN" || !digitsOnly.MatchString(customer.PartyID) {
+	if customer == nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	req.PartyID = customer.PartyID
+	// MTN's sandbox fails a party whose type it doesn't know or that has no id, and refuses one it can't pay.
+	kind := strings.ToUpper(customer.PartyIDType)
+	if (kind != "MSISDN" && kind != "EMAIL" && kind != "PARTY_CODE") || customer.PartyID == nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return request{}, 0, false
+	}
+	if kind != "MSISDN" || !digitsOnly.MatchString(customer.phone()) {
+		w.WriteHeader(http.StatusBadRequest)
+		return request{}, 0, false
+	}
+	req.PartyID = customer.phone()
 	return req, amount, true
 }
 
@@ -313,6 +399,10 @@ func (s *Service) approve(ctx context.Context, u apiUser, op operation, id strin
 
 func (s *Service) status(op operation) func(http.ResponseWriter, *http.Request, apiUser) {
 	return func(w http.ResponseWriter, r *http.Request, u apiUser) {
+		if !isUUID(r.PathValue("ref")) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		req, err := s.store.request(r.Context(), u.ID, r.PathValue("ref"))
 		if errors.Is(err, ErrNotFound) || (err == nil && req.Operation != op.name) {
 			notFound(w)
@@ -413,8 +503,23 @@ func (s *Service) balance() func(http.ResponseWriter, *http.Request, apiUser) {
 }
 
 func (s *Service) accountHolder(w http.ResponseWriter, r *http.Request, u apiUser) {
-	if strings.ToLower(r.PathValue("type")) != "msisdn" {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Only msisdn is supported.")
+	id := r.PathValue("id")
+	kind := r.PathValue("type")
+	switch {
+	case (kind == "msisdn" || kind == "email" || kind == "party_code") && strings.HasPrefix(id, "+"):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case kind == "msisdn":
+		if strings.Trim(id, "0123456789") != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+	case kind == "email" || kind == "party_code":
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	default:
+		// The firewall in front of MTN's API lets only these lower-case types through.
+		gatewayRejected(w)
 		return
 	}
 	if u.Environment == Sandbox {

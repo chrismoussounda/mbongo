@@ -13,6 +13,7 @@ import (
 var (
 	ErrCurrency = errors.New("money: unknown currency")
 	ErrAmount   = errors.New("money: invalid amount")
+	ErrTooLarge = errors.New("money: amount too large")
 )
 
 // decimals per currency, from ISO 4217. Central African and West African francs have none.
@@ -43,7 +44,7 @@ func Parse(s, currency string) (int64, error) {
 	}
 	n, err := strconv.ParseInt(whole+frac+strings.Repeat("0", d-len(frac)), 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %q", ErrAmount, s)
+		return 0, fmt.Errorf("%w: %w: %q", ErrAmount, ErrTooLarge, s)
 	}
 	return n, nil
 }

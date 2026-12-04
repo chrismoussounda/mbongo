@@ -109,8 +109,15 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range headers {
-		req.Header.Set(k, v)
+		if v == noHeader {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -192,9 +199,15 @@ func pay(phone, amount, currency string) map[string]any {
 		"payerMessage": "Commande 7", "payeeNote": "Merci"}
 }
 
+// noHeader as a header's value leaves out a header the helpers would send.
+const noHeader = "\x00"
+
 func (m *merchant) requestToPay(ref string, body any, extra map[string]string) answer {
-	return m.e.call(http.MethodPost, "/collection/v1_0/requesttopay",
-		m.headers(map[string]string{"X-Reference-Id": ref, "X-Callback-Url": extra["X-Callback-Url"]}), body)
+	h := m.headers(map[string]string{"X-Reference-Id": ref})
+	for k, v := range extra {
+		h[k] = v
+	}
+	return m.e.call(http.MethodPost, "/collection/v1_0/requesttopay", h, body)
 }
 
 func (m *merchant) status(ref string) answer {
@@ -273,7 +286,7 @@ func TestTokenRefusals(t *testing.T) {
 	m := e.merchant("sandbox")
 
 	wrong := *m
-	wrong.key = "wrong"
+	wrong.key = strings.Repeat("0", 32)
 	if a := wrong.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("wrong key: %d %v", a.status, a.body)
 	}
@@ -406,6 +419,12 @@ func TestCallsWithoutTargetEnvironment(t *testing.T) {
 			t.Errorf("%s balance: %d %v", m.product, a.status, a.body)
 		}
 	}
+	for _, ref := range []string{"nope", strings.ToUpper(ref1)} {
+		a := e.call(http.MethodGet, "/collection/v1_0/requesttopay/"+ref, without(c, ref1), nil)
+		if a.status != 400 || a.body != nil {
+			t.Errorf("status of %s: %d %v", ref, a.status, a.body)
+		}
+	}
 }
 
 func TestCallsWithAnEmptyTargetEnvironment(t *testing.T) {
@@ -445,7 +464,7 @@ func TestSandboxPaymentSucceeds(t *testing.T) {
 		t.Fatalf("request: %d %v", a.status, a.body)
 	}
 	s := m.status(ref1)
-	if s.status != 200 || s.body["status"] != "SUCCESSFUL" || s.body["amount"] != "25.50" ||
+	if s.status != 200 || s.body["status"] != "SUCCESSFUL" || s.body["amount"] != "25.5" ||
 		s.body["externalId"] != "order-7" || s.body["financialTransactionId"] == nil || s.body["reason"] != nil {
 		t.Fatalf("status: %v", s.body)
 	}
@@ -519,11 +538,15 @@ func TestRequestToPayValidation(t *testing.T) {
 		{"callback not a URL", ref1, pay("46733123453", "10", "EUR"), "nope", 500, ""},
 		{"body over 64 KiB", ref1, map[string]any{"amount": "10", "currency": "EUR", "externalId": strings.Repeat("x", 70_000),
 			"payer": map[string]string{"partyIdType": "MSISDN", "partyId": "46733123453"}}, "", 400, "VALIDATION_ERROR"},
-		{"email payer", ref1, map[string]any{"amount": "10", "currency": "EUR",
+		{"email payer", ref1, map[string]any{"amount": "10", "currency": "EUR", "externalId": "x",
 			"payer": map[string]string{"partyIdType": "EMAIL", "partyId": "46733123453"}}, "", 400, ""},
 	}
 	for _, c := range cases {
-		a := m.requestToPay(c.ref, c.body, map[string]string{"X-Callback-Url": c.callback})
+		var extra map[string]string
+		if c.callback != "" {
+			extra = map[string]string{"X-Callback-Url": c.callback}
+		}
+		a := m.requestToPay(c.ref, c.body, extra)
 		if code, _ := a.body["code"].(string); a.status != c.status || code != c.code {
 			t.Errorf("%s: %d %v", c.name, a.status, a.body)
 		}
