@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,10 +83,17 @@ var (
 )
 
 // plainDecimal writes an amount as MTN's sandbox echoes it: 1e2, 0100 and 100.00 all become 100.
+// It writes every decimal the amount has, so one past the currency's limit is refused, not rounded away.
 func plainDecimal(s string) string {
 	r, _ := new(big.Rat).SetString(s)
-	out := r.FloatString(100)
-	return strings.TrimSuffix(strings.TrimRight(out, "0"), ".")
+	mantissa, exp, _ := strings.Cut(strings.ToLower(s), "e")
+	_, frac, _ := strings.Cut(mantissa, ".")
+	shift, _ := strconv.Atoi(exp)
+	places := max(len(frac)-shift, 0)
+	if places == 0 {
+		return r.FloatString(0)
+	}
+	return strings.TrimSuffix(strings.TrimRight(r.FloatString(places), "0"), ".")
 }
 
 // congoNumber is an MTN Congo line in the form the API takes: 242, then 06 and seven digits.

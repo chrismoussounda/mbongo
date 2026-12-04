@@ -353,3 +353,12 @@ func TestATokenCallWithCredentialsThatAreNotBase64(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAmountWithMoreThanAHundredDecimalsIsNotRounded(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	a := c.requestToPay(ref1, pay("46733123453", "1."+strings.Repeat("0", 100)+"1", "EUR"), nil)
+	if a.status != 400 || a.body["message"] != "amount has more decimals than the currency." {
+		t.Errorf("%d %v", a.status, a.body)
+	}
+}
