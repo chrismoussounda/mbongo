@@ -362,3 +362,17 @@ func TestAnAmountWithMoreThanAHundredDecimalsIsNotRounded(t *testing.T) {
 		t.Errorf("%d %v", a.status, a.body)
 	}
 }
+
+func TestAnAmountWithAThreeDigitExponentIsANumber(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	for i, tc := range []struct {
+		amount string
+		status int
+	}{{"1e100", 400}, {"1E+100", 400}, {"1e999", 500}} {
+		a := c.requestToPay([]string{ref1, ref2, ref3}[i], pay("46733123453", tc.amount, "EUR"), nil)
+		if a.status != tc.status || (tc.status == 400 && a.body["message"] != "amount is too large.") {
+			t.Errorf("%s: %d %v", tc.amount, a.status, a.body)
+		}
+	}
+}

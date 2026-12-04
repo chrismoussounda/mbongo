@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math"
 	"math/big"
 	"mime"
 	"net/http"
@@ -79,8 +80,14 @@ type paymentBody struct {
 var (
 	digitsOnly = regexp.MustCompile(`^[0-9]{6,15}$`)
 	// The exponent is kept short so a huge one can't make the amount costly to expand.
-	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
+	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,3})?$`)
 )
+
+// beyondDouble tells an amount MTN's sandbox can't read as a double, such as 1e999, which it answers with a 500.
+func beyondDouble(s string) bool {
+	r, _ := new(big.Rat).SetString(s)
+	return r.Abs(r).Cmp(new(big.Rat).SetFloat64(math.MaxFloat64)) > 0
+}
 
 // plainDecimal writes an amount as MTN's sandbox echoes it: 1e2, 0100 and 100.00 all become 100.
 // It writes every decimal the amount has, so one past the currency's limit is refused, not rounded away.
@@ -180,7 +187,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		w.WriteHeader(http.StatusBadRequest)
 		return request{}, 0, false
 	}
-	if !decimalNumber.MatchString(string(*p.Amount)) {
+	if !decimalNumber.MatchString(string(*p.Amount)) || beyondDouble(string(*p.Amount)) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return request{}, 0, false
 	}

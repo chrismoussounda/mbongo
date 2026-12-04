@@ -102,7 +102,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Amount echoed by a status call | its shortest form: `1e2`, `0100` and `100.00` come back as `100`, `1.50` as `1.5` | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
 | Amount with more decimals than the currency however many, such as a `1.` followed by a hundred zeros and a `1` | 400 `VALIDATION_ERROR` "amount has more decimals than the currency.", never rounded away | assumed |
-| Amount too large for 64 bits of the currency's smallest unit, such as `1e30` | 400 `VALIDATION_ERROR` "amount is too large."; MTN's sandbox takes it, Mbongo's ledger can't hold it | sandbox |
+| Amount too large for 64 bits of the currency's smallest unit, such as `1e30`, `1e100` or `1E+100` | 400 `VALIDATION_ERROR` "amount is too large."; MTN's sandbox takes it, Mbongo's ledger can't hold it | sandbox |
+| Amount beyond what a double holds, such as `1e999` | 500, empty body | sandbox |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:
 `LOW_BALANCE_OR_PAYEE_LIMIT_REACHED_OR_NOT_ALLOWED`, sdk), `APPROVAL_REJECTED`, `EXPIRED`,
