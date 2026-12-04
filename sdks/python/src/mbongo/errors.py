@@ -8,8 +8,9 @@ from ._core import Answer, get, text_of
 class MtnError(Exception):
     """An answer from MTN that is not a success. ``code`` is MTN's own code when it sent one."""
 
-    def __init__(self, answer: Answer, what: str) -> None:
+    def __init__(self, answer: Answer, what: str, *, never_sent: bool = False) -> None:
         self.status = answer.status
+        self._never_sent = never_sent
         self.code: str | None = text_of(get(answer.body, "code")) or text_of(get(answer.body, "error"))
         self.body: Any = answer.body
         message = text_of(get(answer.body, "message")) or answer.text[:200]
@@ -21,9 +22,9 @@ class MtnError(Exception):
 
     @property
     def outcome_unknown(self) -> bool:
-        """True when the call may have reached MTN: a 5xx. Ask the status with the same reference instead
-        of sending it again under a new one."""
-        return self.status >= 500
+        """True when the call may have reached MTN: a 5xx, except from the token call, which comes before
+        anything is sent. Ask the status with the same reference instead of sending it again under a new one."""
+        return not self._never_sent and self.status >= 500
 
 
 class MtnDuplicateError(MtnError):

@@ -140,10 +140,17 @@ class TestRequestToPay:
             mtn(f, collection=KEYS).collection.request_to_pay(1, "1", "a", reference_id="r9")
         assert e.value.reference_id == "r9"
 
-    def test_hands_back_the_reference_when_the_token_call_got_no_answer(self) -> None:
+    def test_lets_a_lost_token_call_through_as_nothing_was_sent(self) -> None:
         f = Fake([lost])
-        with pytest.raises(MtnNoAnswerError):
+        with pytest.raises(httpx.ConnectError):
             mtn(f, collection=KEYS).collection.request_to_pay(1, "1", "a")
+        assert len(f.seen) == 1
+
+    def test_does_not_mark_a_token_5xx_as_an_unknown_outcome(self) -> None:
+        f = Fake([reply(500, {"error": "login_failed"})])
+        with pytest.raises(MtnError) as e:
+            mtn(f, collection=KEYS).collection.request_to_pay(1, "1", "a")
+        assert (e.value.status, e.value.outcome_unknown) == (500, False)
 
     def test_marks_a_5xx_as_an_unknown_outcome(self) -> None:
         f = Fake([TOKEN, reply(500, {"code": "INTERNAL_PROCESSING_ERROR", "message": "x"})])

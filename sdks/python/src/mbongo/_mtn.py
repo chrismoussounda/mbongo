@@ -156,7 +156,7 @@ class ProductCore:
         )
         value = get(a.body, "access_token")
         if a.status != 200 or not isinstance(value, str):
-            raise MtnError(a, f"{self.product} token")
+            raise MtnError(a, f"{self.product} token", never_sent=True)
         try:
             seconds = float(get(a.body, "expires_in")) or 3600.0
         except (TypeError, ValueError):
@@ -164,23 +164,36 @@ class ProductCore:
         self._token = (value, time.monotonic() + max(0.0, seconds - RENEW_BEFORE))
         return value
 
-    def call(self, method: str, path: str, extra: dict[str, str] | None = None, body: Any = None) -> Step[Answer]:
-        """Calls with a token, and asks a new one once if MTN says the token is no longer good."""
+    def call(
+        self,
+        method: str,
+        path: str,
+        extra: dict[str, str] | None = None,
+        body: Any = None,
+        reference_id: str | None = None,
+    ) -> Step[Answer]:
+        """Calls with a token, and asks a new one once if MTN says the token is no longer good. With
+        ``reference_id``, a call that got no answer raises ``MtnNoAnswerError``; a token call never does."""
         attempt = 0
         while True:
             token = yield from self._fresh_token()
-            a = yield from raw(
-                self.cfg,
-                method,
-                path,
-                {
-                    "Authorization": f"Bearer {token}",
-                    "Ocp-Apim-Subscription-Key": self.keys.subscription_key,
-                    "X-Target-Environment": self.cfg.target_environment,
-                    **(extra or {}),
-                },
-                body,
-            )
+            try:
+                a = yield from raw(
+                    self.cfg,
+                    method,
+                    path,
+                    {
+                        "Authorization": f"Bearer {token}",
+                        "Ocp-Apim-Subscription-Key": self.keys.subscription_key,
+                        "X-Target-Environment": self.cfg.target_environment,
+                        **(extra or {}),
+                    },
+                    body,
+                )
+            except httpx.RequestError as e:
+                if reference_id is None:
+                    raise
+                raise MtnNoAnswerError(reference_id) from e
             # A 401 with statusCode in its body is a wrong subscription key: a new token would not help.
             if a.status != 401 or attempt > 0 or get(a.body, "statusCode") == 401:
                 return a
@@ -200,10 +213,7 @@ class ProductCore:
         cb = callback_url or self.cfg.callback_url
         if cb:
             headers["X-Callback-Url"] = cb
-        try:
-            a = yield from self.call("POST", path, headers, body)
-        except httpx.RequestError as e:
-            raise MtnNoAnswerError(ref) from e
+        a = yield from self.call("POST", path, headers, body, ref)
         if a.status == 202:
             return ref
         if a.status == 409:

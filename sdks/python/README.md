@@ -113,6 +113,8 @@ new reference can charge or pay twice. The SDK makes a UUID v4 reference for eac
   some refusals with a 500, such as `INVALID_CURRENCY`.
 - `MtnDuplicateError` (409): the reference was used before, so the payment exists. Ask its status.
 - Any other `MtnError` (4xx): MTN refused the call. `status`, `code` and `body` say why.
+- A failed token call comes before the payment is sent: an `MtnError` with `outcome_unknown` false, or the
+  httpx error when no answer came. Sending again is safe.
 
 `external_id` is your own id. MTN does not refuse a repeat of it, so it does not protect you against double payments.
 
