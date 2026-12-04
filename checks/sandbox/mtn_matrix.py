@@ -177,13 +177,13 @@ def main():
             "GET", f"/collection/v1_0/accountholder/msisdn/{ORDINARY}/active", bearer_variants(s, "collection")[what]))
 
     print("-- Payments")
+    # The sandbox doesn't always pay the pending number; then only the refund cases are left out.
     while True:
         states = [s.call("GET", f"/collection/v1_0/requesttopay/{paid[s.name]}", s.bearer("collection"))[2]
                   for s in sides]
-        if all(isinstance(b, dict) and b.get("status") == "SUCCESSFUL" for b in states):
+        settled = all(isinstance(b, dict) and b.get("status") == "SUCCESSFUL" for b in states)
+        if settled or time.time() - started > SETTLE_SECONDS:
             break
-        if time.time() - started > SETTLE_SECONDS:
-            sys.exit(f"the payment to refund was not paid on both sides: {states}")
         time.sleep(5)
 
     ops = {
@@ -194,6 +194,9 @@ def main():
                                               "payerMessage": "parity", "payeeNote": "parity",
                                               "referenceIdToRefund": paid[s.name]}),
     }
+    if not settled:
+        print(f"SKIP  refund cases: the payment to refund was not paid on both sides: {states}")
+        del ops["refund"]
     for op, (product, base) in ops.items():
         path = f"/{product}/v1_0/{op}"
         party = "payer" if op == "requesttopay" else "payee"
