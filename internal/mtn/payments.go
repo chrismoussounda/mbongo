@@ -81,11 +81,8 @@ var (
 	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
 )
 
-// plainDecimal writes an amount such as 1e2 without its exponent.
+// plainDecimal writes an amount as MTN's sandbox echoes it: 1e2, 0100 and 100.00 all become 100.
 func plainDecimal(s string) string {
-	if !strings.ContainsAny(s, "eE") {
-		return s
-	}
 	r, _ := new(big.Rat).SetString(s)
 	out := r.FloatString(100)
 	return strings.TrimSuffix(strings.TrimRight(out, "0"), ".")
@@ -209,7 +206,7 @@ func (s *Service) readRequest(w http.ResponseWriter, r *http.Request, u apiUser,
 		}
 	}
 	req := request{APIUser: u.ID, ReferenceID: ref, Product: op.product, Operation: op.name,
-		Amount: string(*p.Amount), Currency: string(p.Currency), ExternalID: string(*p.ExternalID), PayerMessage: string(p.PayerMessage),
+		Amount: plain, Currency: string(p.Currency), ExternalID: string(*p.ExternalID), PayerMessage: string(p.PayerMessage),
 		PayeeNote: string(p.PayeeNote), CallbackURL: callback}
 	if op == opRefund {
 		if !isUUID(string(p.ReferenceIDToRefund)) {
@@ -266,7 +263,7 @@ func (s *Service) checkRefund(w http.ResponseWriter, r *http.Request, u apiUser,
 		s.internal(w, err)
 		return 0, false
 	}
-	paid, err := money.Parse(plainDecimal(original.Amount), original.Currency)
+	paid, err := money.Parse(original.Amount, original.Currency)
 	if err != nil {
 		s.internal(w, err)
 		return 0, false

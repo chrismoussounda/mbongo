@@ -98,6 +98,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | A JSON number for `amount`, `externalId`, `payerMessage`, `payeeNote`, `partyId` or `providerCallbackHost` | taken as the text of the number | sandbox |
 | Amount zero or negative | 400, empty body | sandbox |
 | Amount with an exponent, such as `1e2` | taken as 100 | sandbox |
+| Amount echoed by a status call | its shortest form: `1e2`, `0100` and `100.00` come back as `100`, `1.50` as `1.5` | sandbox |
 | Amount with more decimals than the currency (MTN's sandbox takes `1.555` EUR) | 400 `VALIDATION_ERROR` | docs (code), assumed (limit) |
 
 Failure reasons in a FAILED status: `PAYER_NOT_FOUND`, `NOT_ENOUGH_FUNDS` (Congo:

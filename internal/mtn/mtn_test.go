@@ -457,7 +457,7 @@ func TestSandboxPaymentSucceeds(t *testing.T) {
 		t.Fatalf("request: %d %v", a.status, a.body)
 	}
 	s := m.status(ref1)
-	if s.status != 200 || s.body["status"] != "SUCCESSFUL" || s.body["amount"] != "25.50" ||
+	if s.status != 200 || s.body["status"] != "SUCCESSFUL" || s.body["amount"] != "25.5" ||
 		s.body["externalId"] != "order-7" || s.body["financialTransactionId"] == nil || s.body["reason"] != nil {
 		t.Fatalf("status: %v", s.body)
 	}

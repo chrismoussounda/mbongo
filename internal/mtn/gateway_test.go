@@ -165,6 +165,20 @@ func TestAnAmountWithAnExponentIsTaken(t *testing.T) {
 	}
 }
 
+func TestTheStatusEchoesTheAmountInItsShortestForm(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	refs := []string{ref1, ref2, ref3, "2b6f0c1e-8d4a-4f3b-9e7c-1a2b3c4d5e6f"}
+	for i, tc := range []struct{ sent, echoed string }{{"1e2", "100"}, {"0100", "100"}, {"1.50", "1.5"}, {"1.5e1", "15"}} {
+		if a := c.requestToPay(refs[i], pay("46733123453", tc.sent, "EUR"), nil); a.status != 202 {
+			t.Fatalf("%s: %d %v", tc.sent, a.status, a.body)
+		}
+		if got := c.status(refs[i]).body["amount"]; got != tc.echoed {
+			t.Errorf("%s echoed as %v, want %s", tc.sent, got, tc.echoed)
+		}
+	}
+}
+
 func TestACurrencyThatIsNotISO4217IsRefused(t *testing.T) {
 	e := setup(t)
 	c := e.merchant("sandbox")
