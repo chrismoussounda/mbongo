@@ -1,6 +1,7 @@
 package mtn_test
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"strings"
@@ -374,5 +375,18 @@ func TestAnAmountWithAThreeDigitExponentIsANumber(t *testing.T) {
 		if a.status != tc.status || (tc.status == 400 && a.body["message"] != "amount is too large.") {
 			t.Errorf("%s: %d %v", tc.amount, a.status, a.body)
 		}
+	}
+}
+
+func TestATokenCallReadsBase64WithoutPadding(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	odd := "Basic dXNlcjpwYXM"
+	if a := m.tokenWith(&odd); a.status != 500 || a.body["error"] != "login_failed" {
+		t.Errorf("user:pas: %d %q %v", a.status, a.ctype, a.body)
+	}
+	good := "Basic " + base64.RawStdEncoding.EncodeToString([]byte(m.user+":"+m.key))
+	if a := m.tokenWith(&good); a.status != 200 || a.body["access_token"] == nil {
+		t.Errorf("own login: %d %q %v", a.status, a.ctype, a.body)
 	}
 }

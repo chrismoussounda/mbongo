@@ -17,7 +17,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
 			return
 		}
-		id, secret, ok := r.BasicAuth()
+		id, secret, ok := basicAuth(r)
 		scheme, creds, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if strings.EqualFold(scheme, "Basic") && !ok && !isBase64(creds) {
 			// The firewall in front of MTN's API stops credentials that aren't base64.
@@ -52,7 +52,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 func (s *Service) caller(r *http.Request, _ []byte) string {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/token/"):
-		id, _, _ := r.BasicAuth()
+		id, _, _ := basicAuth(r)
 		return id
 	case strings.HasPrefix(r.URL.Path, "/v1_0/apiuser"):
 		if id := r.PathValue("id"); id != "" {
@@ -133,8 +133,31 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 }
 
 func isBase64(s string) bool {
-	_, err := base64.StdEncoding.DecodeString(s)
+	_, err := decodeBase64(s)
 	return err == nil
+}
+
+// decodeBase64 also takes base64 without its = padding, as MTN's sandbox does.
+func decodeBase64(s string) ([]byte, error) {
+	if b, err := base64.StdEncoding.DecodeString(s); err == nil {
+		return b, nil
+	}
+	return base64.RawStdEncoding.DecodeString(s)
+}
+
+func basicAuth(r *http.Request) (id, secret string, ok bool) {
+	if id, secret, ok = r.BasicAuth(); ok {
+		return id, secret, true
+	}
+	scheme, creds, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Basic") {
+		return "", "", false
+	}
+	b, err := decodeBase64(creds)
+	if err != nil {
+		return "", "", false
+	}
+	return strings.Cut(string(b), ":")
 }
 
 // mtnEnvironments are the X-Target-Environment values MTN's docs list.
