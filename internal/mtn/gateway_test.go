@@ -409,3 +409,16 @@ func TestATokenCallWithAKeyNotShapedLikeOneFailsTheLogin(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAmountADoubleCannotHoldIsCheckedAfterItsSign(t *testing.T) {
+	e := setup(t)
+	c := e.merchant("sandbox")
+	for i, tc := range []struct {
+		amount string
+		status int
+	}{{"-1e999", 400}, {"1e-999", 500}, {"0e999", 400}} {
+		if a := c.requestToPay([]string{ref1, ref2, ref3}[i], pay("46733123453", tc.amount, "EUR"), nil); a.status != tc.status || a.body != nil {
+			t.Errorf("%s: %d %v", tc.amount, a.status, a.body)
+		}
+	}
+}

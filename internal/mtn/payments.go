@@ -83,10 +83,12 @@ var (
 	decimalNumber = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]{1,3})?$`)
 )
 
-// beyondDouble tells an amount MTN's sandbox can't read as a double, such as 1e999, which it answers with a 500.
+// beyondDouble tells a positive amount MTN's sandbox can't read as a double, too large like 1e999 or too
+// small like 1e-999, which it answers with a 500; a negative one gets its 400 first.
 func beyondDouble(s string) bool {
 	r, _ := new(big.Rat).SetString(s)
-	return r.Abs(r).Cmp(new(big.Rat).SetFloat64(math.MaxFloat64)) > 0
+	f, _ := r.Float64()
+	return r.Sign() > 0 && (math.IsInf(f, 1) || f == 0)
 }
 
 // plainDecimal writes an amount as MTN's sandbox echoes it: 1e2, 0100 and 100.00 all become 100.
