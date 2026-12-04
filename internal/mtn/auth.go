@@ -3,6 +3,7 @@ package mtn
 import (
 	"encoding/base64"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -29,7 +30,7 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			return
 		}
 		// MTN's sandbox refuses a well-formed login with 401 and fails one it can't even look up with 500.
-		if !isUUID(strings.ToLower(id)) || secret == "" {
+		if !isUUID(strings.ToLower(id)) || !apiKeyShape.MatchString(secret) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login_failed"})
 			return
 		}
@@ -131,6 +132,9 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 		next(w, r, u)
 	}
 }
+
+// apiKeyShape is the only key MTN's sandbox looks up; any other one fails the login before the check.
+var apiKeyShape = regexp.MustCompile(`^[a-z0-9]{32}$`)
 
 func isBase64(s string) bool {
 	_, err := decodeBase64(s)

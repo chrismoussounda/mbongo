@@ -286,7 +286,7 @@ func TestTokenRefusals(t *testing.T) {
 	m := e.merchant("sandbox")
 
 	wrong := *m
-	wrong.key = "wrong"
+	wrong.key = strings.Repeat("0", 32)
 	if a := wrong.token(); a.status != 401 || a.body["error"] != "invalid_client" {
 		t.Fatalf("wrong key: %d %v", a.status, a.body)
 	}

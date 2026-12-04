@@ -390,3 +390,22 @@ func TestATokenCallReadsBase64WithoutPadding(t *testing.T) {
 		t.Errorf("own login: %d %q %v", a.status, a.ctype, a.body)
 	}
 }
+
+func TestATokenCallWithAKeyNotShapedLikeOneFailsTheLogin(t *testing.T) {
+	e := setup(t)
+	m := e.merchant("sandbox")
+	for _, key := range []string{"0", strings.Repeat("0", 31), strings.Repeat("0", 33), strings.ToUpper(m.key), m.key + "0", strings.Repeat("a", 31) + "-"} {
+		odd := *m
+		odd.key = key
+		if a := odd.token(); a.status != 500 || a.body["error"] != "login_failed" {
+			t.Errorf("key %q: %d %v", key, a.status, a.body)
+		}
+	}
+	for _, key := range []string{strings.Repeat("0", 32), strings.Repeat("z", 32)} {
+		odd := *m
+		odd.key = key
+		if a := odd.token(); a.status != 401 || a.body["error"] != "invalid_client" {
+			t.Errorf("key %q: %d %v", key, a.status, a.body)
+		}
+	}
+}

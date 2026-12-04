@@ -57,8 +57,8 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | --- | --- | --- |
 | Wrong or empty subscription key | 401, Azure API Management body `{"statusCode":401,"message":"Access denied due to invalid subscription key. ..."}` | sandbox |
 | Missing subscription key, on any call | 401, same body with "Access denied due to missing subscription key. ..." | sandbox |
-| Wrong API key, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
-| Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
+| Wrong API key of 32 lower-case letters or digits, or unknown API user, on the token call | 401 `{"error":"invalid_client"}` | sandbox |
+| API key that is not 32 lower-case letters or digits (empty, 31 or 33 long, upper case, with `-`), or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing or wrong token | 401, empty body | sandbox |
 | `Authorization` sent but not `Bearer <token>` (empty, Basic, `Bearer` alone) | 400, empty body | sandbox |
 | `bearer <token>` in lower case | 400, empty body; MTN's sandbox is not steady here: status and account holder calls take it, balance and transfer refuse it, a payment did both | sandbox |
