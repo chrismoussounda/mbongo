@@ -266,7 +266,7 @@ func (s *Service) checkRefund(w http.ResponseWriter, r *http.Request, u apiUser,
 		s.internal(w, err)
 		return 0, false
 	}
-	paid, err := money.Parse(original.Amount, original.Currency)
+	paid, err := money.Parse(plainDecimal(original.Amount), original.Currency)
 	if err != nil {
 		s.internal(w, err)
 		return 0, false

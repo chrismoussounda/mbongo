@@ -159,6 +159,10 @@ func TestAnAmountWithAnExponentIsTaken(t *testing.T) {
 	if acct.Balance != 100_00 {
 		t.Errorf("1e2 EUR paid %d cents", acct.Balance)
 	}
+	d := e.user("disbursement", "sandbox")
+	if a := d.post("refund", ref2, refund(ref1, "100")); a.status != 202 {
+		t.Errorf("refund of a 1e2 payment: %d %v", a.status, a.body)
+	}
 }
 
 func TestACurrencyThatIsNotISO4217IsRefused(t *testing.T) {
