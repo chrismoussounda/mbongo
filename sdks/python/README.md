@@ -142,6 +142,62 @@ confirmed = mtn.collection.get_status(cb.reference_id)
 
 Callbacks can arrive late, twice or not at all, so keep polling for payments still pending.
 
+## Testing with Mbongo: `mbongo.testing`
+
+`mbongo.testing` drives Mbongo itself: keys, customer wallets, the customer's answer, faults and the report of
+your integration's mistakes. It works in mock mode only. Start Mbongo with an admin token:
+
+```sh
+docker run --rm -p 8080:8080 -e MBONGO_ADMIN_TOKEN=dev-admin ghcr.io/chrismoussounda/mbongo:latest
+```
+
+```python
+from mbongo import Mtn
+from mbongo.testing import Mbongo
+
+mb = Mbongo("http://localhost:8080", "dev-admin")
+
+keys = mb.mtn.create_keys("collection", provider_callback_host="localhost")
+mb.create_customer("mtn", "242061234567", "XAF", balance=50_000)
+mb.report.start_run(operator="mtn", client=keys.api_user)
+
+mtn = Mtn("mock", base_url=mb.url, collection=keys)
+reference_id = mtn.collection.request_to_pay(1500, "242061234567", "o-1")
+
+mb.mtn.approve(keys.api_user, reference_id)  # the customer approves; or mb.mtn.refuse(...)
+mtn.collection.wait_for(reference_id)  # SUCCESSFUL
+
+# Raises a ReportError (an AssertionError) listing your integration's mistakes, such as a
+# payment whose status was never asked or a retry under a new reference.
+mb.report.expect_clean(operator="mtn", client=keys.api_user)
+```
+
+`AsyncMbongo` is the same, awaited.
+
+### pytest
+
+Installing the package adds a `mbongo` fixture: an `Mbongo` built from `MBONGO_URL` and `MBONGO_ADMIN_TOKEN`.
+A test that asks for it is skipped when either is unset.
+
+```python
+def test_checkout(mbongo):
+    keys = mbongo.mtn.create_keys("collection")
+    ...
+    mbongo.report.expect_clean(operator="mtn", client=keys.api_user)
+```
+
+### Faults
+
+```python
+# The next request to pay is made, but its answer is lost: request_to_pay raises MtnNoAnswerError.
+mb.faults.add("mtn", "answer_lost", client=keys.api_user, operation="requesttopay")
+```
+
+Faults: `answer_lost`, `error_after_money`, `slow`, `rate_limited`, `maintenance`, `token_revoked`, `stuck`,
+`ambiguous`, `callback_never`, `callback_twice`, `callback_late`, `callback_before_answer`, described in
+[docs/faults.md](https://github.com/chrismoussounda/mbongo/blob/main/docs/faults.md). The full admin API is in
+[docs/openapi.json](https://github.com/chrismoussounda/mbongo/blob/main/docs/openapi.json).
+
 ## Going to sandbox, then live
 
 1. `Mtn("sandbox", ...)`, with the keys from [MTN's developer portal](https://momodeveloper.mtn.com) (an API user
@@ -158,7 +214,7 @@ Callbacks can arrive late, twice or not at all, so keep polling for payments sti
 pip install -e ".[dev]"
 ruff check . && ruff format --check .
 mypy
-pytest
+pytest   # unit tests; set MBONGO_URL and MBONGO_ADMIN_TOKEN to run the tests against a running Mbongo too
 ```
 
 ## License
