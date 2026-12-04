@@ -68,7 +68,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | `X-Target-Environment` missing, on a balance call | 500, empty body | sandbox |
 | `X-Target-Environment` sent empty, on any call | 400, empty body | sandbox |
 | `X-Target-Environment` none of MTN's environments (`foo`, `SANDBOX`), on any call | 400, empty body; another country such as `mtnuganda` gets `NOT_ALLOWED_TARGET_ENVIRONMENT` | sandbox, docs (list) |
-| `X-Reference-Id`, a status reference or an API user id in the path not a lower-case UUID | 400, empty body | sandbox |
+| `X-Reference-Id`, a status reference or an API user id in the path not a lower-case UUID | 400, empty body, whatever `X-Target-Environment` says | sandbox |
 | `X-Reference-Id` reused | 409 `RESOURCE_ALREADY_EXIST` | docs, sandbox |
 | `X-Reference-Id` missing, on `POST /v1_0/apiuser` | 500, empty body | sandbox |
 | `providerCallbackHost` missing, empty or null | 400, empty body | sandbox |

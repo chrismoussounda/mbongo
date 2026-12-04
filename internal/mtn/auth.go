@@ -112,6 +112,9 @@ func (s *Service) authorized(product string, next func(http.ResponseWriter, *htt
 			// MTN's sandbox refuses a name that is none of MTN's environments before looking anything up.
 			case env != "" && !mtnEnvironments[env]:
 				w.WriteHeader(http.StatusBadRequest)
+			// MTN's sandbox reads the reference before the environment.
+			case r.Method == http.MethodGet && r.PathValue("ref") != "" && !isUUID(r.PathValue("ref")):
+				w.WriteHeader(http.StatusBadRequest)
 			// MTN looks a payment up within the environment named, so from elsewhere it isn't there.
 			case r.Method == http.MethodGet && r.PathValue("ref") != "":
 				notFound(w)

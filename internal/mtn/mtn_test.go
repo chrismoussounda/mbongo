@@ -418,6 +418,12 @@ func TestCallsWithoutTargetEnvironment(t *testing.T) {
 			t.Errorf("%s balance: %d %v", m.product, a.status, a.body)
 		}
 	}
+	for _, ref := range []string{"nope", strings.ToUpper(ref1)} {
+		a := e.call(http.MethodGet, "/collection/v1_0/requesttopay/"+ref, without(c, ref1), nil)
+		if a.status != 400 || a.body != nil {
+			t.Errorf("status of %s: %d %v", ref, a.status, a.body)
+		}
+	}
 }
 
 func TestCallsWithAnEmptyTargetEnvironment(t *testing.T) {
