@@ -58,6 +58,49 @@ jobs:
           for i in $(seq 20); do curl -fsS "$MBONGO_URL/healthz" >/dev/null && break; sleep 1; done
           npm test || { cat "$RUNNER_TEMP/sdk-node.log"; exit 1; }
 
+  sdk-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.10", "3.14"]
+    defaults:
+      run:
+        working-directory: sdks/python
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: go build -o "$RUNNER_TEMP/mbongo" ./cmd/mbongo
+        working-directory: .
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - name: Build, then load both modules and the pytest plugin from the wheel
+        run: |
+          python -m build -o "$RUNNER_TEMP/dist"
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          "$RUNNER_TEMP/wheel-venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl pytest
+          mkdir "$RUNNER_TEMP/wheel-check" && cd "$RUNNER_TEMP/wheel-check"
+          "$RUNNER_TEMP/wheel-venv/bin/python" -c 'from mbongo import Mtn, AsyncMtn; from mbongo.testing import Mbongo, AsyncMbongo'
+          "$RUNNER_TEMP/wheel-venv/bin/pytest" --fixtures > fixtures.txt 2>&1 || { cat fixtures.txt; exit 1; }
+          grep -q "^mbongo " fixtures.txt || { cat fixtures.txt; exit 1; }
+      - name: Test against the Mbongo binary
+        env:
+          MBONGO_DB: ${{ runner.temp }}/sdk-python.db
+          MBONGO_ADDR: 127.0.0.1:8080
+          MBONGO_ADMIN_TOKEN: ci-admin
+          MBONGO_URL: http://127.0.0.1:8080
+        run: |
+          "$RUNNER_TEMP/mbongo" > "$RUNNER_TEMP/sdk-python.log" 2>&1 &
+          for i in $(seq 20); do curl -fsS "$MBONGO_URL/healthz" >/dev/null && break; sleep 1; done
+          pytest || { cat "$RUNNER_TEMP/sdk-python.log"; exit 1; }
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
