@@ -18,7 +18,8 @@ func (s *Service) issueToken(product string) http.HandlerFunc {
 			return
 		}
 		id, secret, ok := r.BasicAuth()
-		if creds, basic := strings.CutPrefix(r.Header.Get("Authorization"), "Basic "); basic && !ok && !isBase64(creds) {
+		scheme, creds, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if strings.EqualFold(scheme, "Basic") && !ok && !isBase64(creds) {
 			// The firewall in front of MTN's API stops credentials that aren't base64.
 			gatewayRejected(w)
 			return

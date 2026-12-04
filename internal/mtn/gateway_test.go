@@ -324,8 +324,9 @@ func TestAccountHolderPaths(t *testing.T) {
 func TestATokenCallWithCredentialsThatAreNotBase64(t *testing.T) {
 	e := setup(t)
 	m := e.merchant("sandbox")
-	auth := "Basic ***"
-	if a := m.tokenWith(&auth); a.status != 200 || a.ctype != "text/html; charset=utf-8" || a.body != nil {
-		t.Errorf("%d %q %v", a.status, a.ctype, a.body)
+	for _, auth := range []string{"Basic ***", "basic ***", "BASIC ***"} {
+		if a := m.tokenWith(&auth); a.status != 200 || a.ctype != "text/html; charset=utf-8" || a.body != nil {
+			t.Errorf("%s: %d %q %v", auth, a.status, a.ctype, a.body)
+		}
 	}
 }
