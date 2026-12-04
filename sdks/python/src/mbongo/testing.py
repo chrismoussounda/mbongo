@@ -39,7 +39,7 @@ class FaultRule:
     client: str | None = None
     operation: str | None = None
     phone: str | None = None
-    delay_seconds: int | None = None
+    delay_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -311,7 +311,7 @@ class _Api:
         operation: str | None,
         phone: str | None,
         times: int | None,
-        delay_seconds: int | None,
+        delay_seconds: float | None,
     ) -> Step[FaultRule]:
         b = yield from self.call(
             "POST",
@@ -465,7 +465,7 @@ class _MbongoFaults:
         operation: str | None = None,
         phone: str | None = None,
         times: int | None = None,
-        delay_seconds: int | None = None,
+        delay_seconds: float | None = None,
     ) -> FaultRule:
         """``times`` is 1 by default; 0 keeps the rule until removed."""
         return run_sync(self._c, self._api.add_rule(operator, fault, client, operation, phone, times, delay_seconds))
@@ -633,7 +633,7 @@ class _AsyncMbongoFaults:
         operation: str | None = None,
         phone: str | None = None,
         times: int | None = None,
-        delay_seconds: int | None = None,
+        delay_seconds: float | None = None,
     ) -> FaultRule:
         return await run_async(
             self._c, self._api.add_rule(operator, fault, client, operation, phone, times, delay_seconds)

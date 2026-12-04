@@ -173,8 +173,8 @@ def test_reports_mtns_own_error_for_a_payment_mbongo_refuses(mb: Mbongo, client:
 
 
 def test_lists_and_removes_fault_rules_and_runs(mb: Mbongo, client: Client) -> None:
-    rule = mb.faults.add("mtn", "slow", client=client.collection.api_user, times=0, delay_seconds=1)
-    assert (rule.times, rule.delay_seconds) == (0, 1)
+    rule = mb.faults.add("mtn", "slow", client=client.collection.api_user, times=0, delay_seconds=0.5)
+    assert (rule.times, rule.delay_seconds) == (0, 0.5)
     assert rule.id in [r.id for r in mb.faults.list()]
     mb.faults.remove(rule.id)
     assert rule.id not in [r.id for r in mb.faults.list()]
