@@ -136,3 +136,15 @@ func TestARefusedTokenNamesNoUser(t *testing.T) {
 		t.Fatalf("refused token %+v", c)
 	}
 }
+
+func TestTheReportReadsAnAmountInItsShortestForm(t *testing.T) {
+	e := setup(t)
+	m := e.merchant(mtn.Sandbox)
+	if a := m.requestToPay(ref1, pay("46733123453", "1e2", "EUR"), nil); a.status != 202 {
+		t.Fatalf("request to pay: %d", a.status)
+	}
+	calls, _ := e.recorded()
+	if pay := calls[len(calls)-1]; pay.Amount != "100" {
+		t.Errorf("amount %q", pay.Amount)
+	}
+}

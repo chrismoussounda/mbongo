@@ -67,6 +67,9 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	}
 	if p.Amount != nil {
 		c.Amount = string(*p.Amount)
+		if decimalNumber.MatchString(c.Amount) {
+			c.Amount = plainDecimal(c.Amount)
+		}
 	}
 	c.Phone = p.Payer.phone()
 	if c.Phone == "" {
