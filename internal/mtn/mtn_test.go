@@ -113,10 +113,11 @@ func (e *env) call(method, path string, headers map[string]string, body any) ans
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	if headers["Content-Type"] == noHeader {
-		req.Header.Del("Content-Type")
+		if v == noHeader {
+			req.Header.Del(k)
+		} else {
+			req.Header.Set(k, v)
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
