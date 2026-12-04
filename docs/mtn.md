@@ -61,6 +61,7 @@ Error bodies are `{"code", "message"}` (docs, sandbox).
 | Empty API key, or an API user that is not a UUID, on the token call | 500 `{"error":"login_failed"}` | sandbox |
 | Missing or wrong token | 401, empty body | sandbox |
 | `Authorization` sent but not `Bearer <token>` (empty, Basic, `Bearer` alone) | 400, empty body | sandbox |
+| `bearer <token>` in lower case | 400, empty body; MTN's sandbox is not steady here: status and account holder calls take it, balance and transfer refuse it, a payment did both | sandbox |
 | Expired or other-product token | 401, empty body; MTN's sandbox takes the other product's token, Mbongo keeps a token to its own product | assumed |
 | `X-Target-Environment` not the user's | 500 `NOT_ALLOWED_TARGET_ENVIRONMENT` | docs, sandbox |
 | `X-Target-Environment` missing or not the user's, on a status call | 404 `RESOURCE_NOT_FOUND` | sandbox |
