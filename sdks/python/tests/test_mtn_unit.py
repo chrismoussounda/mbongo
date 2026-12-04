@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import re
 
+import httpx
 import pytest
 from conftest import KEYS, TOKEN, Fake, lost, reply
 
@@ -132,6 +133,12 @@ class TestRequestToPay:
         with pytest.raises(MtnNoAnswerError) as e:
             mtn(f, collection=KEYS).collection.request_to_pay(1, "1", "a", reference_id="r9")
         assert (e.value.reference_id, e.value.outcome_unknown) == ("r9", True)
+
+    def test_hands_back_the_reference_when_the_answer_could_not_be_read(self) -> None:
+        f = Fake([TOKEN, lambda req: httpx.DecodingError("bad gzip", request=req)])
+        with pytest.raises(MtnNoAnswerError) as e:
+            mtn(f, collection=KEYS).collection.request_to_pay(1, "1", "a", reference_id="r9")
+        assert e.value.reference_id == "r9"
 
     def test_hands_back_the_reference_when_the_token_call_got_no_answer(self) -> None:
         f = Fake([lost])

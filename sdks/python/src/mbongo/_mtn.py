@@ -202,7 +202,7 @@ class ProductCore:
             headers["X-Callback-Url"] = cb
         try:
             a = yield from self.call("POST", path, headers, body)
-        except httpx.TransportError as e:
+        except httpx.RequestError as e:
             raise MtnNoAnswerError(ref) from e
         if a.status == 202:
             return ref
@@ -270,7 +270,7 @@ def create_api_user(
             {"Ocp-Apim-Subscription-Key": subscription_key, "X-Reference-Id": api_user},
             {"providerCallbackHost": provider_callback_host},
         )
-    except httpx.TransportError as e:
+    except httpx.RequestError as e:
         raise MtnNoAnswerError(api_user) from e
     if a.status == 409:
         raise MtnDuplicateError(a, "API user")

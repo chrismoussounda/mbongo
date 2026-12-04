@@ -31,7 +31,8 @@ class MtnDuplicateError(MtnError):
 
 
 class MtnNoAnswerError(Exception):
-    """No answer came back (timeout or network error). The payment may exist: ask its status."""
+    """No answer came back, or none that could be read (timeout, network or decoding error). The payment may
+    exist: ask its status."""
 
     def __init__(self, reference_id: str) -> None:
         super().__init__(f"no answer from MTN for {reference_id}; ask its status before trying again")

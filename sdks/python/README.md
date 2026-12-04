@@ -107,7 +107,7 @@ A request to pay or a payout can reach MTN even when its answer does not reach y
 new reference can charge or pay twice. The SDK makes a UUID v4 reference for each call unless you give
 `reference_id`:
 
-- `MtnNoAnswerError` (timeout or network error) or an `MtnError` with `outcome_unknown` (a 5xx): ask
+- `MtnNoAnswerError` (timeout, network error or an answer that could not be read) or an `MtnError` with `outcome_unknown` (a 5xx): ask
   `get_status` with the same reference. If MTN does not know it (404), send again **with the same
   `reference_id`**, never a new one. If that gets the same error again, stop: MTN refused the call. It answers
   some refusals with a 500, such as `INVALID_CURRENCY`.

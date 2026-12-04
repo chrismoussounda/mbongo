@@ -76,7 +76,7 @@ def run_sync(client: httpx.Client, gen: Step[T]) -> T:
             headers, content = _build(step)
             try:
                 res = client.request(step.method, step.url, headers=headers, content=content)
-            except httpx.TransportError as e:
+            except httpx.RequestError as e:
                 step = gen.throw(e)
                 continue
             step = gen.send(_answer(res.status_code, res.text))
@@ -95,7 +95,7 @@ async def run_async(client: httpx.AsyncClient, gen: Step[T]) -> T:
             headers, content = _build(step)
             try:
                 res = await client.request(step.method, step.url, headers=headers, content=content)
-            except httpx.TransportError as e:
+            except httpx.RequestError as e:
                 step = gen.throw(e)
                 continue
             step = gen.send(_answer(res.status_code, res.text))
