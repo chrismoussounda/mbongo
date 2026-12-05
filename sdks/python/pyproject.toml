@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "mbongo"
 version = "0.1.0"
-description = "MTN MoMo clients that run the same code against the Mbongo mock, MTN's sandbox and production"
+description = "MTN MoMo and Airtel Money Congo clients that run the same code against the Mbongo mock, the operators' sandboxes and production"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Christoffert Moussounda" }]
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.27", "anyio>=4"]
-keywords = ["mtn", "momo", "mobile-money", "congo", "payments", "mock", "testing"]
+keywords = ["mtn", "momo", "mobile-money", "airtel-money", "congo", "payments", "mock", "testing"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Framework :: Pytest",
