@@ -103,7 +103,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 0.6
 .ussd .message { color: var(--muted); font-style: italic; }
 .ussd .timer, .ussd .queue { font-size: 0.8rem; color: var(--muted); }
 .ussd .queue { margin: 0.6rem 0 0; }
-.buttons { display: flex; gap: 0.5rem; align-items: center; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 
 .home-bar { display: grid; place-items: center; padding: 0.35rem 0 0.5rem; }
 .home-bar a { display: grid; place-items: center; width: 8rem; height: 1rem; }

@@ -53,7 +53,7 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; colo
 .mode.lang { text-decoration: none; font-weight: 600; letter-spacing: 0.04em; }
 
 .content { flex: 1; width: 100%; max-width: var(--page); margin-inline: auto; padding: 2rem var(--gutter); }
-.content.narrow { display: grid; justify-items: center; align-content: start; }
+.content.narrow { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.5rem; box-shadow: var(--shadow); }
 .content.narrow > .card { width: 100%; }
 
@@ -74,7 +74,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 
 .footer { text-align: center; font-size: 0.8rem; color: var(--muted); padding: 1rem; }
 
-.home { display: grid; gap: 1.5rem; align-content: start; }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-content: start; }
 .hero { display: grid; justify-items: center; text-align: center; padding: 1.5rem 0 1rem; }
 .hero h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); margin: 0.5rem 0 0; letter-spacing: -0.02em; }
 .hero .tagline { margin: 0 0 1rem; color: var(--muted); }
@@ -82,7 +82,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .hero .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin: 1.5rem 0 1rem; }
 .hero .btn { text-decoration: none; padding: 0.6rem 1.2rem; }
 .hero .note { margin: 0; font-size: 0.9rem; border-left: 3px solid var(--amber); padding-left: 0.8rem; text-align: left; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.25rem; }
 .tile { display: block; color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); }
 .tile h2, .use h2 { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 0.4rem; }
@@ -93,6 +93,15 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .mode.account[aria-current="page"] { background: var(--nav-on-bg); border-color: transparent; }
 .account form { margin-top: 1rem; }
 .mode.gh { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
+.mode.account { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .topbar-in { justify-content: flex-end; gap: 0.25rem 0.5rem; padding-block: 0.5rem; }
+  .brand { margin-right: auto; }
+  .nav { order: 1; flex: 1 0 100%; margin-inline: -0.65rem; }
+  .mode.gh { padding-block: 0.4rem; }
+  .mode.gh span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mode.account { max-width: 8rem; }
+}
 
 .content.docs { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: start; }
 .docs-menu { position: sticky; top: 2rem; font-size: 0.9rem; margin-left: -0.65rem; }
@@ -127,6 +136,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .page-head h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
 .page-head p { margin: 0 0 0.4rem; max-width: 46rem; }
 .who { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
+.who button { white-space: nowrap; }
 .problem { margin: 0; padding: 0.7rem 1rem; border-radius: var(--r-sm); color: var(--bad); background: var(--bad-bg); }
 .ws { padding: 1.5rem 2rem; }
 .ws h2 { font-size: 1.15rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 0.3rem; }
@@ -139,9 +149,9 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .ws td, .ws th { white-space: nowrap; }
 .ws td code, .ws .key code { background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: normal; white-space: nowrap; }
 .ws .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
-.ws label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); flex: 1 1 14rem; }
+.ws label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); flex: 1 1 14rem; min-width: 0; }
 .ws label.wide { flex: 3 1 20rem; }
-.ws .row input { width: 100%; }
+.ws .row input, .ws .row select { width: 100%; min-width: 0; }
 .ws .row button { flex: none; }
 .ws ul { margin: 0; padding-left: 1.2rem; }
 .ws li { margin: 0.3rem 0; }
