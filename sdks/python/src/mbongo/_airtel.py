@@ -485,7 +485,7 @@ def raw_transaction(text: str) -> str | None:
         if c == '"':
             end = _string_end(text, i)
             j = _skip_space(text, end + 1)
-            # Keys are compared decoded, as json.loads reads them: "transaction" is a transaction key too.
+            # Keys are compared decoded, as json.loads reads them: "\u0074ransaction" is a transaction key too.
             if depth == 1 and text[j : j + 1] == ":" and _key_name(text[i : end + 1]) == "transaction":
                 if found is not None:
                     raise ValueError("the callback has two transaction fields")
