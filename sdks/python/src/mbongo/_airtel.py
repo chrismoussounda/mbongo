@@ -108,8 +108,11 @@ def config(
 
 
 def airtel_number(phone: str) -> str:
-    """Takes off spaces, signs and the 242 or 00242 country code: Airtel Congo wants the national number."""
+    """Takes off spaces, signs and the 242 or 00242 country code: Airtel Congo wants the national number. Raises
+    ``ValueError`` when there are no digits."""
     digits = re.sub(r"\D", "", phone)
+    if not digits:
+        raise ValueError(f"phone has no digits: {phone!r}")
     if len(digits) == 14 and digits.startswith("00242"):
         return digits[5:]
     return digits[3:] if len(digits) == 12 and digits.startswith("242") else digits

@@ -116,12 +116,22 @@ class TestModesAndNumbers:
         a = Airtel("live", client_id="id", client_secret="s3cret", pin="9876")
         assert "s3cret" not in repr(a._core.cfg) and "9876" not in repr(a._core.cfg)
 
-    def test_sends_national_numbers_without_242(self) -> None:
+    def test_sends_national_numbers_without_242_and_refuses_one_without_digits(self) -> None:
         assert airtel_number("+242 05 123 4567") == "051234567"
         assert airtel_number("242051234567") == "051234567"
         assert airtel_number("051234567") == "051234567"
         assert airtel_number("00242 05 123 4567") == "051234567"
         assert airtel_number("+242051234567") == "051234567"
+        f = Fake([])
+        for call in (
+            lambda: airtel_number(" + "),
+            lambda: airtel(f).collect(1, "", "r"),
+            lambda: airtel(f).get_user("n/a"),
+            lambda: airtel(f).cash_out(1, "-", "r"),
+        ):
+            with pytest.raises(ValueError, match="no digits"):
+                call()
+        assert f.seen == []
 
 
 class TestCollection:
