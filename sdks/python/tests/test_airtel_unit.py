@@ -222,6 +222,14 @@ class TestStatus:
         assert airtel(f).get_payment("o 1") == AirtelStatus("o1", "TS", "MP1", "success", "DP00800001001")
         assert (f.seen[1].method, str(f.seen[1].url)) == ("GET", "http://m/standard/v1/payments/o%201")
 
+    def test_reads_numeric_ids_as_text(self) -> None:
+        tx = {"id": 42, "status": "TS", "airtel_money_id": 7001}
+        f = Fake([TOKEN, env({"transaction": tx}, "DP00800001001")])
+        s = airtel(f).get_payment("o1")
+        assert (s.id, s.airtel_money_id) == ("42", "7001")
+        f = Fake([TOKEN, env({"id": 5, "status": "SUCCESS"}, "DP01000001001")])
+        assert airtel(f).cash_out(1, "0", "r", id="c6").id == "5"
+
     def test_raises_on_an_unknown_id(self) -> None:
         f = Fake([TOKEN, env({}, "DP00800001025", False, "Transaction Not Found")])
         with pytest.raises(AirtelError) as e:
@@ -517,6 +525,12 @@ class TestCallbacks:
             parse_airtel_callback({"transaction": self.tx}, "k")
         with pytest.raises(ValueError, match="hash"):
             parse_airtel_callback({"transaction": self.tx, "hash": "not base64!"}, "k")
+
+    def test_reads_numeric_ids_as_text_and_refuses_a_boolean_id(self) -> None:
+        cb = parse_airtel_callback({"transaction": {"id": 12, "status_code": "TF", "airtel_money_id": 99}})
+        assert (cb.id, cb.airtel_money_id) == ("12", "99")
+        with pytest.raises(ValueError, match="not an Airtel callback"):
+            parse_airtel_callback({"transaction": {"id": True, "status_code": "TS"}})
 
     def test_hashes_a_dict_as_json_stringify_writes_it(self) -> None:
         tx = {"id": "o1", "status_code": "TS", "amount": 1500.0, "note": "é <b>"}

@@ -153,6 +153,11 @@ def _paid_status(raw: str, code: str | None) -> str:
     return "TS" if raw == "SUCCESS" and code is not None and code.endswith("001") else raw
 
 
+def _id_of(v: Any) -> str | None:
+    # Airtel's docs show ids as strings, but a JSON number must not read as a missing id.
+    return str(v) if isinstance(v, int) and not isinstance(v, bool) else text_of(v)
+
+
 def _first(*values: Any) -> Any:
     return next((v for v in values if v is not None), None)
 
@@ -161,9 +166,9 @@ def to_status(id: str, a: Answer) -> AirtelStatus:
     tx = get(_data(a), "transaction")
     st = get(a.body, "status")
     return AirtelStatus(
-        id=text_of(get(tx, "id")) or id,
+        id=_id_of(get(tx, "id")) or id,
         status=_string(_first(get(tx, "status"), get(tx, "status_code"))),
-        airtel_money_id=text_of(get(tx, "airtel_money_id")),
+        airtel_money_id=_id_of(get(tx, "airtel_money_id")),
         message=text_of(get(tx, "message")) or text_of(get(st, "message")),
         code=text_of(get(st, "response_code")),
     )
@@ -176,9 +181,9 @@ def _cash_status(id: str, a: Answer) -> AirtelStatus:
     st = get(a.body, "status")
     code = text_of(get(st, "response_code"))
     return AirtelStatus(
-        id=text_of(get(tx, "id")) or text_of(get(d, "id")) or id,
+        id=_id_of(get(tx, "id")) or _id_of(get(d, "id")) or id,
         status=_paid_status(_string(_first(get(d, "status"), get(tx, "status"))), code),
-        airtel_money_id=text_of(get(tx, "airtel_money_id")),
+        airtel_money_id=_id_of(get(tx, "airtel_money_id")),
         message=text_of(get(d, "message")) or text_of(get(st, "message")),
         code=code,
     )
@@ -571,7 +576,7 @@ def parse_airtel_callback(body: str | bytes | dict[str, Any], callback_key: str 
     data: Any = json.loads(text) if text is not None else body
     tx = get(data, "transaction")
     status = get(tx, "status_code")
-    id = text_of(get(tx, "id"))
+    id = _id_of(get(tx, "id"))
     if status not in ("TS", "TF") or id is None:
         raise ValueError("not an Airtel callback")
     if callback_key == "":
@@ -586,4 +591,4 @@ def parse_airtel_callback(body: str | bytes | dict[str, Any], callback_key: str 
         sent = raw_transaction(text) if text is not None else None
         if not any(hmac.compare_digest(h, got) for h in _hashes(callback_key, tx, sent)):
             raise ValueError("Airtel callback hash does not match")
-    return AirtelCallback(id, status, text_of(get(tx, "airtel_money_id")), text_of(get(tx, "message")))
+    return AirtelCallback(id, status, _id_of(get(tx, "airtel_money_id")), text_of(get(tx, "message")))
