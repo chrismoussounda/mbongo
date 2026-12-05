@@ -1,4 +1,4 @@
-"""Runs against a real Mbongo: MBONGO_URL and MBONGO_ADMIN_TOKEN (CI builds and starts the binary)."""
+"""Runs against a running Mbongo: MBONGO_URL and MBONGO_ADMIN_TOKEN (CI builds and starts the binary)."""
 
 from __future__ import annotations
 

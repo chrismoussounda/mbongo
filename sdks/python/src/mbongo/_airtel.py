@@ -293,7 +293,7 @@ class AirtelCore:
     def status(self, path: str, id: str, what: str) -> Step[AirtelStatus]:
         a = yield from self.call("GET", f"{path}/{enc(id)}")
         s = to_status(id, a)
-        # The docs' enquiry examples say success false beside a real status: the status decides.
+        # The docs' enquiry examples say success false beside a valid status: the status decides.
         if a.status != 200 or s.status == "":
             raise AirtelError(a, what)
         return s
@@ -395,7 +395,7 @@ class AirtelCore:
         msisdn = airtel_number(phone)
         a = yield from self.call("GET", f"/standard/v1/users/{enc(msisdn)}")
         d = _data(a)
-        # As for the status enquiries, the docs' examples may say success false beside real data: the data decides.
+        # As for the status enquiries, the docs' examples may say success false beside valid data: the data decides.
         found = get(get(a.body, "status"), "success") is True or text_of(get(d, "msisdn")) is not None
         if a.status != 200 or not found:
             raise AirtelError(a, "user", never_sent=True)
