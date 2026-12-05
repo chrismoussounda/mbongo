@@ -6,6 +6,7 @@ import calendar
 import hashlib
 import hmac
 import json
+import math
 import re
 import time
 import uuid
@@ -548,19 +549,35 @@ def _value_end(text: str, start: int) -> int:
     return len(text) - 1
 
 
-def _js_values(v: Any) -> Any:
-    if isinstance(v, float) and v.is_integer() and abs(v) < 1e21:
-        return int(v)
+def _js_number(v: float) -> str:
+    if not math.isfinite(v):
+        return "null"
+    r = repr(v)
+    if v.is_integer() and abs(v) < 1e21:
+        # The shortest digits, then zeros: 2**60 is 1152921504606847000 in JavaScript.
+        return str(int(Decimal(r)))
+    if "e" not in r:
+        return r
+    mantissa, exp = r.split("e")
+    # JavaScript writes plain digits from 1e-6 up, where Python already writes 1e-05.
+    e = int(exp)
+    return format(Decimal(r), "f") if -6 <= e < 21 else f"{mantissa}e{'+' if e > 0 else ''}{e}"
+
+
+def _js_json(v: Any) -> str:
+    """As JSON.stringify writes it: compact, numbers as JavaScript writes them."""
+    if isinstance(v, float):
+        return _js_number(v)
     if isinstance(v, dict):
-        return {k: _js_values(x) for k, x in v.items()}
+        return "{" + ",".join(f"{_js_json(str(k))}:{_js_json(x)}" for k, x in v.items()) + "}"
     if isinstance(v, list):
-        return [_js_values(x) for x in v]
-    return v
+        return "[" + ",".join(_js_json(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)
 
 
 def _hashes(key: str, tx: Any, sent: str | None) -> list[bytes]:
-    # As JSON.stringify writes it, as Node and Go senders do: compact, whole floats without a decimal point.
-    plain = json.dumps(_js_values(tx), separators=(",", ":"), ensure_ascii=False)
+    # As JSON.stringify writes it, as Node and Go senders do.
+    plain = _js_json(tx)
     # Go-built senders escape <, > and & in JSON; hash both spellings when the bytes sent are not at hand.
     escaped = re.sub(r"[<>&]", lambda m: f"\\u{ord(m.group()):04x}", plain)
     tries = [plain, escaped] if sent is None else [sent, plain, escaped]

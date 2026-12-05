@@ -546,6 +546,11 @@ class TestCallbacks:
         go = written.replace("<", "\\u003c").replace(">", "\\u003e")
         assert parse_airtel_callback({"transaction": tx, "hash": sign(go)}, "k").id == "o1"
 
+    def test_hashes_a_dicts_numbers_as_javascript_writes_them(self) -> None:
+        tx = {"id": "o1", "status_code": "TS", "a": 0.00001, "b": 1e-7, "c": 2.0**60, "d": 1.5e22}
+        written = '{"id":"o1","status_code":"TS","a":0.00001,"b":1e-7,"c":1152921504606847000,"d":1.5e+22}'
+        assert parse_airtel_callback({"transaction": tx, "hash": sign(written)}, "k").id == "o1"
+
     def test_refuses_to_skip_the_check_when_the_body_has_a_hash_but_the_key_is_missing_or_empty(self) -> None:
         h = sign(self.plain)
         with pytest.raises(ValueError, match="give the callback key"):
