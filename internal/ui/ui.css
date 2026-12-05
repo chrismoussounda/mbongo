@@ -93,6 +93,15 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .mode.account[aria-current="page"] { background: var(--nav-on-bg); border-color: transparent; }
 .account form { margin-top: 1rem; }
 .mode.gh { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
+.mode.account { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .topbar-in { justify-content: flex-end; gap: 0.25rem 0.5rem; padding-block: 0.5rem; }
+  .brand { margin-right: auto; }
+  .nav { order: 1; flex: 1 0 100%; margin-inline: -0.65rem; }
+  .mode.gh { padding-block: 0.4rem; }
+  .mode.gh span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mode.account { max-width: 8rem; }
+}
 
 .content.docs { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: start; }
 .docs-menu { position: sticky; top: 2rem; font-size: 0.9rem; margin-left: -0.65rem; }
