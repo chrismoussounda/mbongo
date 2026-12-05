@@ -30,6 +30,7 @@ Repository = "https://github.com/chrismoussounda/mbongo"
 mbongo = "mbongo.pytest_plugin"
 
 [project.optional-dependencies]
+airtel = ["cryptography>=42"]
 dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "build==1.6.1"]
 
 [tool.hatch.build.targets.wheel]

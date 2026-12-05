@@ -96,8 +96,8 @@ class AirtelNoAnswerError(Exception):
     """No answer came back, or none that could be read (timeout, network or decoding error). The payment may
     exist: ask its status."""
 
-    def __init__(self, id: str, advice: str = "ask its status before trying again") -> None:
-        super().__init__(f"no answer from Airtel for {id}; {advice}")
+    def __init__(self, id: str, advice: str | None = None) -> None:
+        super().__init__(f"no answer from Airtel for {id}; {advice or 'ask its status before trying again'}")
         self.id = id
 
     @property
