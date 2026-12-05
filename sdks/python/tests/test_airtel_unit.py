@@ -10,7 +10,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -249,7 +249,7 @@ class TestStatus:
         # The clock moves 10 ms a read: 20 timeouts cover every place the deadline can fall.
         for timeout_ms in range(15, 35):
             clock = itertools.count(10, 10)
-            monkeypatch.setattr(time, "monotonic", lambda c=clock: next(c) / 1000)  # type: ignore[misc]
+            monkeypatch.setattr(time, "monotonic", lambda c=clock: next(c) / 1000)
             f = Fake([TOKEN, *[lost] * 50])
             with pytest.raises(httpx.ConnectError):
                 airtel(f).wait_for_payment("o1", interval=0.001, timeout=timeout_ms / 1000)
@@ -371,7 +371,7 @@ class TestLostAnswers:
             airtel(Fake([TOKEN, reply(401, {}), lost])).collect(1, "0", "r")
 
     def test_does_not_tell_a_refund_with_no_answer_to_ask_a_status_that_does_not_exist(self) -> None:
-        with pytest.raises(AirtelNoAnswerError, match="no refund status call.*balance") as e:
+        with pytest.raises(AirtelNoAnswerError, match=r"no refund status call.*balance") as e:
             airtel(Fake([TOKEN, lost])).refund("MP1")
         assert e.value.id == "MP1"
 
@@ -491,7 +491,12 @@ def sign(s: str, key: str = "k") -> str:
 
 
 class TestCallbacks:
-    tx = {"id": "o1", "message": "Paid XAF 1,000 to A&B", "status_code": "TS", "airtel_money_id": "MP1"}
+    tx: ClassVar[dict[str, str]] = {
+        "id": "o1",
+        "message": "Paid XAF 1,000 to A&B",
+        "status_code": "TS",
+        "airtel_money_id": "MP1",
+    }
     plain = json.dumps(tx, separators=(",", ":"))
 
     def test_reads_the_body_as_a_dict_a_string_or_bytes(self) -> None:
@@ -551,7 +556,8 @@ class TestCallbacks:
 
     def test_sees_a_second_transaction_key_written_with_escapes(self) -> None:
         signed = '{"id":"mine","status_code":"TS"}'
-        body = f'{{"transaction":{signed},"\\u0074ransaction":{{"id":"victim","status_code":"TS"}},"hash":"{sign(signed)}"}}'
+        victim = '"\\u0074ransaction":{"id":"victim","status_code":"TS"}'
+        body = f'{{"transaction":{signed},{victim},"hash":"{sign(signed)}"}}'
         assert json.loads(body)["transaction"]["id"] == "victim"
         with pytest.raises(ValueError, match="two transaction"):
             parse_airtel_callback(body, "k")
