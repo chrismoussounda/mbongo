@@ -439,6 +439,12 @@ class TestCashAndUser:
             "transaction": {"amount": "700", "id": "c2"},
         }
 
+    def test_writes_a_cash_amount_without_an_exponent(self) -> None:
+        for amount, written in ((0.00001, "0.00001"), (Decimal("2.50"), "2.5"), ("1e3", "1000"), (0.1, "0.1")):
+            f = Fake([TOKEN, env({"id": "c7", "status": "SUCCESS"}, "DP01000001001")])
+            airtel(f).cash_out(amount, "0", "r", id="c7")
+            assert f.body(1)["transaction"]["amount"] == written
+
     def test_keeps_a_status_still_in_progress_as_airtel_gives_it(self) -> None:
         f = Fake([TOKEN, env({"id": "c3", "status": "TIP"}, "DP01000001006")])
         s = airtel(f).cash_out(1, "0", "r", id="c3")

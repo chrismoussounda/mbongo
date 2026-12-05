@@ -190,11 +190,12 @@ def _cash_status(id: str, a: Answer) -> AirtelStatus:
 
 
 def _cash_body(id: str, amount: Amount, phone: str, reference: str, pin: str | None = None) -> dict[str, Any]:
-    # The cash pages write the amount as a string, unlike collections and disbursements.
+    # The cash pages write the amount as a string, unlike collections and disbursements; without the exponent
+    # str() gives small floats ("1e-05").
     body: dict[str, Any] = {"subscriber": {"msisdn": airtel_number(phone)}, "reference": reference}
     if pin is not None:
         body["pin"] = pin
-    body["transaction"] = {"amount": str(amount_of(amount)), "id": id}
+    body["transaction"] = {"amount": format(Decimal(repr(amount_of(amount))), "f"), "id": id}
     return body
 
 
