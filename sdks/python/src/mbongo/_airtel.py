@@ -428,7 +428,7 @@ class AirtelCore:
         except InvalidOperation:
             amount = None
         # As for the enquiries, the data decides, not the success flag.
-        if a.status != 200 or balance is None or amount is None:
+        if a.status != 200 or balance is None or amount is None or not amount.is_finite():
             raise AirtelError(a, "balance", never_sent=True)
         return AirtelBalance(
             balance=balance,

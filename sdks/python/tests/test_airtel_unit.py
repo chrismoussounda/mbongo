@@ -287,7 +287,8 @@ class TestRefundAndBalance:
         assert airtel(f, pin="1").disburse(1, "0", "r", id="d1").status == "TS"
 
     def test_does_not_call_a_balance_it_cannot_read_an_unknown_outcome(self) -> None:
-        for answer in (env({"balance": "lots"}, "DP02100000001"), reply(503, {})):
+        bad = ("lots", "NaN", "Infinity", "-inf")
+        for answer in (*(env({"balance": b}, "DP02100000001") for b in bad), reply(503, {})):
             with pytest.raises(AirtelError) as e:
                 airtel(Fake([TOKEN, answer])).get_balance()
             assert not e.value.outcome_unknown
