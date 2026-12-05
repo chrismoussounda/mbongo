@@ -74,7 +74,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 
 .footer { text-align: center; font-size: 0.8rem; color: var(--muted); padding: 1rem; }
 
-.home { display: grid; gap: 1.5rem; align-content: start; }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-content: start; }
 .hero { display: grid; justify-items: center; text-align: center; padding: 1.5rem 0 1rem; }
 .hero h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); margin: 0.5rem 0 0; letter-spacing: -0.02em; }
 .hero .tagline { margin: 0 0 1rem; color: var(--muted); }
@@ -82,7 +82,7 @@ td { border-bottom: 1px solid var(--line); padding: 0.55rem 0.5rem; vertical-ali
 .hero .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin: 1.5rem 0 1rem; }
 .hero .btn { text-decoration: none; padding: 0.6rem 1.2rem; }
 .hero .note { margin: 0; font-size: 0.9rem; border-left: 3px solid var(--amber); padding-left: 0.8rem; text-align: left; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.25rem; }
 .tile { display: block; color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); }
 .tile h2, .use h2 { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 0.4rem; }
