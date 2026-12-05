@@ -1,5 +1,7 @@
 .report { padding: 1.5rem 2rem; }
 
+.report .scroll { overflow-x: auto; }
+
 .runs { font-size: 0.9rem; color: var(--muted); }
 .runs a, .runs strong { margin-left: 0.35rem; }
 
