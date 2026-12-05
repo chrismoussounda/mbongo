@@ -53,7 +53,7 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; colo
 .mode.lang { text-decoration: none; font-weight: 600; letter-spacing: 0.04em; }
 
 .content { flex: 1; width: 100%; max-width: var(--page); margin-inline: auto; padding: 2rem var(--gutter); }
-.content.narrow { display: grid; justify-items: center; align-content: start; }
+.content.narrow { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 1.5rem; box-shadow: var(--shadow); }
 .content.narrow > .card { width: 100%; }
 
