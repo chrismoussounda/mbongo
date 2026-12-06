@@ -68,6 +68,8 @@ docker run --rm -p 8080:8080 mbongo:0.9.0
 
 `VERSION` is what `/healthz` reports; it is `dev` without it. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
 Pushing a tag such as `v0.9.1` publishes that version's image and deploys it to the demo.
+The SDKs have their own tags: `sdk-python-v0.1.0` publishes the Python package to PyPI, `sdk-node-v0.1.0` the Node
+package to npm. The tag must match the version in `pyproject.toml` or `package.json`.
 
 `PORT` or `MBONGO_ADDR` changes the address. `MBONGO_DB` is the SQLite file (`mbongo.db` by default,
 `/data/mbongo.db` in the image). `MBONGO_ADMIN_TOKEN` turns on the admin API below,
