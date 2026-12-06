@@ -56,7 +56,10 @@ jobs:
           [ "sdk-node-v$version" = "$GITHUB_REF_NAME" ] || { echo "package.json says $version"; exit 1; }
       - run: npm ci
       - run: npm run build
-      - name: Publish, unless the version was published by hand
+      - name: Publish, unless the version is already on npm
+        # npm tries trusted publishing first; NPM_TOKEN only publishes the first version, before the package can be linked.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if npm view "mbongo@$(node -p 'require("./package.json").version')" version | grep -q .; then
             echo "already on npm"
