@@ -1,4 +1,4 @@
-# mbongo (Python SDK)
+# mbongo
 
 MTN MoMo and Airtel Money Congo clients for Python that run the same code against three targets:
 
