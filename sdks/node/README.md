@@ -254,8 +254,9 @@ const { id } = await airtel.collect({ amount: 1500, phone: "051234567", referenc
 await mb.airtel.approve(app.clientId, id);           // or mb.airtel.refuse(...)
 ```
 
-Payouts, cash-in and refunds pay from the app's own wallet, which starts empty: fund it first. An MTN refund
-finds the payment only when the disbursement keys were made with the same `partner` as the collection keys:
+Payouts, cash-in and refunds pay from the app's own wallet, which starts empty in Mbongo: fund it first (with
+MTN and Airtel, the account is topped up outside the API). An MTN refund finds the payment only when the
+disbursement keys were made with the same `partner` as the collection keys:
 
 ```ts
 const keys = await mb.mtn.createKeys("collection", { partner: "shop" });
