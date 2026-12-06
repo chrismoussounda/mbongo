@@ -3,9 +3,9 @@
 The `mbongo` npm package. Versions follow [Semantic Versioning](https://semver.org), on their own: the Mbongo
 server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.1.0 (2026-12-06)
 
-First version, 0.1.0, for Node 20 or later: ESM and CommonJS, with types, no runtime dependencies.
+First version, for Node 20 or later: ESM and CommonJS, with types, no runtime dependencies.
 
 - `Mtn` for MTN MoMo: collections, disbursements and sandbox API users, with `parseMtnCallback`. The same code
   runs against Mbongo, MTN's sandbox and MTN Congo: only the mode changes.

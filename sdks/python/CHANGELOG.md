@@ -3,9 +3,9 @@
 The `mbongo` Python package. Versions follow [Semantic Versioning](https://semver.org), on their own: the
 Mbongo server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.1.0 (2026-12-06)
 
-First version, 0.1.0, for Python 3.10 or later.
+First version, for Python 3.10 or later.
 
 - `Mtn` and `AsyncMtn` for MTN MoMo: collections, disbursements and sandbox API users, with
   `parse_mtn_callback`. The same code runs against Mbongo, MTN's sandbox and MTN Congo: only the mode changes.
