@@ -266,8 +266,9 @@ id = airtel.collect(1500, "051234567", "o-1")
 mb.airtel.approve(app.client_id, id)  # or mb.airtel.refuse(...)
 ```
 
-Payouts, cash-in and refunds pay from the app's own wallet, which starts empty: fund it first. An MTN refund
-finds the payment only when the disbursement keys were made with the same `partner` as the collection keys:
+Payouts, cash-in and refunds pay from the app's own wallet, which starts empty in Mbongo: fund it first (with
+MTN and Airtel, the account is topped up outside the API). An MTN refund finds the payment only when the
+disbursement keys were made with the same `partner` as the collection keys:
 
 ```python
 keys = mb.mtn.create_keys("collection", partner="shop")
