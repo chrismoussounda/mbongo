@@ -1,20 +1,21 @@
 # mbongo (Python SDK)
 
-MTN MoMo clients for Python that run the same code against three targets:
+MTN MoMo and Airtel Money Congo clients for Python that run the same code against three targets:
 
-| mode | MTN |
-| --- | --- |
-| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user |
-| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR |
-| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF |
+| mode | MTN | Airtel |
+| --- | --- | --- |
+| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) |
+| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` |
+| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` |
 
 Only the options change between modes. An app built on the mock goes live with new keys, not a new integration.
-Airtel Money comes in a later version.
 
-Python 3.10 or later. Sync (`Mtn`) and async (`AsyncMtn`) clients on [httpx](https://www.python-httpx.org), typed.
+Python 3.10 or later. Sync (`Mtn`, `Airtel`) and async (`AsyncMtn`, `AsyncAirtel`) clients on
+[httpx](https://www.python-httpx.org), typed.
 
 ```sh
 pip install mbongo
+pip install 'mbongo[airtel]'   # to send Airtel's PIN, for disbursements and cash-in
 ```
 
 ## Quick start
@@ -144,6 +145,85 @@ confirmed = mtn.collection.get_status(cb.reference_id)
 
 Callbacks can arrive late, twice or not at all, so keep polling for payments still pending.
 
+## Airtel Money Congo
+
+```python
+import os
+from mbongo import Airtel
+
+airtel = Airtel(
+    "mock",  # "sandbox" or "live" later
+    base_url="http://localhost:8080",  # mock mode only
+    client_id=os.environ["AIRTEL_CLIENT_ID"],
+    client_secret=os.environ["AIRTEL_CLIENT_SECRET"],
+    pin=os.environ.get("AIRTEL_PIN"),  # only for disbursements and cash-in
+)
+
+id = airtel.collect(1500, "051234567", "order 42")
+# Save id with the order before anything else.
+
+s = airtel.wait_for_payment(id)  # or wait for your callback
+if s.status == "TS":
+    ...  # deliver; keep s.airtel_money_id to refund
+```
+
+`collect` sends the USSD prompt and returns once Airtel has taken it, not once paid. Statuses: `TIP` in progress,
+`TS` paid, `TF` failed, `TE` expired, `TA` ambiguous. `TA` is not a failure: ask again later. `wait_for_payment`
+keeps asking through `TIP`, `TA` and lost or 5xx answers, until a final status or the time is up. `AsyncAirtel`
+takes the same options and has the same calls, awaited.
+
+| option | default |
+| --- | --- |
+| `mode`, `base_url`, `timeout`, `http_client` | as for MTN |
+| `client_id`, `client_secret` | required: the app's keys |
+| `pin` | the app's PIN, for disbursements and cash-in; encrypted before it is sent, which needs `mbongo[airtel]` |
+| `public_key` | Airtel's RSA key in Base64, as the portal shows it; asked from Airtel when not given |
+| `country`, `currency` | `CG`, `XAF` |
+
+Calls: `collect(amount, phone, reference, id=None)`, `get_payment(id)`, `wait_for_payment(id, timeout=300,
+interval=5)`, `refund(airtel_money_id)` (full amount, once), `disburse(amount, phone, reference, id=None)`,
+`get_disbursement(id)`, `wait_for_disbursement(id)`, `get_balance()` (`amount` is a `Decimal`), `get_user(phone)`
+(KYC: names, grade, `is_barred`, `registration_status`; an unknown number raises `AirtelError`). Amounts are an
+`int`, `float`, `str` or `Decimal`. Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
+`051234567` (`airtel_number`); a number with no digits raises `ValueError` before any call. Tokens last three
+minutes; they are renewed for you.
+
+`cash_in(amount, phone, reference, id=None)` pays the customer from the app's wallet (needs the PIN);
+`cash_out(...)`, same arguments, takes from the customer's wallet with no prompt documented. Both return the
+status: `TS` once Airtel's code says paid, otherwise the status as Airtel gives it. Ask it later with
+`get_payment(id)`, like a collection's. A short customer raises `AirtelError` with code `DP01000001007`.
+
+Retries work as for MTN, with your transaction `id` in place of the reference: on `AirtelNoAnswerError` or an
+`AirtelError` with `outcome_unknown` (5xx, 408, an ambiguous `…00` code, `ROUTER117`, a 200 with no code), ask
+the status of the same `id`. `AirtelDuplicateError` means the id was used before (disbursements, cash-in,
+cash-out). Airtel's docs give no duplicate code for collections: a reused collection id comes back as a plain
+`AirtelError`, so ask `get_payment` for that id before anything else. Refusals come as HTTP 200 with Airtel's code
+in `code`, such as `DP00800001010` (unknown number) or `ROUTER115` (wrong PIN). On `ROUTER116` (PIN encrypted with
+another key), the SDK fetches Airtel's key again and sends once more with the same id, unless you gave
+`public_key`.
+
+Refunds have no status call. On `AirtelNoAnswerError` from `refund`, check your balance before sending it again:
+Mbongo refuses a second refund of one payment, but Airtel's docs don't say whether Airtel does.
+
+Airtel posts callbacks to the one URL set in the app's settings. With a callback key there, check the `hash`.
+Give the body as the text or bytes received, so the hash is checked on the bytes Airtel sent:
+
+```python
+from mbongo import parse_airtel_callback
+
+# In your web framework, for POST /airtel/callback: answer 200 first, then
+try:
+    # Raises ValueError if the hash is wrong, or if the body has a hash and the key is missing or empty.
+    cb = parse_airtel_callback(request_body, os.environ.get("AIRTEL_CALLBACK_KEY"))
+    confirmed = airtel.get_payment(cb.id)
+    # act on confirmed.status, once per id
+except ValueError:
+    pass  # log it: the status poll still catches the payment
+```
+
+Airtel's docs don't say which bytes the hash covers; the SDK follows Mbongo (the `transaction` object). Without a
+key and a hash, anyone can send a callback: confirm with `get_payment` before delivering.
+
 ## Testing with Mbongo: `mbongo.testing`
 
 `mbongo.testing` drives Mbongo itself: keys, customer wallets, the customer's answer, faults and the report of
@@ -172,6 +252,18 @@ mtn.collection.wait_for(reference_id)  # SUCCESSFUL
 # Raises a ReportError (an AssertionError) listing your integration's mistakes, such as a
 # payment whose status was never asked or a retry under a new reference.
 mb.report.expect_clean(operator="mtn", client=keys.api_user)
+```
+
+For Airtel, the same with an app:
+
+```python
+from mbongo import Airtel
+
+app = mb.airtel.create_app("my app", callback_url="http://localhost:3000/airtel/callback")
+mb.create_customer("airtel", "051234567", "XAF", balance=50_000)
+airtel = Airtel("mock", base_url=mb.url, client_id=app.client_id, client_secret=app.client_secret, pin=app.pin)
+id = airtel.collect(1500, "051234567", "o-1")
+mb.airtel.approve(app.client_id, id)  # or mb.airtel.refuse(...)
 ```
 
 `AsyncMbongo` is the same, awaited.
@@ -210,10 +302,13 @@ Faults: `answer_lost`, `error_after_money`, `slow`, `rate_limited`, `maintenance
    `get_balance` (500 or 503).
 2. `Mtn("live", ...)`, with the keys MTN Congo gives you. Nothing else changes.
 
+For Airtel, `Airtel("sandbox", ...)` calls Airtel's staging with the app's staging keys, and `Airtel("live", ...)`
+production. Not yet checked against Airtel's staging: only against Mbongo and Airtel's docs.
+
 ## Develop
 
 ```sh
-pip install -e ".[dev]"
+pip install -e ".[dev,airtel]"
 ruff check . && ruff format --check .
 mypy
 pytest   # unit tests; set MBONGO_URL and MBONGO_ADMIN_TOKEN to run the tests against a running Mbongo too

@@ -77,7 +77,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: go build -o "$RUNNER_TEMP/mbongo" ./cmd/mbongo
         working-directory: .
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev,airtel]"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
@@ -87,7 +87,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel-venv"
           "$RUNNER_TEMP/wheel-venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl pytest
           mkdir "$RUNNER_TEMP/wheel-check" && cd "$RUNNER_TEMP/wheel-check"
-          "$RUNNER_TEMP/wheel-venv/bin/python" -c 'from mbongo import Mtn, AsyncMtn; from mbongo.testing import Mbongo, AsyncMbongo'
+          "$RUNNER_TEMP/wheel-venv/bin/python" -c 'from mbongo import Mtn, AsyncMtn, Airtel, AsyncAirtel; from mbongo.testing import Mbongo, AsyncMbongo'
           "$RUNNER_TEMP/wheel-venv/bin/pytest" --fixtures > fixtures.txt 2>&1 || { cat fixtures.txt; exit 1; }
           grep -q "^mbongo " fixtures.txt || { cat fixtures.txt; exit 1; }
       - name: Test against the Mbongo binary
