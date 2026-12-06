@@ -353,11 +353,14 @@ export class Airtel {
     const a = await this.call("GET", "/standard/v1/users/balance");
     const d = data(a);
     const balance = str(field(d, "balance"));
+    const amount = Number(balance?.replace(/,/g, "").trim() || NaN);
     // As for the enquiries, the data decides, not the success flag.
-    if (a.status !== 200 || balance === undefined) throw new AirtelError(a, "balance", true);
+    if (a.status !== 200 || balance === undefined || !Number.isFinite(amount)) {
+      throw new AirtelError(a, "balance", true);
+    }
     return {
       balance,
-      amount: Number(balance.replace(/,/g, "")),
+      amount,
       currency: str(field(d, "currency")) ?? this.currency,
       accountStatus: str(field(d, "account_status")),
     };

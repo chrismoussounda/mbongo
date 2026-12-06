@@ -174,6 +174,13 @@ describe("refund, balance", () => {
     expect(await airtel(fetch).getBalance()).toEqual(
       { balance: "37,600.00", amount: 37600, currency: "XAF", accountStatus: "Active" });
   });
+
+  it("refuses a balance that is not a finite number", async () => {
+    for (const balance of ["NaN", "Infinity", "-Infinity", "lots", " "]) {
+      const { fetch } = fake([token, env({ balance, currency: "XAF" }, "DP02100000001")]);
+      await expect(airtel(fetch).getBalance()).rejects.toMatchObject({ name: "AirtelError", outcomeUnknown: false });
+    }
+  });
 });
 
 describe("disbursement", () => {
