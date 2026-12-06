@@ -25,6 +25,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/chrismoussounda/mbongo/tree/main/sdks/python#readme"
 Repository = "https://github.com/chrismoussounda/mbongo"
+Changelog = "https://github.com/chrismoussounda/mbongo/blob/main/sdks/python/CHANGELOG.md"
 
 [project.entry-points.pytest11]
 mbongo = "mbongo.pytest_plugin"
