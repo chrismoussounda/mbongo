@@ -1,4 +1,4 @@
-# mbongo (Node SDK)
+# mbongo
 
 MTN MoMo, Airtel Money Congo and pawaPay clients for Node that run the same code against three targets:
 
