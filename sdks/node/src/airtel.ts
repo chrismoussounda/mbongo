@@ -86,6 +86,7 @@ const SUCCESS_CODES = new Set([
 /** Takes off spaces, signs and the 242 or 00242 country code: Airtel Congo wants the national number. */
 export function airtelNumber(phone: string): string {
   const digits = phone.replace(/\D/g, "");
+  if (digits === "") throw new Error(`phone has no digits: ${JSON.stringify(phone)}`);
   if (digits.length === 14 && digits.startsWith("00242")) return digits.slice(5);
   return digits.length === 12 && digits.startsWith("242") ? digits.slice(3) : digits;
 }
@@ -98,6 +99,10 @@ function amountOf(v: number | string): number {
 
 function str(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+function idOf(v: unknown): string | undefined {
+  return Number.isSafeInteger(v) ? String(v) : str(v);
 }
 
 function data(a: Answer): Record<string, unknown> {
@@ -123,9 +128,9 @@ function paidStatus(raw: string, code: string | undefined): string {
 function toStatus(id: string, a: Answer): AirtelStatus {
   const tx = field(data(a), "transaction");
   return {
-    id: str(field(tx, "id")) ?? id,
+    id: idOf(field(tx, "id")) ?? id,
     status: String(field(tx, "status") ?? field(tx, "status_code") ?? ""),
-    airtelMoneyId: str(field(tx, "airtel_money_id")),
+    airtelMoneyId: idOf(field(tx, "airtel_money_id")),
     message: str(field(tx, "message")) ?? str(field(field(a.body, "status"), "message")),
     code: str(field(field(a.body, "status"), "response_code")),
   };
@@ -178,7 +183,8 @@ export class Airtel {
     const value = field(a.body, "access_token");
     if (a.status !== 200 || typeof value !== "string") throw new AirtelError(a, "token", true);
     // expires_in comes as a string, "180" in the docs: renew a third of the life early, at most a minute.
-    const life = (Number(field(a.body, "expires_in")) || 180) * 1000;
+    const seconds = Number(field(a.body, "expires_in"));
+    const life = (Number.isFinite(seconds) && seconds > 0 ? seconds : 180) * 1000;
     this.token = { value, expiresAt: Date.now() + life - Math.min(60_000, life / 3) };
     return value;
   }
@@ -288,8 +294,9 @@ export class Airtel {
   /** Pays a customer from the app's wallet. Needs the PIN. Nobody approves it. */
   async disburse(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
+    const msisdn = airtelNumber(input.phone);
     const a = await this.withPin((pin) => this.create("disbursement", "/standard/v1/disbursements/", id, {
-      payee: { msisdn: airtelNumber(input.phone) },
+      payee: { msisdn },
       reference: input.reference,
       pin,
       transaction: { amount: amountOf(input.amount), id },
@@ -312,8 +319,9 @@ export class Airtel {
    */
   async cashIn(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
+    const msisdn = airtelNumber(input.phone);
     return cashStatus(id, await this.withPin((pin) =>
-      this.create("cash-in", "/standard/v1/cashin/", id, cashBody(id, input, pin))));
+      this.create("cash-in", "/standard/v1/cashin/", id, cashBody(id, input, msisdn, pin))));
   }
 
   /**
@@ -322,7 +330,8 @@ export class Airtel {
    */
   async cashOut(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
-    return cashStatus(id, await this.create("cash-out", "/standard/v1/cashout/", id, cashBody(id, input)));
+    return cashStatus(id, await this.create("cash-out", "/standard/v1/cashout/", id,
+      cashBody(id, input, airtelNumber(input.phone))));
   }
 
   /** Who holds the number (KYC): names, grade, whether barred. An unknown number throws {@link AirtelError}. */
@@ -349,11 +358,14 @@ export class Airtel {
     const a = await this.call("GET", "/standard/v1/users/balance");
     const d = data(a);
     const balance = str(field(d, "balance"));
+    const amount = Number(balance?.replace(/,/g, "").trim() || NaN);
     // As for the enquiries, the data decides, not the success flag.
-    if (a.status !== 200 || balance === undefined) throw new AirtelError(a, "balance", true);
+    if (a.status !== 200 || balance === undefined || !Number.isFinite(amount)) {
+      throw new AirtelError(a, "balance", true);
+    }
     return {
       balance,
-      amount: Number(balance.replace(/,/g, "")),
+      amount,
       currency: str(field(d, "currency")) ?? this.currency,
       accountStatus: str(field(d, "account_status")),
     };
@@ -395,13 +407,22 @@ export class Airtel {
   }
 }
 
+function plainNumber(n: number): string {
+  const m = String(n).match(/^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/);
+  if (!m) return String(n);
+  const [, sign, first, rest = "", exp] = m;
+  const digits = first! + rest;
+  const point = 1 + Number(exp);
+  return point <= 0 ? `${sign}0.${"0".repeat(-point)}${digits}` : sign + digits.padEnd(point, "0");
+}
+
 // The cash pages write the amount as a string, unlike collections and disbursements.
-function cashBody(id: string, input: CollectInput, pin?: string): Record<string, unknown> {
+function cashBody(id: string, input: CollectInput, msisdn: string, pin?: string): Record<string, unknown> {
   return {
-    subscriber: { msisdn: airtelNumber(input.phone) },
+    subscriber: { msisdn },
     reference: input.reference,
     ...(pin === undefined ? {} : { pin }),
-    transaction: { amount: String(amountOf(input.amount)), id },
+    transaction: { amount: plainNumber(amountOf(input.amount)), id },
   };
 }
 
@@ -412,9 +433,9 @@ function cashStatus(id: string, a: Answer): AirtelStatus {
   const raw = String(field(d, "status") ?? field(tx, "status") ?? "");
   const code = str(field(field(a.body, "status"), "response_code"));
   return {
-    id: str(field(tx, "id")) ?? str(field(d, "id")) ?? id,
+    id: idOf(field(tx, "id")) ?? idOf(field(d, "id")) ?? id,
     status: paidStatus(raw, code),
-    airtelMoneyId: str(field(tx, "airtel_money_id")),
+    airtelMoneyId: idOf(field(tx, "airtel_money_id")),
     message: str(field(d, "message")) ?? str(field(field(a.body, "status"), "message")),
     code,
   };
@@ -512,7 +533,7 @@ export function parseAirtelCallback(body: unknown, callbackKey?: string): Airtel
   const raw = typeof body === "string" ? (JSON.parse(body) as unknown) : body;
   const tx = field(raw, "transaction");
   const status = field(tx, "status_code");
-  const id = str(field(tx, "id"));
+  const id = idOf(field(tx, "id"));
   if ((status !== "TS" && status !== "TF") || id === undefined) throw new Error("not an Airtel callback");
   if (callbackKey === "") throw new Error("the callback key is empty");
   if (callbackKey === undefined && field(raw, "hash") !== undefined) {
@@ -525,5 +546,5 @@ export function parseAirtelCallback(body: unknown, callbackKey?: string): Airtel
       throw new Error("Airtel callback hash does not match");
     }
   }
-  return { id, status, airtelMoneyId: str(field(tx, "airtel_money_id")), message: str(field(tx, "message")) };
+  return { id, status, airtelMoneyId: idOf(field(tx, "airtel_money_id")), message: str(field(tx, "message")) };
 }

@@ -89,6 +89,25 @@ describe("collection", () => {
     expect(seen.filter((s) => s.url.endsWith("/token"))).toHaveLength(1);
   });
 
+  it("keeps a token three minutes when its life is not a positive number", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const expires of ["Infinity", "-Infinity", "-5", "0", "NaN", "soon", null]) {
+        const balance = env({ balance: "1", currency: "XAF" }, "DP02100000001");
+        const { fetch, seen } = fake([json(200, { access_token: "t1", expires_in: expires }), balance, balance,
+          token, balance]);
+        const a = airtel(fetch);
+        await a.getBalance();
+        await a.getBalance();
+        vi.setSystemTime(Date.now() + 121_000);
+        await a.getBalance();
+        expect(seen.filter((s) => s.url.endsWith("/token"))).toHaveLength(2);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks a new token once when Airtel says the token is no longer good", async () => {
     const { fetch, seen } = fake([token, json(401, { error: "invalid_token" }), token,
       env({ transaction: { status: "SUCCESS" } }, "DP00800001006")]);
@@ -127,6 +146,19 @@ describe("status", () => {
     expect(seen[1]).toMatchObject({ method: "GET", url: "http://m/standard/v1/payments/o%201" });
   });
 
+  it("reads numeric ids as text", async () => {
+    const { fetch } = fake([token, env({ transaction: { id: 42, status: "TS", airtel_money_id: 7001 } }, "DP00800001001"),
+      env({ id: 43, status: "SUCCESS" }, "DP01000001001")]);
+    const a = airtel(fetch);
+    expect(await a.getPayment("42")).toMatchObject({ id: "42", airtelMoneyId: "7001" });
+    expect(await a.cashOut({ amount: 1, phone: "0", reference: "r", id: "43" })).toMatchObject({ id: "43" });
+  });
+
+  it("keeps its own id when Airtel's is a number too big to read exactly", async () => {
+    const { fetch } = fake([token, env({ transaction: { id: 2 ** 60, status: "TS" } }, "DP00800001001")]);
+    expect((await airtel(fetch).getPayment("o1")).id).toBe("o1");
+  });
+
   it("throws on an unknown id", async () => {
     const { fetch } = fake([token, env({}, "DP00800001025", false, "Transaction Not Found")]);
     await expect(airtel(fetch).getPayment("nope")).rejects.toMatchObject({ code: "DP00800001025" });
@@ -160,6 +192,13 @@ describe("refund, balance", () => {
     const { fetch } = fake([token, env({ balance: "37,600.00", currency: "XAF", account_status: "Active" }, "DP02100000001")]);
     expect(await airtel(fetch).getBalance()).toEqual(
       { balance: "37,600.00", amount: 37600, currency: "XAF", accountStatus: "Active" });
+  });
+
+  it("refuses a balance that is not a finite number", async () => {
+    for (const balance of ["NaN", "Infinity", "-Infinity", "lots", " "]) {
+      const { fetch } = fake([token, env({ balance, currency: "XAF" }, "DP02100000001")]);
+      await expect(airtel(fetch).getBalance()).rejects.toMatchObject({ name: "AirtelError", outcomeUnknown: false });
+    }
   });
 });
 
@@ -260,6 +299,17 @@ describe("lost answers", () => {
     expect(airtelNumber("00242 05 123 4567")).toBe("051234567");
     expect(airtelNumber("+242051234567")).toBe("051234567");
   });
+
+  it("refuses a phone with no digits before any call", async () => {
+    expect(() => airtelNumber(" + ")).toThrow(/no digits/);
+    const { fetch, seen } = fake([]);
+    const a = airtel(fetch, { pin: "1234" });
+    const input = { amount: 1, phone: "", reference: "r" };
+    for (const call of [a.collect(input), a.disburse(input), a.cashIn(input), a.cashOut(input), a.getUser("-")]) {
+      await expect(call).rejects.toThrow(/no digits/);
+    }
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe("cash-in, cash-out, user", () => {
@@ -293,6 +343,18 @@ describe("cash-in, cash-out, user", () => {
     expect(seen[1]!.url).toBe("http://m/standard/v1/cashout/");
     expect(JSON.parse(seen[1]!.body!)).toEqual({ subscriber: { msisdn: "051234567" }, reference: "r",
       transaction: { amount: "700", id: "c2" } });
+  });
+
+  it("writes the cash amount with all its digits, never an exponent", async () => {
+    const cases: Array<[number | string, string]> = [
+      [0.0000001, "0.0000001"], [1.5e-7, "0.00000015"], ["1e-7", "0.0000001"], [0.00001, "0.00001"],
+      [1e21, "1000000000000000000000"], [1.25e22, "12500000000000000000000"], [-1e-7, "-0.0000001"], [700.5, "700.5"],
+    ];
+    for (const [amount, sent] of cases) {
+      const { fetch, seen } = fake([token, env({ id: "c4", status: "SUCCESS" }, "DP01000001001")]);
+      await airtel(fetch).cashOut({ amount, phone: "051234567", reference: "r", id: "c4" });
+      expect(JSON.parse(seen[1]!.body!).transaction.amount).toBe(sent);
+    }
   });
 
   it("keeps a status still in progress as Airtel gives it", async () => {
@@ -353,6 +415,14 @@ describe("callbacks", () => {
       { id: "o1", status: "TS", airtelMoneyId: "MP1", message: "Paid XAF 1,000 to A&B" });
     expect(parseAirtelCallback(JSON.stringify({ transaction: tx })).id).toBe("o1");
     expect(() => parseAirtelCallback({ hello: 1 })).toThrow(/not an Airtel callback/);
+  });
+
+  it("reads a callback whose ids are numbers", () => {
+    const numeric = { id: 42, status_code: "TF", airtel_money_id: 7001 };
+    expect(parseAirtelCallback({ transaction: numeric })).toMatchObject({ id: "42", status: "TF", airtelMoneyId: "7001" });
+    const hash = createHmac("sha256", "k").update(JSON.stringify(numeric)).digest("base64");
+    expect(parseAirtelCallback(JSON.stringify({ transaction: numeric, hash }), "k").id).toBe("42");
+    expect(() => parseAirtelCallback({ transaction: { ...numeric, id: true } })).toThrow(/not an Airtel callback/);
   });
 
   it("checks the hash with the callback key, in both JSON spellings", () => {
