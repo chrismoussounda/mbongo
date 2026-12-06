@@ -185,7 +185,8 @@ interval=5)`, `refund(airtel_money_id)` (full amount, once), `disburse(amount, p
 `get_disbursement(id)`, `wait_for_disbursement(id)`, `get_balance()` (`amount` is a `Decimal`), `get_user(phone)`
 (KYC: names, grade, `is_barred`, `registration_status`; an unknown number raises `AirtelError`). Amounts are an
 `int`, `float`, `str` or `Decimal`. Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
-`051234567` (`airtel_number`). Tokens last three minutes; they are renewed for you.
+`051234567` (`airtel_number`); a number with no digits raises `ValueError` before any call. Tokens last three
+minutes; they are renewed for you.
 
 `cash_in(amount, phone, reference, id=None)` pays the customer from the app's wallet (needs the PIN);
 `cash_out(...)`, same arguments, takes from the customer's wallet with no prompt documented. Both return the
