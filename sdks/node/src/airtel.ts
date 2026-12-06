@@ -100,6 +100,10 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
 
+function idOf(v: unknown): string | undefined {
+  return Number.isSafeInteger(v) ? String(v) : str(v);
+}
+
 function data(a: Answer): Record<string, unknown> {
   const d = field(a.body, "data");
   return d !== null && typeof d === "object" ? (d as Record<string, unknown>) : {};
@@ -123,9 +127,9 @@ function paidStatus(raw: string, code: string | undefined): string {
 function toStatus(id: string, a: Answer): AirtelStatus {
   const tx = field(data(a), "transaction");
   return {
-    id: str(field(tx, "id")) ?? id,
+    id: idOf(field(tx, "id")) ?? id,
     status: String(field(tx, "status") ?? field(tx, "status_code") ?? ""),
-    airtelMoneyId: str(field(tx, "airtel_money_id")),
+    airtelMoneyId: idOf(field(tx, "airtel_money_id")),
     message: str(field(tx, "message")) ?? str(field(field(a.body, "status"), "message")),
     code: str(field(field(a.body, "status"), "response_code")),
   };
@@ -412,9 +416,9 @@ function cashStatus(id: string, a: Answer): AirtelStatus {
   const raw = String(field(d, "status") ?? field(tx, "status") ?? "");
   const code = str(field(field(a.body, "status"), "response_code"));
   return {
-    id: str(field(tx, "id")) ?? str(field(d, "id")) ?? id,
+    id: idOf(field(tx, "id")) ?? idOf(field(d, "id")) ?? id,
     status: paidStatus(raw, code),
-    airtelMoneyId: str(field(tx, "airtel_money_id")),
+    airtelMoneyId: idOf(field(tx, "airtel_money_id")),
     message: str(field(d, "message")) ?? str(field(field(a.body, "status"), "message")),
     code,
   };
@@ -512,7 +516,7 @@ export function parseAirtelCallback(body: unknown, callbackKey?: string): Airtel
   const raw = typeof body === "string" ? (JSON.parse(body) as unknown) : body;
   const tx = field(raw, "transaction");
   const status = field(tx, "status_code");
-  const id = str(field(tx, "id"));
+  const id = idOf(field(tx, "id"));
   if ((status !== "TS" && status !== "TF") || id === undefined) throw new Error("not an Airtel callback");
   if (callbackKey === "") throw new Error("the callback key is empty");
   if (callbackKey === undefined && field(raw, "hash") !== undefined) {
@@ -525,5 +529,5 @@ export function parseAirtelCallback(body: unknown, callbackKey?: string): Airtel
       throw new Error("Airtel callback hash does not match");
     }
   }
-  return { id, status, airtelMoneyId: str(field(tx, "airtel_money_id")), message: str(field(tx, "message")) };
+  return { id, status, airtelMoneyId: idOf(field(tx, "airtel_money_id")), message: str(field(tx, "message")) };
 }

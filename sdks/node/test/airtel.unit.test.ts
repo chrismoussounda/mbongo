@@ -127,6 +127,19 @@ describe("status", () => {
     expect(seen[1]).toMatchObject({ method: "GET", url: "http://m/standard/v1/payments/o%201" });
   });
 
+  it("reads numeric ids as text", async () => {
+    const { fetch } = fake([token, env({ transaction: { id: 42, status: "TS", airtel_money_id: 7001 } }, "DP00800001001"),
+      env({ id: 43, status: "SUCCESS" }, "DP01000001001")]);
+    const a = airtel(fetch);
+    expect(await a.getPayment("42")).toMatchObject({ id: "42", airtelMoneyId: "7001" });
+    expect(await a.cashOut({ amount: 1, phone: "0", reference: "r", id: "43" })).toMatchObject({ id: "43" });
+  });
+
+  it("keeps its own id when Airtel's is a number too big to read exactly", async () => {
+    const { fetch } = fake([token, env({ transaction: { id: 2 ** 60, status: "TS" } }, "DP00800001001")]);
+    expect((await airtel(fetch).getPayment("o1")).id).toBe("o1");
+  });
+
   it("throws on an unknown id", async () => {
     const { fetch } = fake([token, env({}, "DP00800001025", false, "Transaction Not Found")]);
     await expect(airtel(fetch).getPayment("nope")).rejects.toMatchObject({ code: "DP00800001025" });
@@ -353,6 +366,14 @@ describe("callbacks", () => {
       { id: "o1", status: "TS", airtelMoneyId: "MP1", message: "Paid XAF 1,000 to A&B" });
     expect(parseAirtelCallback(JSON.stringify({ transaction: tx })).id).toBe("o1");
     expect(() => parseAirtelCallback({ hello: 1 })).toThrow(/not an Airtel callback/);
+  });
+
+  it("reads a callback whose ids are numbers", () => {
+    const numeric = { id: 42, status_code: "TF", airtel_money_id: 7001 };
+    expect(parseAirtelCallback({ transaction: numeric })).toMatchObject({ id: "42", status: "TF", airtelMoneyId: "7001" });
+    const hash = createHmac("sha256", "k").update(JSON.stringify(numeric)).digest("base64");
+    expect(parseAirtelCallback(JSON.stringify({ transaction: numeric, hash }), "k").id).toBe("42");
+    expect(() => parseAirtelCallback({ transaction: { ...numeric, id: true } })).toThrow(/not an Airtel callback/);
   });
 
   it("checks the hash with the callback key, in both JSON spellings", () => {
