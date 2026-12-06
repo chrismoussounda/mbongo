@@ -181,8 +181,8 @@ takes the same options and has the same calls, awaited.
 | `country`, `currency` | `CG`, `XAF` |
 
 Calls: `collect(amount, phone, reference, id=None)`, `get_payment(id)`, `wait_for_payment(id, timeout=300,
-interval=5)`, `refund(airtel_money_id)` (full amount, once), `disburse(amount, phone, reference, id=None)`,
-`get_disbursement(id)`, `wait_for_disbursement(id)`, `get_balance()` (`amount` is a `Decimal`), `get_user(phone)`
+interval=5)`, `refund(airtel_money_id)` (full amount, once), `disburse(amount, phone, reference, id=None)`
+(returns the status, like `cash_in`; give its `id` to `get_disbursement`), `get_disbursement(id)`, `wait_for_disbursement(id)`, `get_balance()` (`amount` is a `Decimal`), `get_user(phone)`
 (KYC: names, grade, `is_barred`, `registration_status`; an unknown number raises `AirtelError`). Amounts are an
 `int`, `float`, `str` or `Decimal`. Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
 `051234567` (`airtel_number`); a number with no digits raises `ValueError` before any call. Tokens last three
@@ -264,6 +264,19 @@ mb.create_customer("airtel", "051234567", "XAF", balance=50_000)
 airtel = Airtel("mock", base_url=mb.url, client_id=app.client_id, client_secret=app.client_secret, pin=app.pin)
 id = airtel.collect(1500, "051234567", "o-1")
 mb.airtel.approve(app.client_id, id)  # or mb.airtel.refuse(...)
+```
+
+Payouts, cash-in and refunds pay from the app's own wallet, which starts empty: fund it first. An MTN refund
+finds the payment only when the disbursement keys were made with the same `partner` as the collection keys:
+
+```python
+keys = mb.mtn.create_keys("collection", partner="shop")
+payout_keys = mb.mtn.create_keys("disbursement", partner="shop")
+mb.mtn.fund(payout_keys.api_user, 100_000)
+mb.airtel.fund(app.client_id, 100_000)
+
+mtn = Mtn("mock", base_url=mb.url, collection=keys, disbursement=payout_keys)
+mtn.disbursement.refund(1500, reference_id, "refund-1")  # reference_id: a successful request to pay
 ```
 
 `AsyncMbongo` is the same, awaited.
