@@ -286,6 +286,11 @@ npm run build
 npm test   # unit tests; set MBONGO_URL and MBONGO_ADMIN_TOKEN to run the tests against a running Mbongo too
 ```
 
+## Changes
+
+Each version's changes are in [CHANGELOG.md](https://github.com/chrismoussounda/mbongo/blob/main/sdks/node/CHANGELOG.md),
+also in the package.
+
 ## License
 
 MIT
