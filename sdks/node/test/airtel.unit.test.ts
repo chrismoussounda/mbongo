@@ -280,6 +280,17 @@ describe("lost answers", () => {
     expect(airtelNumber("00242 05 123 4567")).toBe("051234567");
     expect(airtelNumber("+242051234567")).toBe("051234567");
   });
+
+  it("refuses a phone with no digits before any call", async () => {
+    expect(() => airtelNumber(" + ")).toThrow(/no digits/);
+    const { fetch, seen } = fake([]);
+    const a = airtel(fetch, { pin: "1234" });
+    const input = { amount: 1, phone: "", reference: "r" };
+    for (const call of [a.collect(input), a.disburse(input), a.cashIn(input), a.cashOut(input), a.getUser("-")]) {
+      await expect(call).rejects.toThrow(/no digits/);
+    }
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe("cash-in, cash-out, user", () => {

@@ -86,6 +86,7 @@ const SUCCESS_CODES = new Set([
 /** Takes off spaces, signs and the 242 or 00242 country code: Airtel Congo wants the national number. */
 export function airtelNumber(phone: string): string {
   const digits = phone.replace(/\D/g, "");
+  if (digits === "") throw new Error(`phone has no digits: ${JSON.stringify(phone)}`);
   if (digits.length === 14 && digits.startsWith("00242")) return digits.slice(5);
   return digits.length === 12 && digits.startsWith("242") ? digits.slice(3) : digits;
 }
@@ -292,8 +293,9 @@ export class Airtel {
   /** Pays a customer from the app's wallet. Needs the PIN. Nobody approves it. */
   async disburse(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
+    const msisdn = airtelNumber(input.phone);
     const a = await this.withPin((pin) => this.create("disbursement", "/standard/v1/disbursements/", id, {
-      payee: { msisdn: airtelNumber(input.phone) },
+      payee: { msisdn },
       reference: input.reference,
       pin,
       transaction: { amount: amountOf(input.amount), id },
@@ -316,8 +318,9 @@ export class Airtel {
    */
   async cashIn(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
+    const msisdn = airtelNumber(input.phone);
     return cashStatus(id, await this.withPin((pin) =>
-      this.create("cash-in", "/standard/v1/cashin/", id, cashBody(id, input, pin))));
+      this.create("cash-in", "/standard/v1/cashin/", id, cashBody(id, input, msisdn, pin))));
   }
 
   /**
@@ -326,7 +329,8 @@ export class Airtel {
    */
   async cashOut(input: CollectInput): Promise<AirtelStatus> {
     const id = input.id ?? randomUUID();
-    return cashStatus(id, await this.create("cash-out", "/standard/v1/cashout/", id, cashBody(id, input)));
+    return cashStatus(id, await this.create("cash-out", "/standard/v1/cashout/", id,
+      cashBody(id, input, airtelNumber(input.phone))));
   }
 
   /** Who holds the number (KYC): names, grade, whether barred. An unknown number throws {@link AirtelError}. */
@@ -412,9 +416,9 @@ function plainNumber(n: number): string {
 }
 
 // The cash pages write the amount as a string, unlike collections and disbursements.
-function cashBody(id: string, input: CollectInput, pin?: string): Record<string, unknown> {
+function cashBody(id: string, input: CollectInput, msisdn: string, pin?: string): Record<string, unknown> {
   return {
-    subscriber: { msisdn: airtelNumber(input.phone) },
+    subscriber: { msisdn },
     reference: input.reference,
     ...(pin === undefined ? {} : { pin }),
     transaction: { amount: plainNumber(amountOf(input.amount)), id },

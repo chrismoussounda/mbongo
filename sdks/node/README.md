@@ -172,7 +172,8 @@ Calls: `collect`, `getPayment(id)`, `waitForPayment(id, { timeoutMs?, intervalMs
 (full amount, once), `disburse({ amount, phone, reference, id? })`, `getDisbursement(id)`,
 `waitForDisbursement(id)`, `getBalance()`, `getUser(phone)` (KYC: names, grade, `isBarred`, `registrationStatus`;
 an unknown number throws `AirtelError`). Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
-`051234567` (`airtelNumber`). Tokens last three minutes; they are renewed for you.
+`051234567` (`airtelNumber`); a number with no digits throws before any call. Tokens last three minutes; they are
+renewed for you.
 
 `cashIn({ amount, phone, reference, id? })` pays the customer from the app's wallet (needs the PIN);
 `cashOut(...)`, same input, takes from the customer's wallet with no prompt documented. Both answer with the
