@@ -89,6 +89,25 @@ describe("collection", () => {
     expect(seen.filter((s) => s.url.endsWith("/token"))).toHaveLength(1);
   });
 
+  it("keeps a token three minutes when its life is not a positive number", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const expires of ["Infinity", "-Infinity", "-5", "0", "NaN", "soon", null]) {
+        const balance = env({ balance: "1", currency: "XAF" }, "DP02100000001");
+        const { fetch, seen } = fake([json(200, { access_token: "t1", expires_in: expires }), balance, balance,
+          token, balance]);
+        const a = airtel(fetch);
+        await a.getBalance();
+        await a.getBalance();
+        vi.setSystemTime(Date.now() + 121_000);
+        await a.getBalance();
+        expect(seen.filter((s) => s.url.endsWith("/token"))).toHaveLength(2);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks a new token once when Airtel says the token is no longer good", async () => {
     const { fetch, seen } = fake([token, json(401, { error: "invalid_token" }), token,
       env({ transaction: { status: "SUCCESS" } }, "DP00800001006")]);

@@ -183,7 +183,8 @@ export class Airtel {
     const value = field(a.body, "access_token");
     if (a.status !== 200 || typeof value !== "string") throw new AirtelError(a, "token", true);
     // expires_in comes as a string, "180" in the docs: renew a third of the life early, at most a minute.
-    const life = (Number(field(a.body, "expires_in")) || 180) * 1000;
+    const seconds = Number(field(a.body, "expires_in"));
+    const life = (Number.isFinite(seconds) && seconds > 0 ? seconds : 180) * 1000;
     this.token = { value, expiresAt: Date.now() + life - Math.min(60_000, life / 3) };
     return value;
   }
