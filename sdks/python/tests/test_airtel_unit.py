@@ -207,6 +207,26 @@ class TestCollection:
         a.collect(1, "0", "r")
         assert f.seen[3].headers["Authorization"] == "Bearer t2"
 
+    def test_keeps_a_token_three_minutes_when_its_life_is_not_a_positive_number(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        accepted = env({"transaction": {"status": "SUCCESS"}}, "DP00800001006")
+        now = 1000.0
+        for life in ("NaN", "Infinity", "-5", "0", None):
+            token = reply(200, {"access_token": "t1", "expires_in": life})
+            f = Fake([token, accepted, accepted, reply(200, {"access_token": "t2"}), accepted])
+            a = airtel(f)
+            monkeypatch.setattr(time, "monotonic", lambda: now)
+            a.collect(1, "0", "r")
+            a.collect(1, "0", "r")
+            monkeypatch.setattr(time, "monotonic", lambda: now + 121)
+            a.collect(1, "0", "r")
+            assert [r.headers["Authorization"] for r in (f.seen[1], f.seen[2], f.seen[4])] == [
+                "Bearer t1",
+                "Bearer t1",
+                "Bearer t2",
+            ]
+
     def test_raises_airtels_code_on_a_refusal_sent_as_http_200(self) -> None:
         f = Fake([TOKEN, env({}, "DP00800001010", False, "Invalid mobile number")])
         with pytest.raises(AirtelError) as e:

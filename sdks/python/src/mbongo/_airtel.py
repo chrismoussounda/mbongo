@@ -262,8 +262,10 @@ class AirtelCore:
             raise AirtelError(a, "token", never_sent=True)
         # expires_in comes as a string, "180" in the docs: renew a third of the life early, at most a minute.
         try:
-            life = float(get(a.body, "expires_in")) or 180.0
+            life = float(get(a.body, "expires_in"))
         except (TypeError, ValueError):
+            life = 180.0
+        if not (math.isfinite(life) and life > 0):
             life = 180.0
         self._token = (value, time.monotonic() + life - min(60.0, life / 3))
         return value
