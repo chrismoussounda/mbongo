@@ -9,7 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  # The SDK tests run against the server binary, so a change outside sdks/ runs every job.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.diff.outputs.server }}
+      node: ${{ steps.diff.outputs.node }}
+      python: ${{ steps.diff.outputs.python }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if files=$(git diff --name-only "$BASE" HEAD); then
+            grep -qv -e '^sdks/' -e '^$' <<< "$files" && server=true || server=false
+            grep -q '^sdks/node/' <<< "$files" && node=true || node=false
+            grep -q '^sdks/python/' <<< "$files" && python=true || python=false
+          else
+            server=true node=true python=true
+          fi
+          printf 'server=%s\nnode=%s\npython=%s\n' "$server" "$node" "$python" | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,6 +52,8 @@ jobs:
       - run: go test -race -count=1 ./...
 
   sdk-node:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -59,6 +88,8 @@ jobs:
           npm test || { cat "$RUNNER_TEMP/sdk-node.log"; exit 1; }
 
   sdk-python:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -102,6 +133,8 @@ jobs:
           pytest || { cat "$RUNNER_TEMP/sdk-python.log"; exit 1; }
 
   image:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -113,6 +146,8 @@ jobs:
           docker logs mbongo; exit 1
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

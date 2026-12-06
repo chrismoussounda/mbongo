@@ -169,7 +169,8 @@ progress, `TS` paid, `TF` failed, `TE` expired, `TA` ambiguous. `TA` is not a fa
 | `country`, `currency` | `CG`, `XAF` |
 
 Calls: `collect`, `getPayment(id)`, `waitForPayment(id, { timeoutMs?, intervalMs? })`, `refund(airtelMoneyId)`
-(full amount, once), `disburse({ amount, phone, reference, id? })`, `getDisbursement(id)`,
+(full amount, once), `disburse({ amount, phone, reference, id? })` (resolves to the status, like `cashIn`;
+give its `id` to `getDisbursement`), `getDisbursement(id)`,
 `waitForDisbursement(id)`, `getBalance()`, `getUser(phone)` (KYC: names, grade, `isBarred`, `registrationStatus`;
 an unknown number throws `AirtelError`). Numbers are sent national, without 242 or 00242: `+242 05 123 4567` becomes
 `051234567` (`airtelNumber`); a number with no digits throws before any call. Tokens last three minutes; they are
@@ -251,6 +252,21 @@ await mb.createCustomer({ operator: "airtel", phone: "051234567", currency: "XAF
 const airtel = new Airtel({ mode: "mock", baseUrl: mb.url, ...app });
 const { id } = await airtel.collect({ amount: 1500, phone: "051234567", reference: "o-1" });
 await mb.airtel.approve(app.clientId, id);           // or mb.airtel.refuse(...)
+```
+
+Payouts, cash-in and refunds pay from the app's own wallet, which starts empty in Mbongo: fund it first (with
+MTN and Airtel, the account is topped up outside the API). An MTN refund finds the payment only when the
+disbursement keys were made with the same `partner` as the collection keys:
+
+```ts
+const keys = await mb.mtn.createKeys("collection", { partner: "shop" });
+const payoutKeys = await mb.mtn.createKeys("disbursement", { partner: "shop" });
+await mb.mtn.fund(payoutKeys.apiUser, 100_000);
+await mb.airtel.fund(app.clientId, 100_000);
+
+const mtn = new Mtn({ mode: "mock", baseUrl: mb.url, collection: keys, disbursement: payoutKeys });
+// referenceId: a successful request to pay
+await mtn.disbursement.refund({ amount: 1500, referenceIdToRefund: referenceId, externalId: "refund-1" });
 ```
 
 Faults make Mbongo fail the way MTN and Airtel do, so you can test your retries:
