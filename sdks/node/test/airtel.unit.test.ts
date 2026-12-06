@@ -315,6 +315,18 @@ describe("cash-in, cash-out, user", () => {
       transaction: { amount: "700", id: "c2" } });
   });
 
+  it("writes the cash amount with all its digits, never an exponent", async () => {
+    const cases: Array<[number | string, string]> = [
+      [0.0000001, "0.0000001"], [1.5e-7, "0.00000015"], ["1e-7", "0.0000001"], [0.00001, "0.00001"],
+      [1e21, "1000000000000000000000"], [1.25e22, "12500000000000000000000"], [-1e-7, "-0.0000001"], [700.5, "700.5"],
+    ];
+    for (const [amount, sent] of cases) {
+      const { fetch, seen } = fake([token, env({ id: "c4", status: "SUCCESS" }, "DP01000001001")]);
+      await airtel(fetch).cashOut({ amount, phone: "051234567", reference: "r", id: "c4" });
+      expect(JSON.parse(seen[1]!.body!).transaction.amount).toBe(sent);
+    }
+  });
+
   it("keeps a status still in progress as Airtel gives it", async () => {
     const { fetch } = fake([token, env({ id: "c3", status: "TIP" }, "DP01000001006")]);
     expect(await airtel(fetch).cashOut({ amount: 1, phone: "0", reference: "r", id: "c3" }))

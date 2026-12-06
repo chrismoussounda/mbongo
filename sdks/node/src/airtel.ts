@@ -402,13 +402,22 @@ export class Airtel {
   }
 }
 
+function plainNumber(n: number): string {
+  const m = String(n).match(/^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/);
+  if (!m) return String(n);
+  const [, sign, first, rest = "", exp] = m;
+  const digits = first! + rest;
+  const point = 1 + Number(exp);
+  return point <= 0 ? `${sign}0.${"0".repeat(-point)}${digits}` : sign + digits.padEnd(point, "0");
+}
+
 // The cash pages write the amount as a string, unlike collections and disbursements.
 function cashBody(id: string, input: CollectInput, pin?: string): Record<string, unknown> {
   return {
     subscriber: { msisdn: airtelNumber(input.phone) },
     reference: input.reference,
     ...(pin === undefined ? {} : { pin }),
-    transaction: { amount: String(amountOf(input.amount)), id },
+    transaction: { amount: plainNumber(amountOf(input.amount)), id },
   };
 }
 
