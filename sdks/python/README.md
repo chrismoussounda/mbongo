@@ -1,21 +1,22 @@
 # mbongo (Python SDK)
 
-MTN MoMo and Airtel Money Congo clients for Python that run the same code against three targets:
+MTN MoMo, Airtel Money Congo and pawaPay clients for Python that run the same code against three targets:
 
-| mode | MTN | Airtel |
-| --- | --- | --- |
-| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) |
-| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` |
-| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` |
+| mode | MTN | Airtel | pawaPay |
+| --- | --- | --- | --- |
+| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN, Airtel and pawaPay mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) | Mbongo (your URL), with an account made through its admin API |
+| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` | `https://api.sandbox.pawapay.io` |
+| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` | `https://api.pawapay.io` |
 
 Only the options change between modes. An app built on the mock goes live with new keys, not a new integration.
 
-Python 3.10 or later. Sync (`Mtn`, `Airtel`) and async (`AsyncMtn`, `AsyncAirtel`) clients on
+Python 3.10 or later. Sync (`Mtn`, `Airtel`, `Pawapay`) and async (`AsyncMtn`, `AsyncAirtel`, `AsyncPawapay`) clients on
 [httpx](https://www.python-httpx.org), typed.
 
 ```sh
 pip install mbongo
 pip install 'mbongo[airtel]'   # to send Airtel's PIN, for disbursements and cash-in
+pip install 'mbongo[pawapay]'  # to check pawaPay's signed callbacks
 ```
 
 ## Quick start
@@ -223,6 +224,90 @@ except ValueError:
 
 Airtel's docs don't say which bytes the hash covers; the SDK follows Mbongo (the `transaction` object). Without a
 key and a hash, anyone can send a callback: confirm with `get_payment` before delivering.
+
+## pawaPay
+
+`Pawapay` calls pawaPay's merchant API v2: one API token for MTN and Airtel Congo (and pawaPay's other
+countries), deposits only for now.
+
+| mode | URL |
+| --- | --- |
+| `mock` | Mbongo (your URL), with the token of an account made through its admin API |
+| `sandbox` | `https://api.sandbox.pawapay.io`, with a sandbox token |
+| `live` | `https://api.pawapay.io`, with a live token |
+
+```python
+import os
+import uuid
+from mbongo import Pawapay
+
+pawapay = Pawapay(
+    "sandbox",
+    api_token=os.environ["PAWAPAY_API_TOKEN"],
+    callback_url="https://example.com/pawapay/callback",  # the one set in pawaPay's dashboard
+)
+
+deposit_id = str(uuid.uuid4())  # save it with the order first
+pawapay.deposit(1500, "061234567", deposit_id=deposit_id, client_reference_id="order-42")
+
+d = pawapay.wait_for_deposit(deposit_id)  # or wait for your callback
+if d.status == "COMPLETED":
+    ...  # deliver
+elif d.status == "FAILED" and d.failure_reason:
+    print(d.failure_reason.code)  # PAYMENT_NOT_APPROVED, INSUFFICIENT_BALANCE, PAYER_NOT_FOUND...
+```
+
+`AsyncPawapay` takes the same options and has the same calls, awaited.
+
+- `deposit(amount, phone, *, provider=None, currency=None, deposit_id=None, client_reference_id=None,
+  customer_message=None, metadata=None, pre_authorisation_code=None)`: returns the `deposit_id` once pawaPay has
+  `ACCEPTED` it. `amount` is a plain positive amount (`1500`, `"1500"`, `Decimal("1500.50")`; no sign, no
+  exponent, at most 3 decimals, no trailing zero: `"1500.50"` raises, `Decimal` is normalised). `phone` gets `242` in front when it is a 9-digit Congo number
+  (`pawapay_number`). Without `provider`, `06` numbers go to `MTN_MOMO_COG` and `04`/`05` numbers to
+  `AIRTEL_COG` (`congo_provider`); give it for any other number (`predict_provider` can find it).
+  `customer_message` is 4 to 22 letters, digits and spaces. A bad amount or a number it can't place raises
+  `ValueError` before any call.
+- `get_deposit(deposit_id)`: `ACCEPTED`, `PROCESSING`, `IN_RECONCILIATION`, then `COMPLETED` or `FAILED`.
+  `NOT_FOUND` means pawaPay never got it. `amount` comes as pawaPay writes it (`"1500.00"`); `raw` holds the
+  whole object.
+- `wait_for_deposit(deposit_id, timeout=300, interval=5)`: keeps asking through the statuses that are not final
+  and through lost, 5xx, 408 and 429 answers.
+- `resend_deposit_callback(deposit_id)`, `predict_provider(phone)`, `active_conf(country=None,
+  operation_type=None)`: the operators open on your account, with their limits, as pawaPay sends it (a `dict`).
+
+Errors: `REJECTED` raises `PawapayError` with pawaPay's `code` (`INVALID_PHONE_NUMBER`, `AMOUNT_OUT_OF_BOUNDS`...).
+A reused `deposit_id` raises `PawapayDuplicateError`: nothing was sent twice. A lost answer raises
+`PawapayNoAnswerError`, and a 500 or 408 is a `PawapayError` whose `outcome_unknown` is true: the deposit may exist. Ask
+`get_deposit`, or send it again with the same `deposit_id`; pawaPay ignores the duplicate. Never use a new one.
+
+Callbacks: turn on signed callbacks in pawaPay's dashboard, then check each one with the body as received. It
+needs `pip install 'mbongo[pawapay]'`:
+
+```python
+from mbongo import parse_pawapay_callback
+
+# In your web framework, for POST /pawapay/callback: answer 200 first (pawaPay retries for 25 minutes until it
+# gets one), then
+try:
+    ok = pawapay.verify_callback(request.headers, request_body)  # the bytes received
+    if ok is True:  # False: bad signature; None: not signed
+        cb = parse_pawapay_callback(request_body)
+        confirmed = pawapay.get_deposit(cb.deposit_id)
+        # act on confirmed.status, once per deposit_id
+except ValueError:
+    pass  # log it: the status poll still catches the deposit
+```
+
+`headers` is any mapping or list of `(name, value)` pairs, such as Flask's, Django's or Starlette's.
+`verify_callback` reads pawaPay's public keys from `/v2/public-key/http` and keeps them an hour, fetching them at
+most once a minute. A good signature says pawaPay sent the callback, not that it is about your deposit: confirm
+with `get_deposit`.
+
+Sandbox numbers (Congo): `242063456789` (MTN) and `242053456789` (Airtel) complete; `…039` fail with
+`PAYMENT_NOT_APPROVED`, `…049` `INSUFFICIENT_BALANCE`, `…069` `UNSPECIFIED_FAILURE`, `…129` stay
+`IN_RECONCILIATION`; MTN `242063456029` fails with `PAYER_NOT_FOUND`. Sandbox limits (XAF, no decimals): MTN 1 to
+1,000,000, Airtel 10 to 1,500,000; above them pawaPay refuses with `AMOUNT_OUT_OF_BOUNDS`. A bad token answers 401
+`AUTHENTICATION_ERROR`. Mbongo answers these numbers the same way.
 
 ## Testing with Mbongo: `mbongo.testing`
 
