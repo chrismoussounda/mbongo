@@ -165,6 +165,31 @@ describe("status", () => {
     expect((await late.collection.waitFor("r", { intervalMs: 50, timeoutMs: 10 })).status).toBe("PENDING");
   });
 
+  it("keeps waiting through 5xx, 408, 429, lost and unreadable answers, but not a 4xx or a bug", async () => {
+    const f = fake([token, json(500, { code: "INTERNAL_PROCESSING_ERROR" }), json(408), json(429),
+      () => new TypeError("fetch failed"), () => new Response("<html>", { status: 200 }),
+      json(200, { status: "SUCCESSFUL", amount: "1", currency: "XAF" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    expect((await mtn.collection.waitFor("r", { intervalMs: 1 })).status).toBe("SUCCESSFUL");
+
+    const g = fake([token, json(404, { code: "RESOURCE_NOT_FOUND" })]);
+    const missing = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
+    await expect(missing.collection.waitFor("r", { intervalMs: 1 })).rejects.toMatchObject({ status: 404 });
+
+    const b = fake([token, () => new Error("proxy auth required")]);
+    const broken = new Mtn({ mode: "sandbox", collection: keys, fetch: b.fetch });
+    await expect(broken.collection.waitFor("r", { intervalMs: 1 })).rejects.toThrow("proxy auth required");
+
+    const pending = json(200, { status: "PENDING", amount: "1", currency: "XAF" });
+    const h = fake([token, pending, json(503)]);
+    const late = new Mtn({ mode: "sandbox", collection: keys, fetch: h.fetch });
+    expect((await late.collection.waitFor("r", { intervalMs: 30, timeoutMs: 40 })).status).toBe("PENDING");
+
+    const k = fake([token, json(503)]);
+    const down = new Mtn({ mode: "sandbox", collection: keys, fetch: k.fetch });
+    await expect(down.collection.waitFor("r", { intervalMs: 50, timeoutMs: 10 })).rejects.toMatchObject({ status: 503 });
+  });
+
   it("keeps waiting on CREATED, which MTN's sandbox answers for a request not yet pending", async () => {
     const created = json(200, { status: "CREATED", amount: "1", currency: "EUR" });
     const f = fake([token, created, created, json(200, { status: "FAILED", reason: "EXPIRED", amount: "1", currency: "EUR" })]);

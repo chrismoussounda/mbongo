@@ -1,6 +1,6 @@
 import { createHash, randomUUID, verify } from "node:crypto";
 import { PawapayDuplicateError, PawapayError, PawapayNoAnswerError } from "./errors.js";
-import { field, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
+import { field, lostAnswer, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
 
 export const PAWAPAY_SANDBOX_URL = "https://api.sandbox.pawapay.io";
 export const PAWAPAY_LIVE_URL = "https://api.pawapay.io";
@@ -150,12 +150,6 @@ function amountOf(v: number | string): string {
   const s = typeof v === "number" ? String(v) : v.trim();
   if (!AMOUNT.test(s) || Number(s) <= 0) throw new Error(`amount is not a plain positive amount: ${String(v)}`);
   return s;
-}
-
-/** fetch failed (network) or the call timed out: the answer was lost, not refused. */
-function lostAnswer(err: unknown): boolean {
-  const name = err instanceof Error ? err.name : "";
-  return err instanceof TypeError || name === "TimeoutError" || name === "AbortError";
 }
 
 /**

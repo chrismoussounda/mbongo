@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MtnDuplicateError, MtnError, MtnNoAnswerError } from "./errors.js";
-import { field, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
+import { field, lostAnswer, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
 
 export const MTN_SANDBOX_URL = "https://sandbox.momodeveloper.mtn.com";
 export const MTN_LIVE_URL = "https://momoapi.momo.africa";
@@ -189,9 +189,24 @@ class Product_ {
   async waitFor(get: () => Promise<MtnStatus>, opts: WaitOptions = {}): Promise<MtnStatus> {
     const deadline = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
     const interval = opts.intervalMs ?? 5_000;
+    let last: MtnStatus | undefined;
+    let failure: unknown;
     for (;;) {
-      const s = await get();
-      if (s.status === "SUCCESSFUL" || s.status === "FAILED" || Date.now() + interval > deadline) return s;
+      try {
+        last = await get();
+        if (last.status === "SUCCESSFUL" || last.status === "FAILED") return last;
+      } catch (err) {
+        // These say nothing about the payment: ask again rather than call it failed.
+        const again = err instanceof MtnError
+          ? err.status >= 500 || err.status === 408 || err.status === 429 || err.status === 200
+          : lostAnswer(err);
+        if (!again) throw err;
+        failure = err;
+      }
+      if (Date.now() + interval > deadline) {
+        if (last) return last;
+        throw failure;
+      }
       await new Promise((r) => setTimeout(r, interval));
     }
   }
@@ -225,7 +240,11 @@ export class MtnCollection {
     return this.p.status("/collection/v1_0/requesttopay", referenceId, "request to pay status");
   }
 
-  /** Asks the status until SUCCESSFUL or FAILED, or the time is up (then the last status, still PENDING or CREATED). */
+  /**
+   * Asks the status until SUCCESSFUL or FAILED, or the time is up (then the last status, still PENDING or
+   * CREATED). A lost, 5xx, 408 or 429 answer, or one with no status to read, is asked again; it throws only if
+   * no status came by then.
+   */
   waitFor(referenceId: string, opts?: WaitOptions): Promise<MtnStatus> {
     return this.p.waitFor(() => this.getStatus(referenceId), opts);
   }
