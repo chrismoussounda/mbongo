@@ -121,3 +121,53 @@ export class AirtelNoAnswerError extends Error {
     return true;
   }
 }
+
+/** An answer from pawaPay that is not a success. `code` is pawaPay's failureCode when it sent one. */
+export class PawapayError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  readonly body: unknown;
+
+  constructor(answer: Answer, what: string) {
+    const reason = field(answer.body, "failureReason");
+    const code = stringOf(field(reason, "failureCode"));
+    const message = stringOf(field(reason, "failureMessage")) ?? answer.text.slice(0, 200);
+    super(`${what}: HTTP ${answer.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}`);
+    this.name = "PawapayError";
+    this.status = answer.status;
+    this.code = code;
+    this.body = answer.body;
+  }
+
+  /**
+   * True when the deposit may exist: a 5xx (pawaPay's UNKNOWN_ERROR) or an answer with no status to read. Ask
+   * its status, or send it again with the same depositId (pawaPay ignores a duplicate); never under a new one.
+   */
+  get outcomeUnknown(): boolean {
+    return this.status >= 500 || this.code === "UNKNOWN_ERROR"
+      || (this.status === 200 && field(this.body, "status") === undefined);
+  }
+}
+
+/** pawaPay already has a deposit with this depositId (DUPLICATE_IGNORED): it was not sent twice. Ask its status. */
+export class PawapayDuplicateError extends PawapayError {
+  constructor(answer: Answer, what: string) {
+    super(answer, what);
+    this.name = "PawapayDuplicateError";
+  }
+}
+
+/** No answer came back (timeout or network error). The deposit may exist: ask its status, or send it again with the same depositId. */
+export class PawapayNoAnswerError extends Error {
+  readonly depositId: string;
+
+  constructor(depositId: string, cause: unknown) {
+    super(`no answer from pawaPay for ${depositId}; ask its status or send it again with the same depositId`, { cause });
+    this.name = "PawapayNoAnswerError";
+    this.depositId = depositId;
+  }
+
+  get outcomeUnknown(): boolean {
+    return true;
+  }
+}

@@ -9,6 +9,14 @@ export type {
   AirtelUser,
 } from "./airtel.js";
 export {
+  Pawapay, pawapayNumber, congoProvider, parsePawapayCallback, PAWAPAY_LIVE_URL, PAWAPAY_SANDBOX_URL,
+} from "./pawapay.js";
+export type {
+  PawapayOptions, PawapayProvider, PawapayDeposit, PawapayDepositStatusValue, PawapayFailureReason, PawapayDepositInput,
+  PawapayWaitOptions, PawapayPrediction, PawapayActiveConf, PawapayCallbackRequest,
+} from "./pawapay.js";
+export {
+  PawapayError, PawapayDuplicateError, PawapayNoAnswerError,
   MtnError, MtnDuplicateError, MtnNoAnswerError, AirtelError, AirtelDuplicateError, AirtelNoAnswerError,
 } from "./errors.js";
 export type { Mode, Fetch, Answer } from "./http.js";
