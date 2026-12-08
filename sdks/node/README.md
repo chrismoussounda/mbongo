@@ -4,7 +4,7 @@ MTN MoMo, Airtel Money Congo and pawaPay clients for Node that run the same code
 
 | mode | MTN | Airtel | pawaPay |
 | --- | --- | --- | --- |
-| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) | not mocked yet |
+| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN, Airtel and pawaPay mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) | Mbongo (your URL), with an account made through its admin API |
 | `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` | `https://api.sandbox.pawapay.io` |
 | `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` | `https://api.pawapay.io` |
 
@@ -221,7 +221,7 @@ countries), deposits only for now.
 
 | mode | URL |
 | --- | --- |
-| `mock` | your URL; Mbongo does not mock pawaPay yet |
+| `mock` | Mbongo (your URL), with the token of an account made through its admin API |
 | `sandbox` | `https://api.sandbox.pawapay.io`, with a sandbox token |
 | `live` | `https://api.pawapay.io`, with a live token |
 

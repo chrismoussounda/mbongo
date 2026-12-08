@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 - **Breaking:** MTN calls answer like MTN's sandbox on malformed input (see [docs/mtn.md](docs/mtn.md)). A
   reference or API user id must be a lower-case UUID: a payment or API user saved with an upper-case id before
   this version answers 400 on its status and lookup calls, so create it again.
+- pawaPay (merchant API v2) for deposits from MTN and Airtel Congo wallets: create an account with
+  `POST /_mbongo/pawapay/accounts`, then call `/v2/deposits`, the status, resend-callback, active-conf,
+  predict-provider and public-key routes with its token. Answers copy pawaPay's sandbox, test numbers included;
+  callbacks can be signed (RFC 9421); the payer approves on the same phone page; fault rules and the report
+  take `pawapay`. See [docs/pawapay.md](docs/pawapay.md).
 - Every page fits a phone's width: the home page, the workspace, the reports and the phone no longer scroll
   sideways, and the top bar's links take their own row on a small screen.
 

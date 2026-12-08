@@ -17,8 +17,8 @@ curl -X DELETE localhost:8080/_mbongo/rules -H "Authorization: Bearer $MBONGO_AD
 
 | Field | Meaning |
 | --- | --- |
-| `operator` | `mtn` or `airtel` (required) |
-| `client` | an MTN API user or an Airtel client id; empty matches every client |
+| `operator` | `mtn`, `airtel` or `pawapay` (required) |
+| `client` | an MTN API user, an Airtel client id or a pawaPay account id; empty matches every client |
 | `operation` | which call; empty matches every call of that operator |
 | `phone` | the customer's number as the request sends it; empty matches any. Calls that send no number (token, status, balance) only match rules without a phone |
 | `fault` | one of the faults below (required) |
@@ -36,6 +36,7 @@ Operations, MTN: `apiuser`, `token`, `requesttopay`, `transfer`, `deposit`, `ref
 `balance`, `accountholder`, `callback`.
 Airtel: `token`, `keys`, `collection`, `refund`, `status`, `cashout`, `cashin`, `disbursement`,
 `balance`, `user`, `callback`.
+pawaPay: `deposit`, `status`, `resend`, `activeconf`, `predict`, `keys`, `callback`.
 
 ## Faults
 
@@ -47,8 +48,8 @@ Airtel: `token`, `keys`, `collection`, `refund`, `status`, `cashout`, `cashin`, 
 | `rate_limited` | 429 | nothing happens |
 | `maintenance` | 503 | nothing happens |
 | `token_revoked` | 401, as for a token that is no longer valid | nothing happens |
-| `stuck` | the normal answer; the payment stays PENDING (MTN) or TIP (Airtel) | never expires and never runs by itself; only the admin's approve or refuse decides a collection |
-| `ambiguous` (Airtel) | TA with the product's `…000` code, for `delaySeconds` (180 by default) | moved at once; the status shows it afterwards |
+| `stuck` | the normal answer; the payment stays PENDING (MTN), TIP (Airtel) or PROCESSING (pawaPay) | never expires and never runs by itself; only the admin's approve or refuse decides a collection |
+| `ambiguous` (Airtel, pawaPay) | Airtel: TA with the product's `…000` code; pawaPay: IN_RECONCILIATION; for `delaySeconds` (180 by default) | Airtel: moved at once; pawaPay: as the payer answers; the status shows it afterwards, and stays IN_RECONCILIATION until the deposit is final |
 | `callback_never` | no callback | unchanged |
 | `callback_twice` | the same callback twice | unchanged |
 | `callback_late` | the callback after `delaySeconds` (60 by default) | unchanged |
@@ -56,7 +57,8 @@ Airtel: `token`, `keys`, `collection`, `refund`, `status`, `cashout`, `cashin`, 
 
 Callback faults always go with `"operation":"callback"` (set for you when left out), and other
 faults never do, so a rule meant for requests is never used up by a callback. An ambiguous Airtel
-payment's callback waits until the status shows the outcome.
+payment's or pawaPay deposit's callback waits until the status shows the outcome.
 
 The 429 bodies are Azure API Management's for MTN and Airtel's usual envelope for Airtel; the 503
-bodies are each operator's usual error shape (assumed: neither documents them).
+bodies are each operator's usual error shape (assumed: neither documents them). pawaPay's 429, 500
+and 503 carry its UNKNOWN_ERROR shape (assumed too).

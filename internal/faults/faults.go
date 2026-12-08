@@ -33,7 +33,8 @@ const (
 	TokenRevoked = "token_revoked"
 	// Stuck leaves the payment in progress for good.
 	Stuck = "stuck"
-	// Ambiguous moves the money but reports the outcome as unknown for Delay (Airtel's TA).
+	// Ambiguous moves the money but reports the outcome as unknown for Delay (Airtel's TA,
+	// pawaPay's IN_RECONCILIATION).
 	Ambiguous = "ambiguous"
 	// CallbackTwice, CallbackLate, CallbackNever and CallbackBeforeAnswer change the callback.
 	CallbackTwice        = "callback_twice"
@@ -57,6 +58,7 @@ var Operations = map[string][]string{
 		"accountholder", Callback},
 	"airtel": {"token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance",
 		"user", Callback},
+	"pawapay": {"deposit", "status", "resend", "activeconf", "predict", "keys", Callback},
 }
 
 const (
@@ -153,11 +155,11 @@ func check(r Rule) error {
 	ops, ok := Operations[r.Operator]
 	switch {
 	case !ok:
-		return Invalid{"operator must be mtn or airtel"}
+		return Invalid{"operator must be mtn, airtel or pawapay"}
 	case !slices.Contains(Faults, r.Fault):
 		return Invalid{"unknown fault; see docs/faults.md"}
-	case r.Fault == Ambiguous && r.Operator != "airtel":
-		return Invalid{"ambiguous is Airtel's TA status; MTN has none"}
+	case r.Fault == Ambiguous && r.Operator == "mtn":
+		return Invalid{"ambiguous is Airtel's TA and pawaPay's IN_RECONCILIATION; MTN has none"}
 	case r.Operation != "" && !slices.Contains(ops, r.Operation):
 		return Invalid{"unknown operation for this operator; see docs/faults.md"}
 	case callbackFaults[r.Fault] != (r.Operation == Callback):
@@ -286,6 +288,12 @@ type Answers interface {
 	Internal(w http.ResponseWriter)
 }
 
+// RequestTokenRevoked is implemented by Answers whose token_revoked answer depends on the request,
+// as pawaPay's echoes the request's depositId.
+type RequestTokenRevoked interface {
+	TokenRevokedTo(w http.ResponseWriter, r *http.Request)
+}
+
 const maxBody = 64 << 10
 
 // Who names the client a request comes from, from its credentials, before the operator checks them.
@@ -318,7 +326,11 @@ func (in *Injector) Wrap(operator, operation string, answers Answers, who Who, n
 			answers.Maintenance(w)
 			return
 		case TokenRevoked:
-			answers.TokenRevoked(w)
+			if a, ok := answers.(RequestTokenRevoked); ok {
+				a.TokenRevokedTo(w, r)
+			} else {
+				answers.TokenRevoked(w)
+			}
 			return
 		}
 		held := &heldResponse{header: http.Header{}, status: http.StatusOK}
@@ -341,11 +353,14 @@ func (in *Injector) Wrap(operator, operation string, answers Answers, who Who, n
 }
 
 // Phone finds the customer's number in a request body: MTN's payer or payee partyId,
-// Airtel's subscriber or payee msisdn.
+// Airtel's subscriber or payee msisdn, pawaPay's payer accountDetails phoneNumber.
 func Phone(body []byte) string {
 	var b struct {
 		Payer struct {
-			PartyID string `json:"partyId"`
+			PartyID        string `json:"partyId"`
+			AccountDetails struct {
+				PhoneNumber string `json:"phoneNumber"`
+			} `json:"accountDetails"`
 		} `json:"payer"`
 		Payee struct {
 			PartyID string `json:"partyId"`
@@ -358,7 +373,7 @@ func Phone(body []byte) string {
 	if json.Unmarshal(body, &b) != nil {
 		return ""
 	}
-	for _, p := range []string{b.Payer.PartyID, b.Payee.PartyID, b.Payee.MSISDN, b.Subscriber.MSISDN} {
+	for _, p := range []string{b.Payer.PartyID, b.Payer.AccountDetails.PhoneNumber, b.Payee.PartyID, b.Payee.MSISDN, b.Subscriber.MSISDN} {
 		if p != "" {
 			return p
 		}

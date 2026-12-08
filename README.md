@@ -7,12 +7,13 @@ That kind of failure is hard to test. The operators' sandboxes rarely misbehave 
 mocks are too polite: they accept any token, answer "pending" for payments that don't exist, and never
 lose a callback.
 
-Mbongo ("money" in Lingala) is a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville. You
+Mbongo ("money" in Lingala) is a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, with a fake
+pawaPay in front of both for deposits. You
 point your app at it instead of the real API, and it answers the same way, then fails the way real
 operators fail: lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire
 early. At the end, it tells you what your app got wrong.
 
-**It never moves real money and has nothing to do with MTN or Airtel.**
+**It never moves real money and has nothing to do with MTN, Airtel or pawaPay.**
 
 ## Status
 
@@ -136,6 +137,21 @@ curl -X POST localhost:8080/_mbongo/airtel/<clientId>/fund -H "Authorization: Be
 Encrypt the PIN with the key from `GET /v1/rsa/encryption-keys`, as with Airtel. Phone numbers have no
 242: a number sent with it is an unknown customer.
 
+## Use it in place of pawaPay
+
+Point your pawaPay client at Mbongo instead of `api.sandbox.pawapay.io`. Create an account, as in pawaPay's
+dashboard; the answer has the API token. Deposits from MTN and Airtel Congo wallets work, with their
+callbacks (signed, with `signedCallbacks`), resend, active-conf, predict-provider and the public key:
+
+```sh
+curl -X POST localhost:8080/_mbongo/pawapay/accounts -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN"   -d '{"name":"Acme","callbackUrl":"https://acme.example/pawapay","signedCallbacks":true}'
+# after your app asks for a deposit (POST /v2/deposits) from a customer's number:
+curl -X POST localhost:8080/_mbongo/pawapay/<id>/deposits/<depositId>/approve   -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN"
+```
+
+The sandbox's test numbers (such as `242063456789`, completed, or `242063456039`, not approved) settle at
+once, as on pawaPay's sandbox. See [docs/pawapay.md](docs/pawapay.md).
+
 ## Approve on the phone
 
 Instead of the approve calls above, open `/_mbongo/phone/` and pick a phone. Every customer has one,
@@ -184,7 +200,8 @@ See [docs/report.md](docs/report.md).
 Every behaviour says where it comes from: the operator's sandbox, its documentation, a public SDK, a
 developer's report, what integrations do in practice, or an assumption. For MTN, the documentation is first of all
 its API reference on [momodeveloper.mtn.com](https://momodeveloper.mtn.com/API-collections); for Airtel,
-its Congo developer portal. See [docs/mtn.md](docs/mtn.md) and [docs/airtel.md](docs/airtel.md).
+its Congo developer portal; for pawaPay, its v2 reference and its sandbox's answers. See [docs/mtn.md](docs/mtn.md),
+[docs/airtel.md](docs/airtel.md) and [docs/pawapay.md](docs/pawapay.md).
 The [lepresk/momo-api](https://github.com/lepresk/momo-api) client was checked against Mbongo and works without changes,
 except for its deposits, which name a `payer` where MTN's reference wants a `payee`.
 

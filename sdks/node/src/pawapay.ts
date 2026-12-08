@@ -160,8 +160,7 @@ function lostAnswer(err: unknown): boolean {
 
 /**
  * pawaPay (merchant API v2), deposits from mobile money wallets. The same code runs against pawaPay's sandbox
- * (`sandbox`) and production (`live`): only the options change. `mock` takes your URL, but Mbongo does not
- * mock pawaPay yet: its calls answer 404 there.
+ * (`sandbox`), production (`live`) and Mbongo's mock (`mock`, your Mbongo URL): only the options change.
  */
 export class Pawapay {
   readonly mode: Mode;

@@ -22,6 +22,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/janitor"
 	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/portal"
 	"github.com/chrismoussounda/mbongo/internal/report"
@@ -82,7 +83,17 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	defer airtelMoney.Wait()
 	airtelMoney.WithFaults(rules).WithReport(journal).AutoApproveAll(autoApprove)
 
-	phones, err := phone.New(ctx, books, map[bank.Operator]phone.Operator{bank.MTN: momo, bank.Airtel: airtelMoney}, logger)
+	pawa, err := pawapay.New(ctx, books, logger, nil)
+	if err != nil {
+		return err
+	}
+	defer pawa.Wait()
+	pawa.WithFaults(rules).WithReport(journal).AutoApproveAll(autoApprove)
+
+	phones, err := phone.New(ctx, books, map[bank.Operator]phone.Operator{
+		bank.MTN:    phone.Merge(momo, pawa.Phone(bank.MTN)),
+		bank.Airtel: phone.Merge(airtelMoney, pawa.Phone(bank.Airtel)),
+	}, logger)
 	if err != nil {
 		return err
 	}
@@ -102,12 +113,13 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	}
 	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune, phones.PruneLinks}
-	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, func(mux *http.ServeMux) {
+	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, pawa.Routes, func(mux *http.ServeMux) {
 		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, books, momo, airtelMoney, rules, phones, journal, logger)
+		admin.PawapayRoutes(mux, getenv("MBONGO_ADMIN_TOKEN"), pawa, logger)
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {
-		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney}, gate, logger)
+		journal.Routes(mux, map[string]report.Ledger{"mtn": momo, "airtel": airtelMoney, "pawapay": pawa}, gate, logger)
 	}}
 	if site != nil {
 		jobs = append(jobs, site.Prune, site.Expire)

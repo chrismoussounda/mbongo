@@ -7,7 +7,7 @@ server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/ma
 
 - `Pawapay` for pawaPay's merchant API v2: deposits (`deposit`, `getDeposit`, `waitForDeposit`,
   `resendDepositCallback`), `predictProvider`, `activeConf`, signed callback checks (`verifyCallback`) and
-  `parsePawapayCallback`. Sandbox and live; Mbongo does not mock pawaPay yet.
+  `parsePawapayCallback`. Mock (Mbongo), sandbox and live.
 
 ## 0.1.0 (2026-12-06)
 

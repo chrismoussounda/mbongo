@@ -1,0 +1,1347 @@
+[
+ {
+  "name": "active-conf COG DEPOSIT",
+  "method": "GET",
+  "path": "/v2/active-conf?country=COG&operationType=DEPOSIT",
+  "status": 200,
+  "body": {
+   "companyName": "Acme Shop",
+   "countries": [
+    {
+     "country": "COG",
+     "displayName": {
+      "fr": "Congo",
+      "en": "Congo"
+     },
+     "prefix": "242",
+     "flag": "https://static-content.pawapay.io/country_flags/cog.svg",
+     "providers": [
+      {
+       "provider": "AIRTEL_COG",
+       "nameDisplayedToCustomer": "PAWAPAY",
+       "displayName": "Airtel",
+       "logo": "https://static-content.pawapay.io/provider_logos/airtel.png",
+       "currencies": [
+        {
+         "currency": "XAF",
+         "displayName": "FCFA",
+         "operationTypes": {
+          "DEPOSIT": {
+           "minAmount": "10",
+           "maxAmount": "1500000",
+           "authType": "PROVIDER_AUTH",
+           "pinPrompt": "AUTOMATIC",
+           "pinPromptRevivable": false,
+           "decimalsInAmount": "NONE",
+           "status": "OPERATIONAL",
+           "callbackUrl": "https://acme.example/pawapay/callback"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "provider": "MTN_MOMO_COG",
+       "displayName": "MTN",
+       "logo": "https://static-content.pawapay.io/provider_logos/mtn.png",
+       "currencies": [
+        {
+         "currency": "XAF",
+         "displayName": "FCFA",
+         "operationTypes": {
+          "DEPOSIT": {
+           "minAmount": "1",
+           "maxAmount": "1000000",
+           "authType": "PROVIDER_AUTH",
+           "pinPrompt": "AUTOMATIC",
+           "pinPromptRevivable": true,
+           "pinPromptInstructions": {
+            "channels": [
+             {
+              "type": "USSD",
+              "displayName": {
+               "en": "Did not get a PIN prompt?",
+               "fr": "N’avez-vous pas reçu la demande de code PIN?"
+              },
+              "variables": {
+               "shortCode": "*105#"
+              },
+              "instructions": {
+               "en": [
+                {
+                 "text": "Dial *105#",
+                 "template": "Dial {{shortCode}}"
+                },
+                {
+                 "text": "Enter PIN",
+                 "template": "Enter PIN"
+                }
+               ],
+               "fr": [
+                {
+                 "text": "Composez *105#",
+                 "template": "Composez {{shortCode}}"
+                },
+                {
+                 "text": "Entrez le code PIN",
+                 "template": "Entrez le code PIN"
+                }
+               ]
+              }
+             }
+            ]
+           },
+           "decimalsInAmount": "NONE",
+           "status": "OPERATIONAL",
+           "callbackUrl": "https://acme.example/pawapay/callback"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "signatureConfiguration": {
+    "signedRequestsOnly": false,
+    "signedCallbacks": true
+   }
+  }
+ },
+ {
+  "name": "public keys",
+  "method": "GET",
+  "path": "/v2/public-key/http",
+  "status": 200,
+  "body": [
+   {
+    "id": "HTTP_EC_P256_KEY:1",
+    "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEavII3g0Afh79ExaQzItBh0vEg85J\nJlKmjY/776EaZOe0bAQU5oJrmaEeZQdKqBSXXzKUsCh6rHZKD8EkaIIH6g==\n-----END PUBLIC KEY-----\n"
+   }
+  ]
+ },
+ {
+  "name": "predict ok",
+  "method": "POST",
+  "path": "/v2/predict-provider",
+  "request": {
+   "phoneNumber": "+242 06 345 6789"
+  },
+  "status": 200,
+  "body": {
+   "country": "COG",
+   "provider": "MTN_MOMO_COG",
+   "phoneNumber": "242063456789"
+  }
+ },
+ {
+  "name": "predict 9 digits",
+  "method": "POST",
+  "path": "/v2/predict-provider",
+  "request": {
+   "phoneNumber": "063456789"
+  },
+  "status": 400,
+  "body": {
+   "failureReason": {
+    "failureCode": "INVALID_COUNTRY",
+    "failureMessage": "Country 063 is not supported or has not been configured for your account."
+   }
+  }
+ },
+ {
+  "name": "predict unknown prefix",
+  "method": "POST",
+  "path": "/v2/predict-provider",
+  "request": {
+   "phoneNumber": "242013456789"
+  },
+  "status": 200,
+  "body": {
+   "country": "COG",
+   "provider": "AIRTEL_COG",
+   "phoneNumber": "242013456789"
+  }
+ },
+ {
+  "name": "predict missing",
+  "method": "POST",
+  "path": "/v2/predict-provider",
+  "request": {},
+  "status": 400,
+  "body": {
+   "failureReason": {
+    "failureCode": "MISSING_PARAMETER",
+    "failureMessage": "Request does not include the required parameter 'phoneNumber'."
+   }
+  }
+ },
+ {
+  "name": "predict letters",
+  "method": "POST",
+  "path": "/v2/predict-provider",
+  "request": {
+   "phoneNumber": "abc"
+  },
+  "status": 400,
+  "body": {
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'phoneNumber' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "deposit accepted",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "clientReferenceId": "cap-1",
+   "customerMessage": "Mbongo capture",
+   "metadata": [
+    {
+     "orderId": "o-1"
+    },
+    {
+     "email": "a@b.c",
+     "isPII": true
+    }
+   ]
+  },
+  "status": 200,
+  "body": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:39Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "deposit duplicate",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "clientReferenceId": "cap-1",
+   "customerMessage": "Mbongo capture",
+   "metadata": [
+    {
+     "orderId": "o-1"
+    },
+    {
+     "email": "a@b.c",
+     "isPII": true
+    }
+   ]
+  },
+  "status": 200,
+  "body": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "status": "DUPLICATE_IGNORED",
+   "created": "2026-12-08T09:36:39Z"
+  }
+ },
+ {
+  "name": "status right after",
+  "method": "GET",
+  "path": "/v2/deposits/49c266b9-1511-454a-abe1-a6a2ed86ff59",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+    "status": "COMPLETED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456789",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Mbongo capture",
+    "clientReferenceId": "cap-1",
+    "created": "2026-12-08T09:36:39Z",
+    "providerTransactionId": "483f268f-3db4-401b-9312-9c311532975b",
+    "metadata": {
+     "orderId": "o-1",
+     "email": "a@b.c"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "resend not final",
+  "method": "POST",
+  "path": "/v2/deposits/resend-callback/49c266b9-1511-454a-abe1-a6a2ed86ff59",
+  "status": 200,
+  "body": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "status": "ACCEPTED"
+  }
+ },
+ {
+  "name": "deposit 242063456029",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "db96bea8-e5c9-44e2-92d6-76f8907e4ac2",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456029",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "db96bea8-e5c9-44e2-92d6-76f8907e4ac2",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:40Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "deposit 242063456039",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "59d749e7-0075-4d44-9c48-d81ca0b0d934",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456039",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "59d749e7-0075-4d44-9c48-d81ca0b0d934",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:40Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "deposit 242053456049",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "4151ef42-27bc-42a9-8d9f-695024a878a2",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242053456049",
+     "provider": "AIRTEL_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "4151ef42-27bc-42a9-8d9f-695024a878a2",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:40Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "deposit 242063456069",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "99e58cc6-1db0-4bf3-ba4f-06256cef82b2",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456069",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "99e58cc6-1db0-4bf3-ba4f-06256cef82b2",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:40Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "deposit 242063456129",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "0c54dfef-0844-4006-b322-79c57310a750",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456129",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "0c54dfef-0844-4006-b322-79c57310a750",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:36:40Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "status 100ms later",
+  "method": "GET",
+  "path": "/v2/deposits/0c54dfef-0844-4006-b322-79c57310a750",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "0c54dfef-0844-4006-b322-79c57310a750",
+    "status": "IN_RECONCILIATION",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456129",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z"
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status completed",
+  "method": "GET",
+  "path": "/v2/deposits/49c266b9-1511-454a-abe1-a6a2ed86ff59",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+    "status": "COMPLETED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456789",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Mbongo capture",
+    "clientReferenceId": "cap-1",
+    "created": "2026-12-08T09:36:39Z",
+    "providerTransactionId": "483f268f-3db4-401b-9312-9c311532975b",
+    "metadata": {
+     "orderId": "o-1",
+     "email": "a@b.c"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status 242063456029",
+  "method": "GET",
+  "path": "/v2/deposits/db96bea8-e5c9-44e2-92d6-76f8907e4ac2",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "db96bea8-e5c9-44e2-92d6-76f8907e4ac2",
+    "status": "FAILED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456029",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z",
+    "failureReason": {
+     "failureMessage": "The customer does not have an account with the provider.",
+     "failureCode": "PAYER_NOT_FOUND"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status 242063456039",
+  "method": "GET",
+  "path": "/v2/deposits/59d749e7-0075-4d44-9c48-d81ca0b0d934",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "59d749e7-0075-4d44-9c48-d81ca0b0d934",
+    "status": "FAILED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456039",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z",
+    "failureReason": {
+     "failureMessage": "The customer did not approve the payment. Either the customer did not enter their PIN in time or incorrect PIN was entered.",
+     "failureCode": "PAYMENT_NOT_APPROVED"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status 242053456049",
+  "method": "GET",
+  "path": "/v2/deposits/4151ef42-27bc-42a9-8d9f-695024a878a2",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "4151ef42-27bc-42a9-8d9f-695024a878a2",
+    "status": "FAILED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242053456049",
+      "provider": "AIRTEL_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z",
+    "failureReason": {
+     "failureMessage": "The customer does not have enough funds to complete the payment.",
+     "failureCode": "INSUFFICIENT_BALANCE"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status 242063456069",
+  "method": "GET",
+  "path": "/v2/deposits/99e58cc6-1db0-4bf3-ba4f-06256cef82b2",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "99e58cc6-1db0-4bf3-ba4f-06256cef82b2",
+    "status": "FAILED",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456069",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z",
+    "failureReason": {
+     "failureMessage": "The provider 'MTN_MOMO_COG' did not specify a reason for this failure.",
+     "failureCode": "UNSPECIFIED_FAILURE"
+    }
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "status 242063456129",
+  "method": "GET",
+  "path": "/v2/deposits/0c54dfef-0844-4006-b322-79c57310a750",
+  "status": 200,
+  "body": {
+   "data": {
+    "depositId": "0c54dfef-0844-4006-b322-79c57310a750",
+    "status": "IN_RECONCILIATION",
+    "amount": "100.00",
+    "currency": "XAF",
+    "country": "COG",
+    "payer": {
+     "type": "MMO",
+     "accountDetails": {
+      "phoneNumber": "242063456129",
+      "provider": "MTN_MOMO_COG"
+     }
+    },
+    "customerMessage": "Acme Shop",
+    "created": "2026-12-08T09:36:40Z"
+   },
+   "status": "FOUND"
+  }
+ },
+ {
+  "name": "resend completed",
+  "method": "POST",
+  "path": "/v2/deposits/resend-callback/49c266b9-1511-454a-abe1-a6a2ed86ff59",
+  "status": 200,
+  "body": {
+   "depositId": "49c266b9-1511-454a-abe1-a6a2ed86ff59",
+   "status": "ACCEPTED"
+  }
+ },
+ {
+  "name": "resend reconciliation",
+  "method": "POST",
+  "path": "/v2/deposits/resend-callback/0c54dfef-0844-4006-b322-79c57310a750",
+  "status": 200,
+  "body": {
+   "depositId": "0c54dfef-0844-4006-b322-79c57310a750",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureMessage": "Cannot resend callback as the payment is not in a final state.",
+    "failureCode": "INVALID_STATE"
+   }
+  }
+ },
+ {
+  "name": "resend unknown",
+  "method": "POST",
+  "path": "/v2/deposits/resend-callback/2a820a51-efba-44eb-83b4-5fc04228f2bf",
+  "status": 200,
+  "body": {
+   "depositId": "2a820a51-efba-44eb-83b4-5fc04228f2bf",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureMessage": "Payment with this ID was not found.",
+    "failureCode": "NOT_FOUND"
+   }
+  }
+ },
+ {
+  "name": "status unknown",
+  "method": "GET",
+  "path": "/v2/deposits/a78e7ca6-5ec6-44b7-844e-64b038d0ebc1",
+  "status": 200,
+  "body": {
+   "status": "NOT_FOUND"
+  }
+ },
+ {
+  "name": "status not a uuid",
+  "method": "GET",
+  "path": "/v2/deposits/not-a-uuid",
+  "status": 200,
+  "body": {
+   "status": "NOT_FOUND"
+  }
+ },
+ {
+  "name": "over max",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "c900ae6c-a474-4d1a-84fc-1e8f355aa1dd",
+   "amount": "100000000",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "c900ae6c-a474-4d1a-84fc-1e8f355aa1dd",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "AMOUNT_OUT_OF_BOUNDS",
+    "failureMessage": "The amount needs to be more than '1' and less than '1000000' for provider 'MTN_MOMO_COG'."
+   }
+  }
+ },
+ {
+  "name": "airtel under min",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "e7d28340-1bdf-4347-a0ee-c614a3cd3cbe",
+   "amount": "5",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242053456789",
+     "provider": "AIRTEL_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "e7d28340-1bdf-4347-a0ee-c614a3cd3cbe",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "AMOUNT_OUT_OF_BOUNDS",
+    "failureMessage": "The amount needs to be more than '10' and less than '1500000' for provider 'AIRTEL_COG'."
+   }
+  }
+ },
+ {
+  "name": "decimals",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "547914e3-6fcc-40cf-9b74-bc38cdda0e37",
+   "amount": "100.5",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "547914e3-6fcc-40cf-9b74-bc38cdda0e37",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "The provider 'MTN_MOMO_COG' only supports up to '0' decimal places in amount."
+   }
+  }
+ },
+ {
+  "name": "bad amount pattern",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "2db963bb-2bb2-4b26-a497-b43a7637b0fd",
+   "amount": "015",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "2db963bb-2bb2-4b26-a497-b43a7637b0fd",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Leading zeroes not allowed!"
+   }
+  }
+ },
+ {
+  "name": "zero amount",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "36f71758-5ddb-459a-b26e-746bab0a0d39",
+   "amount": "0",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "36f71758-5ddb-459a-b26e-746bab0a0d39",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Amount should be greater than 0!"
+   }
+  }
+ },
+ {
+  "name": "amount as number",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "f49774e2-1279-4735-9323-40f514b78fdd",
+   "amount": 100,
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "f49774e2-1279-4735-9323-40f514b78fdd",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:37:05Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "currency USD",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "7e57726c-925f-43f1-8283-8e7c4a4e504c",
+   "amount": "100",
+   "currency": "USD",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "7e57726c-925f-43f1-8283-8e7c4a4e504c",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_CURRENCY",
+    "failureMessage": "The currency 'USD' is not supported with provider 'MTN_MOMO_COG'. Please consult API docs for supported currencies."
+   }
+  }
+ },
+ {
+  "name": "currency lower",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "84d731de-a368-4b95-b40f-d65e61017d3e",
+   "amount": "100",
+   "currency": "xaf",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "84d731de-a368-4b95-b40f-d65e61017d3e",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'currency' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "provider unknown",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "a3600357-9a28-419d-899f-e0bafcff58d9",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "FOO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "a3600357-9a28-419d-899f-e0bafcff58d9",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'provider' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "provider mismatch",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "f69ed4ae-2179-4c98-acaa-6519759e1262",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "AIRTEL_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "f69ed4ae-2179-4c98-acaa-6519759e1262",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:37:05Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "phone too short",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "99219ac8-f677-4d67-84ee-80035843dc04",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "24206345",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "99219ac8-f677-4d67-84ee-80035843dc04",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PAYER_FORMAT",
+    "failureMessage": "The MSISDN is too short for the identified country COG"
+   }
+  }
+ },
+ {
+  "name": "phone with plus",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "1ec8a65e-c328-46a0-9c60-22365ceac633",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "+242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "1ec8a65e-c328-46a0-9c60-22365ceac633",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PAYER_FORMAT",
+    "failureMessage": "Only numbers are accepted. No whitespaces, separators or prefixes like + or 0 are allowed"
+   }
+  }
+ },
+ {
+  "name": "phone other country",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "a703d1e7-22db-4fa4-ba0a-1ab75151d51e",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "260763456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "a703d1e7-22db-4fa4-ba0a-1ab75151d51e",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PHONE_NUMBER",
+    "failureMessage": "The phone number '260763456789' seems to be invalid for the provider 'MTN_MOMO_COG'."
+   }
+  }
+ },
+ {
+  "name": "missing amount",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "7f829c21-d9cd-45b2-83f6-e724203b0eb9",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "7f829c21-d9cd-45b2-83f6-e724203b0eb9",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "MISSING_PARAMETER",
+    "failureMessage": "Request does not include the required parameter 'amount'."
+   }
+  }
+ },
+ {
+  "name": "missing payer",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "186dd7bb-0878-463f-b1fe-3cc69f082104",
+   "amount": "100",
+   "currency": "XAF"
+  },
+  "status": 400,
+  "body": {
+   "depositId": "186dd7bb-0878-463f-b1fe-3cc69f082104",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "MISSING_PARAMETER",
+    "failureMessage": "Request does not include the required parameter 'payer'."
+   }
+  }
+ },
+ {
+  "name": "depositId not uuid",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "abc",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "abc",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Deposit ID length must be equal to 36"
+   }
+  }
+ },
+ {
+  "name": "payer type BANK",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "435ae717-04bb-4d4d-89dd-4000761ffe8a",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "BANK",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "435ae717-04bb-4d4d-89dd-4000761ffe8a",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'type' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "unknown field",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "fb4dae24-6fc5-4e0b-bea1-5a7d44fe67c7",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "foo": "bar"
+  },
+  "status": 400,
+  "body": {
+   "depositId": "fb4dae24-6fc5-4e0b-bea1-5a7d44fe67c7",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "UNSUPPORTED_PARAMETER",
+    "failureMessage": "Request includes an unsupported parameter 'foo'. Please remove unsupported parameters from request body."
+   }
+  }
+ },
+ {
+  "name": "customerMessage short",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "a72f023f-9366-428b-8516-5b08eaca8dfd",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "customerMessage": "ab"
+  },
+  "status": 400,
+  "body": {
+   "depositId": "a72f023f-9366-428b-8516-5b08eaca8dfd",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Customer message length should not be less than 4"
+   }
+  }
+ },
+ {
+  "name": "customerMessage symbols",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "99974dcf-4d53-437e-8f9e-f84135ecfc38",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "customerMessage": "Hello-world!"
+  },
+  "status": 200,
+  "body": {
+   "depositId": "99974dcf-4d53-437e-8f9e-f84135ecfc38",
+   "status": "ACCEPTED",
+   "created": "2026-12-08T09:37:08Z",
+   "nextStep": "FINAL_STATUS"
+  }
+ },
+ {
+  "name": "metadata dup key",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "a7e95dcb-35a3-4308-b3a9-4ff4e388590b",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "metadata": [
+    {
+     "a": "1"
+    },
+    {
+     "a": "2"
+    }
+   ]
+  },
+  "status": 200,
+  "body": {
+   "depositId": "a7e95dcb-35a3-4308-b3a9-4ff4e388590b",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "DUPLICATE_METADATA_FIELD",
+    "failureMessage": "Duplicate field with fieldName 'a' in metadata. Fields must have unique names"
+   }
+  }
+ },
+ {
+  "name": "metadata 11 items",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "8e74926b-0dd5-46f1-bb76-444020f08164",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   },
+   "metadata": [
+    {
+     "k0": "v"
+    },
+    {
+     "k1": "v"
+    },
+    {
+     "k2": "v"
+    },
+    {
+     "k3": "v"
+    },
+    {
+     "k4": "v"
+    },
+    {
+     "k5": "v"
+    },
+    {
+     "k6": "v"
+    },
+    {
+     "k7": "v"
+    },
+    {
+     "k8": "v"
+    },
+    {
+     "k9": "v"
+    },
+    {
+     "k10": "v"
+    }
+   ]
+  },
+  "status": 400,
+  "body": {
+   "depositId": "8e74926b-0dd5-46f1-bb76-444020f08164",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Number of metadata items must not be more than 10"
+   }
+  }
+ },
+ {
+  "name": "broken json",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": "{not json",
+  "status": 400,
+  "body": {
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_INPUT",
+    "failureMessage": "We are unable to parse the body of the request. Please consult API documentation for valid request payload."
+   }
+  }
+ },
+ {
+  "name": "no token",
+  "method": "GET",
+  "path": "/v2/deposits/36702f03-3ba9-420b-84e0-88951f9157ef",
+  "status": 401,
+  "body": {
+   "depositId": "36702f03-3ba9-420b-84e0-88951f9157ef",
+   "failureReason": {
+    "failureCode": "NO_AUTHENTICATION",
+    "failureMessage": "API token not found in request. Please consult API documentation on how to obtain and include API token into requests."
+   }
+  }
+ },
+ {
+  "name": "bad token",
+  "method": "GET",
+  "path": "/v2/deposits/b9ad3c42-58e2-4e13-b4b5-2281f931172f",
+  "status": 401,
+  "body": {
+   "depositId": "b9ad3c42-58e2-4e13-b4b5-2281f931172f",
+   "failureReason": {
+    "failureCode": "AUTHENTICATION_ERROR",
+    "failureMessage": "The API token in the request is invalid."
+   }
+  }
+ },
+ {
+  "name": "bad token deposit",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "2734b1fb-1a65-4d4a-9b89-bd5bc4b5fa5d",
+   "amount": "100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 401,
+  "body": {
+   "depositId": "2734b1fb-1a65-4d4a-9b89-bd5bc4b5fa5d",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "AUTHENTICATION_ERROR",
+    "failureMessage": "The API token in the request is invalid."
+   }
+  }
+ }
+]

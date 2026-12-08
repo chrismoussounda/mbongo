@@ -33,6 +33,7 @@ var files = []string{
 	"docs/how-it-was-built.md",
 	"docs/mtn.md",
 	"docs/airtel.md",
+	"docs/pawapay.md",
 	"docs/phone.md",
 	"docs/embed.md",
 	"docs/faults.md",

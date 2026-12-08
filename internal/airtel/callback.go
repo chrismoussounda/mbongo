@@ -39,7 +39,9 @@ func (s *Service) notify(p payment) {
 		wait = rule.Delay
 	}
 	if until, err := time.Parse(bank.TimeLayout, p.AmbiguousUntil); err == nil {
-		wait += until.Sub(s.books.Clock().Now())
+		if left := until.Sub(s.books.Clock().Now()); left > 0 {
+			wait += left
+		}
 	}
 	times := 1
 	if rule.Fault == faults.CallbackTwice {
