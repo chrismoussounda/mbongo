@@ -122,6 +122,20 @@ describe("requestToPay", () => {
     expect(err).toBeInstanceOf(MtnError);
     expect(err).toMatchObject({ status: 500, code: "login_failed" });
   });
+
+  it("keeps a failed token call apart from a lost payment: nothing was sent", async () => {
+    const f = fake([json(500, { error: "login_failed" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const refused = await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(refused).toBeInstanceOf(MtnError);
+    expect(refused).toMatchObject({ status: 500, outcomeUnknown: false });
+
+    const g = fake([() => new TypeError("fetch failed")]);
+    const lost = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
+    const err = await lost.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err).not.toBeInstanceOf(MtnNoAnswerError);
+  });
 });
 
 describe("status", () => {

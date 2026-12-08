@@ -126,22 +126,29 @@ class Product_ {
       "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
     });
     const value = field(a.body, "access_token");
-    if (a.status !== 200 || typeof value !== "string") throw new MtnError(a, `${this.product} token`);
+    if (a.status !== 200 || typeof value !== "string") throw new MtnError(a, `${this.product} token`, true);
     const seconds = Number(field(a.body, "expires_in")) || 3600;
     this.token = { value, expiresAt: Date.now() + Math.max(0, seconds * 1000 - RENEW_BEFORE_MS) };
     return value;
   }
 
   /** Calls with a token, and asks a new one once if MTN says the token is no longer good. */
-  async call(method: string, path: string, extra: Record<string, string> = {}, body?: unknown): Promise<Answer> {
+  async call(method: string, path: string, extra: Record<string, string> = {}, body?: unknown,
+    referenceId?: string): Promise<Answer> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.freshToken();
-      const a = await this.mtn.raw(method, path, {
-        Authorization: `Bearer ${token}`,
-        "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
-        "X-Target-Environment": this.mtn.targetEnvironment,
-        ...extra,
-      }, body);
+      let a: Answer;
+      try {
+        a = await this.mtn.raw(method, path, {
+          Authorization: `Bearer ${token}`,
+          "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
+          "X-Target-Environment": this.mtn.targetEnvironment,
+          ...extra,
+        }, body);
+      } catch (err) {
+        if (referenceId === undefined) throw err;
+        throw new MtnNoAnswerError(referenceId, err);
+      }
       if (a.status !== 401 || attempt > 0 || field(a.body, "statusCode") === 401) return a;
       this.token = undefined;
     }
@@ -153,13 +160,7 @@ class Product_ {
     const headers: Record<string, string> = { "X-Reference-Id": ref };
     const cb = callbackUrl ?? this.mtn.callbackUrl;
     if (cb) headers["X-Callback-Url"] = cb;
-    let a: Answer;
-    try {
-      a = await this.call("POST", path, headers, body);
-    } catch (err) {
-      if (err instanceof MtnError) throw err;
-      throw new MtnNoAnswerError(ref, err);
-    }
+    const a = await this.call("POST", path, headers, body, ref);
     if (a.status === 202) return { referenceId: ref };
     if (a.status === 409) throw new MtnDuplicateError(a, kind);
     throw new MtnError(a, kind);
