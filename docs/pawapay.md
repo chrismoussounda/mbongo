@@ -72,7 +72,8 @@ for every payer.
 
 One POST to the account's callback URL when the deposit reaches `COMPLETED` or `FAILED`; its body is the
 status call's `data` (sandbox). Mbongo sends it once and does not retry (pawaPay tries 8 times over 25
-minutes, docs). Resend sends it again.
+minutes, docs). Resend sends it again; with no callback URL on the account it still answers `ACCEPTED`,
+and the report shows the callback as not sent.
 
 With `signedCallbacks`, the callback is signed as pawaPay signs it (sandbox, docs): `Content-Digest:
 sha-512=:…:`, `Signature-Date`, `Signature-Input: sig-pp=("@method" "@authority" "@path" "signature-date"

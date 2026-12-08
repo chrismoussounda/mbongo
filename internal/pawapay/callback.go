@@ -62,11 +62,19 @@ func (s *Service) deliver(d deposit, times int, fault string, force bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	a, err := s.store.account(ctx, d.AccountID)
-	if err != nil || a.CallbackURL == "" {
+	if err != nil {
 		return
 	}
 	data, err := s.data(ctx, d)
 	if err != nil || (data.Status != "COMPLETED" && data.Status != "FAILED") {
+		return
+	}
+	if a.CallbackURL == "" {
+		// A resend the merchant asked for shows in the report as not sent, rather than vanishing.
+		if force {
+			s.record(ctx, report.Callback{Operator: "pawapay", Client: d.AccountID, Operation: "deposit", Reference: d.ID,
+				Outcome: seenAs(data.Status), Error: "the account has no callback URL", At: s.books.Clock().Now()})
+		}
 		return
 	}
 	if !force {
@@ -90,9 +98,13 @@ func (s *Service) deliver(d deposit, times int, fault string, force bool) {
 			cb.Error = err.Error()
 			s.logger.Info("callback not delivered, not retried", "id", d.ID, "err", err)
 		}
-		if err := s.journal.Callback(ctx, cb); err != nil {
-			s.logger.Error("report", "err", err)
-		}
+		s.record(ctx, cb)
+	}
+}
+
+func (s *Service) record(ctx context.Context, cb report.Callback) {
+	if err := s.journal.Callback(ctx, cb); err != nil {
+		s.logger.Error("report", "err", err)
 	}
 }
 

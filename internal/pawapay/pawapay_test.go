@@ -647,3 +647,20 @@ func TestStuckRuleBeatsTestNumber(t *testing.T) {
 		t.Fatalf("callbacks %+v", cbs)
 	}
 }
+
+func TestResendWithoutCallbackURLShowsInTheReport(t *testing.T) {
+	a := acme()
+	a.CallbackURL = ""
+	e := setup(t, a)
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a27"
+	e.deposit(id, "242063456789", "MTN_MOMO_COG", "100")
+	if _, out := e.call("POST", "/v2/deposits/resend-callback/"+id, e.account.Token, nil); out.(map[string]any)["status"] != "ACCEPTED" {
+		t.Fatalf("resend %v", out)
+	}
+	e.svc.Wait()
+	var n int
+	if err := e.books.DB().QueryRowContext(e.ctx, `SELECT COUNT(*) FROM report_callbacks
+		WHERE reference = ? AND error = 'the account has no callback URL'`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d failed callbacks recorded, %v", n, err)
+	}
+}
