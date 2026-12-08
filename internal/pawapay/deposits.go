@@ -175,7 +175,7 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 	}
 
 	if prior, err := s.store.deposit(r.Context(), a.ID, in.DepositID); err == nil {
-		writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "DUPLICATE_IGNORED", Created: prior.CreatedAt.UTC().Format(timeLayout)})
+		writeJSON(w, http.StatusOK, answer{ID: id, Status: "DUPLICATE_IGNORED", Created: prior.CreatedAt.UTC().Format(timeLayout)})
 		return
 	} else if !errors.Is(err, ErrNotFound) {
 		s.internal(w, err)
@@ -226,14 +226,14 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 		if prior, err := s.store.deposit(r.Context(), a.ID, in.DepositID); err == nil {
 			d.CreatedAt = prior.CreatedAt
 		}
-		writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "DUPLICATE_IGNORED", Created: d.CreatedAt.UTC().Format(timeLayout)})
+		writeJSON(w, http.StatusOK, answer{ID: id, Status: "DUPLICATE_IGNORED", Created: d.CreatedAt.UTC().Format(timeLayout)})
 		return
 	}
 	if err != nil {
 		s.internal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "ACCEPTED", Created: d.CreatedAt.UTC().Format(timeLayout),
+	writeJSON(w, http.StatusOK, answer{ID: id, Status: "ACCEPTED", Created: d.CreatedAt.UTC().Format(timeLayout),
 		NextStep: "FINAL_STATUS"})
 }
 
@@ -518,8 +518,8 @@ func (s *Service) resend(w http.ResponseWriter, r *http.Request, a Account) {
 		reject(w, http.StatusOK, idOf(id), "INVALID_STATE", "Cannot resend callback as the payment is not in a final state.")
 		return
 	}
-	s.sends.Go(func() { s.deliver(d, 1, "", true) })
-	writeJSON(w, http.StatusOK, answer{DepositID: idOf(id), Status: "ACCEPTED"})
+	s.sends.Go(func() { s.deliver(s.depositNotice(d), 1, "", true) })
+	writeJSON(w, http.StatusOK, answer{ID: idOf(id), Status: "ACCEPTED"})
 }
 
 // testWallet opens a sandbox test number's wallet well funded, or tops up one that exists, so its

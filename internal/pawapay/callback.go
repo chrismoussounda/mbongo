@@ -22,12 +22,31 @@ import (
 // signatureLife is how long a callback's signature holds: pawaPay sets expires to created + 60 s.
 const signatureLife = 60 * time.Second
 
-// notify posts the deposit's final status to the account's callback URL, once, in the background.
-// A callback rule can make it never come, come twice, late, or before the answer; a deposit held
+// notice is a payment whose final status is called back: a deposit, payout or refund.
+type notice struct {
+	kind                                   kind
+	accountID, id, phone, reconcilingUntil string
+	data                                   func(context.Context) (status string, body any, err error)
+	markNotified                           func(context.Context) (bool, error)
+}
+
+func (s *Service) depositNotice(d deposit) notice {
+	return notice{kind: depositKind, accountID: d.AccountID, id: d.ID, phone: d.Phone, reconcilingUntil: d.ReconcilingUntil,
+		data: func(ctx context.Context) (string, any, error) {
+			data, err := s.data(ctx, d)
+			return data.Status, data, err
+		},
+		markNotified: func(ctx context.Context) (bool, error) { return s.store.markNotified(ctx, d.AccountID, d.ID) }}
+}
+
+func (s *Service) notify(d deposit) { s.announce(s.depositNotice(d)) }
+
+// announce posts the payment's final status to the account's callback URL, once, in the background.
+// A callback rule can make it never come, come twice, late, or before the answer; a payment held
 // IN_RECONCILIATION by an ambiguous rule calls back once that ends.
-func (s *Service) notify(d deposit) {
+func (s *Service) announce(n notice) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	rule, _, err := s.faults.Take(ctx, "pawapay", faults.Callback, d.AccountID, d.Phone)
+	rule, _, err := s.faults.Take(ctx, "pawapay", faults.Callback, n.accountID, n.phone)
 	cancel()
 	if err != nil {
 		s.logger.Error("callback rule", "err", err)
@@ -36,7 +55,7 @@ func (s *Service) notify(d deposit) {
 	if rule.Fault == faults.CallbackLate {
 		wait = rule.Delay
 	}
-	if until, err := time.Parse(bank.TimeLayout, d.ReconcilingUntil); err == nil {
+	if until, err := time.Parse(bank.TimeLayout, n.reconcilingUntil); err == nil {
 		if left := until.Sub(s.books.Clock().Now()); left > 0 {
 			wait += left
 		}
@@ -48,37 +67,37 @@ func (s *Service) notify(d deposit) {
 	switch {
 	case rule.Fault == faults.CallbackNever:
 	case wait > 0:
-		s.books.Clock().AfterFunc(wait, func() { s.sends.Go(func() { s.deliver(d, times, rule.Fault, false) }) })
+		s.books.Clock().AfterFunc(wait, func() { s.sends.Go(func() { s.deliver(n, times, rule.Fault, false) }) })
 	case rule.Fault == faults.CallbackBeforeAnswer:
-		s.deliver(d, times, rule.Fault, false)
+		s.deliver(n, times, rule.Fault, false)
 	default:
-		s.sends.Go(func() { s.deliver(d, times, rule.Fault, false) })
+		s.sends.Go(func() { s.deliver(n, times, rule.Fault, false) })
 	}
 }
 
-// deliver posts the callback times times if the deposit is final and, unless force (a resend asked
+// deliver posts the callback times times if the payment is final and, unless force (a resend asked
 // for by the merchant), no other call has sent it. Each sending is recorded with the fault that shaped it.
-func (s *Service) deliver(d deposit, times int, fault string, force bool) {
+func (s *Service) deliver(n notice, times int, fault string, force bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	a, err := s.store.account(ctx, d.AccountID)
+	a, err := s.store.account(ctx, n.accountID)
 	if err != nil {
 		return
 	}
-	data, err := s.data(ctx, d)
-	if err != nil || (data.Status != "COMPLETED" && data.Status != "FAILED") {
+	status, data, err := n.data(ctx)
+	if err != nil || (status != "COMPLETED" && status != "FAILED") {
 		return
 	}
 	if a.CallbackURL == "" {
 		// A resend the merchant asked for shows in the report as not sent, rather than vanishing.
 		if force {
-			s.record(ctx, report.Callback{Operator: "pawapay", Client: d.AccountID, Operation: "deposit", Reference: d.ID,
-				Outcome: seenAs(data.Status), Error: "the account has no callback URL", At: s.books.Clock().Now()})
+			s.record(ctx, report.Callback{Operator: "pawapay", Client: n.accountID, Operation: n.kind.name, Reference: n.id,
+				Outcome: seenAs(status), Error: "the account has no callback URL", At: s.books.Clock().Now()})
 		}
 		return
 	}
 	if !force {
-		first, err := s.store.markNotified(ctx, d.AccountID, d.ID)
+		first, err := n.markNotified(ctx)
 		if err != nil || !first {
 			return
 		}
@@ -87,16 +106,16 @@ func (s *Service) deliver(d deposit, times int, fault string, force bool) {
 	for range times {
 		start := s.books.Clock().Now()
 		header, err := s.callbackHeader(ctx, a, body, start)
-		var status int
+		var code int
 		if err == nil {
-			status, err = s.send(ctx, a.CallbackURL, header, body)
+			code, err = s.send(ctx, a.CallbackURL, header, body)
 		}
-		cb := report.Callback{Operator: "pawapay", Client: d.AccountID, Operation: "deposit", Reference: d.ID,
-			Outcome: seenAs(data.Status), HTTPStatus: status, Fault: fault, At: start,
+		cb := report.Callback{Operator: "pawapay", Client: n.accountID, Operation: n.kind.name, Reference: n.id,
+			Outcome: seenAs(status), HTTPStatus: code, Fault: fault, At: start,
 			Millis: s.books.Clock().Now().Sub(start).Milliseconds()}
 		if err != nil {
 			cb.Error = err.Error()
-			s.logger.Info("callback not delivered, not retried", "id", d.ID, "err", err)
+			s.logger.Info("callback not delivered, not retried", "id", n.id, "err", err)
 		}
 		s.record(ctx, cb)
 	}

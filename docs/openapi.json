@@ -15,7 +15,7 @@
   "tags": [
     { "name": "mtn", "description": "MTN MoMo subscriptions, API users and wallets" },
     { "name": "airtel", "description": "Airtel Money apps and wallets" },
-    { "name": "pawapay", "description": "pawaPay merchant accounts and the payer's answer" },
+    { "name": "pawapay", "description": "pawaPay merchant accounts, their wallets and the payer's answer" },
     { "name": "customers", "description": "Payers' wallets and phones" },
     { "name": "faults", "description": "Failures on demand; see docs/faults.md" },
     { "name": "report", "description": "What an integration got wrong; see docs/report.md" },
@@ -292,6 +292,50 @@
         }
       }
     },
+    "/_mbongo/pawapay/{account}/fund": {
+      "post": {
+        "tags": ["pawapay"],
+        "operationId": "fundPawapayAccount",
+        "summary": "Top up the account's wallet at one provider, which payouts and refunds are paid from, in XAF",
+        "security": [{ "adminToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["provider", "amount"],
+                "properties": {
+                  "provider": { "type": "string", "enum": ["MTN_MOMO_COG", "AIRTEL_COG"] },
+                  "amount": { "type": "string", "example": "500000" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The wallet's new balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": "string" },
+                    "balance": { "type": "string" },
+                    "currency": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
     "/_mbongo/pawapay/{account}/deposits/{id}/approve": {
       "post": {
         "tags": ["pawapay"],
@@ -524,11 +568,13 @@
         "type": "string",
         "description": "Empty or left out matches every operation. Each operator takes its own list.",
         "enum": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder",
-          "keys", "collection", "cashout", "cashin", "disbursement", "user", "resend", "activeconf", "predict", "callback"],
+          "keys", "collection", "cashout", "cashin", "disbursement", "user", "resend", "payout", "bulkpayout", "payoutstatus",
+          "payoutresend", "payoutcancel", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "callback"],
         "x-mbongo-operations": {
           "mtn": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder", "callback"],
           "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"],
-          "pawapay": ["deposit", "status", "resend", "activeconf", "predict", "keys", "callback"]
+          "pawapay": ["deposit", "status", "resend", "payout", "bulkpayout", "payoutstatus", "payoutresend", "payoutcancel",
+            "refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "keys", "callback"]
         }
       },
       "NewFaultRule": {

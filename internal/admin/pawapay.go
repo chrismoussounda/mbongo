@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/pawapay"
 )
 
@@ -17,6 +18,7 @@ func PawapayRoutes(mux *http.ServeMux, token string, p *pawapay.Service, logger 
 	h := &pawapayHandler{handler: &handler{token: token, logger: logger}, pawapay: p}
 	mux.HandleFunc("POST /_mbongo/pawapay/accounts", h.guard(h.create))
 	mux.HandleFunc("PATCH /_mbongo/pawapay/accounts/{account}", h.guard(h.settings))
+	mux.HandleFunc("POST /_mbongo/pawapay/{account}/fund", h.guard(h.fund))
 	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/approve", h.guard(h.decide(true)))
 	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/refuse", h.guard(h.decide(false)))
 }
@@ -81,6 +83,33 @@ func (h *pawapayHandler) settings(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, err)
 	default:
 		reply(w, http.StatusOK, pawapayAccount(a))
+	}
+}
+
+func (h *pawapayHandler) fund(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Provider string `json:"provider"`
+		Amount   string `json:"amount"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	amount, err := money.Parse(in.Amount, "XAF")
+	if err != nil || amount == 0 {
+		h.refuse(w, "amount must be a positive amount in XAF")
+		return
+	}
+	a, err := h.pawapay.Fund(r.Context(), r.PathValue("account"), in.Provider, amount)
+	switch {
+	case errors.Is(err, pawapay.ErrNoProvider):
+		h.refuse(w, err.Error())
+	case errors.Is(err, pawapay.ErrNotFound):
+		reply(w, http.StatusNotFound, map[string]string{"error": "no such account"})
+	case err != nil:
+		h.internal(w, err)
+	default:
+		balance, _ := money.Format(a.Balance, a.Currency)
+		reply(w, http.StatusOK, map[string]string{"provider": in.Provider, "balance": balance, "currency": a.Currency})
 	}
 }
 

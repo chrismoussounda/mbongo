@@ -58,7 +58,8 @@ var Operations = map[string][]string{
 		"accountholder", Callback},
 	"airtel": {"token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance",
 		"user", Callback},
-	"pawapay": {"deposit", "status", "resend", "activeconf", "predict", "keys", Callback},
+	"pawapay": {"deposit", "status", "resend", "payout", "bulkpayout", "payoutstatus", "payoutresend", "payoutcancel",
+		"refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "keys", Callback},
 }
 
 const (
@@ -353,8 +354,16 @@ func (in *Injector) Wrap(operator, operation string, answers Answers, who Who, n
 }
 
 // Phone finds the customer's number in a request body: MTN's payer or payee partyId,
-// Airtel's subscriber or payee msisdn, pawaPay's payer accountDetails phoneNumber.
+// Airtel's subscriber or payee msisdn, pawaPay's payer or recipient accountDetails phoneNumber.
+// A list, as pawaPay's bulk payouts, is matched by its first item.
 func Phone(body []byte) string {
+	var list []json.RawMessage
+	if json.Unmarshal(body, &list) == nil {
+		if len(list) == 0 {
+			return ""
+		}
+		body = list[0]
+	}
 	var b struct {
 		Payer struct {
 			PartyID        string `json:"partyId"`
@@ -369,11 +378,17 @@ func Phone(body []byte) string {
 		Subscriber struct {
 			MSISDN string `json:"msisdn"`
 		} `json:"subscriber"`
+		Recipient struct {
+			AccountDetails struct {
+				PhoneNumber string `json:"phoneNumber"`
+			} `json:"accountDetails"`
+		} `json:"recipient"`
 	}
 	if json.Unmarshal(body, &b) != nil {
 		return ""
 	}
-	for _, p := range []string{b.Payer.PartyID, b.Payer.AccountDetails.PhoneNumber, b.Payee.PartyID, b.Payee.MSISDN, b.Subscriber.MSISDN} {
+	for _, p := range []string{b.Payer.PartyID, b.Payer.AccountDetails.PhoneNumber, b.Payee.PartyID, b.Payee.MSISDN, b.Subscriber.MSISDN,
+		b.Recipient.AccountDetails.PhoneNumber} {
 		if p != "" {
 			return p
 		}

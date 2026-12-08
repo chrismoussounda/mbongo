@@ -23,7 +23,7 @@ func paidTwice(t *traffic) []Finding {
 		if p.final != Successful || p.operation == "refund" || p.first().Order == "" {
 			continue
 		}
-		k := direction(p.operation) + "|" + p.first().Order
+		k := direction(t.operator, p.operation) + "|" + p.first().Order
 		if byOrder[k] == nil {
 			orders = append(orders, k)
 		}
@@ -43,7 +43,7 @@ func paidTwice(t *traffic) []Finding {
 		found = append(found, Finding{Check: "order_paid_twice", Group: DoubleMoney, Severity: Error,
 			Reference: ps[1].reference, Calls: ids(calls...),
 			Text: i18n.P("Order %q went through %d times as a %s (references %s): the money moved more than once.",
-				ps[0].first().Order, len(ps), i18n.P(direction(ps[0].operation)), strings.Join(refs, ", "))})
+				ps[0].first().Order, len(ps), i18n.P(direction(t.operator, ps[0].operation)), strings.Join(refs, ", "))})
 	}
 	return found
 }
@@ -55,7 +55,7 @@ func unanswered(c Call) bool { return creates(c.Operation) && (c.Status == 0 || 
 // sameAttempt tells whether two creations are for the same thing: the same order, or with no
 // order, the same number and amount; refunds, the same payment.
 func sameAttempt(a, b Call) bool {
-	if direction(a.Operation) != direction(b.Operation) {
+	if direction(a.Operator, a.Operation) != direction(b.Operator, b.Operation) {
 		return false
 	}
 	if a.Operation == "refund" {
@@ -77,7 +77,7 @@ func lostAnswerRetried(t *traffic) []Finding {
 		}
 		checked := false
 		for _, next := range t.calls[i+1:] {
-			if next.Operation == "status" && next.Reference == lost.Reference {
+			if statuses[next.Operation] && next.Reference == lost.Reference {
 				checked = true
 			}
 			if !creates(next.Operation) || !sameAttempt(lost, next) {

@@ -36,7 +36,7 @@ func refunds(ctx context.Context, t *traffic, ledger Ledger) ([]Finding, error) 
 			found = append(found, Finding{Check: "refund_of_refund", Group: Refunds, Severity: Error,
 				Reference: c.Reference, Calls: ids(c),
 				Text: i18n.P("A refund was asked for %s, which is itself a refund. Only a payment taken from a customer can be refunded.", c.RefundOf)})
-		case payouts[target.Operation]:
+		case direction(t.operator, target.Operation) == "payout":
 			found = append(found, Finding{Check: "refund_of_payout", Group: Refunds, Severity: Error,
 				Reference: c.Reference, Calls: ids(c),
 				Text: i18n.P("A refund was asked for %s, a %s. Only a payment taken from a customer can be refunded.", c.RefundOf, target.Operation)})
