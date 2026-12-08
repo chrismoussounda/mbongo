@@ -214,7 +214,7 @@
             "type": "object",
             "required": ["operator", "phone", "currency"],
             "properties": {
-              "operator": { "$ref": "#/components/schemas/Operator" },
+              "operator": { "$ref": "#/components/schemas/WalletOperator" },
               "phone": { "type": "string", "description": "As payment requests send it: 242061234567 for MTN, 055123456 for Airtel." },
               "currency": { "type": "string", "enum": ["XAF", "XOF", "EUR"] },
               "balance": { "$ref": "#/components/schemas/Amount" },
@@ -227,7 +227,7 @@
             "type": "object",
             "required": ["operator", "phone", "currency", "balance"],
             "properties": {
-              "operator": { "$ref": "#/components/schemas/Operator" },
+              "operator": { "$ref": "#/components/schemas/WalletOperator" },
               "phone": { "type": "string" },
               "currency": { "type": "string" },
               "balance": { "$ref": "#/components/schemas/Amount" },
@@ -438,7 +438,7 @@
             "type": "object",
             "required": ["operator", "number", "origin"],
             "properties": {
-              "operator": { "$ref": "#/components/schemas/Operator" },
+              "operator": { "$ref": "#/components/schemas/WalletOperator" },
               "number": { "type": "string", "description": "As the payment request sends it: 242061234567 for MTN, 055000001 for Airtel." },
               "origin": { "type": "string", "description": "https://host[:port], or http:// on localhost or 127.0.0.1; no path." }
             }
@@ -499,6 +499,7 @@
     "schemas": {
       "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } },
       "Operator": { "type": "string", "enum": ["mtn", "airtel", "pawapay"] },
+      "WalletOperator": { "type": "string", "enum": ["mtn", "airtel"], "description": "An operator that holds wallets: pawaPay deposits use the MTN and Airtel ones." },
       "PawapayAccount": {
         "type": "object",
         "required": ["id", "token", "name", "callbackUrl", "signedCallbacks", "autoApprove", "off"],
