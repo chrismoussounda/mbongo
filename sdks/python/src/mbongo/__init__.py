@@ -1,4 +1,4 @@
-"""MTN MoMo and Airtel Money Congo clients that run the same code against the Mbongo mock, the operators'
+"""MTN MoMo, Airtel Money Congo and pawaPay clients that run the same code against the Mbongo mock, the operators'
 sandboxes and production."""
 
 from ._airtel import (
@@ -24,6 +24,16 @@ from ._mtn import (
     MtnStatusValue,
     PayoutKind,
 )
+from ._pawapay import (
+    PAWAPAY_LIVE_URL,
+    PAWAPAY_SANDBOX_URL,
+    PawapayDeposit,
+    PawapayFailureReason,
+    PawapayPrediction,
+    congo_provider,
+    parse_pawapay_callback,
+    pawapay_number,
+)
 from .airtel import Airtel, AsyncAirtel
 from .errors import (
     AirtelDuplicateError,
@@ -32,6 +42,9 @@ from .errors import (
     MtnDuplicateError,
     MtnError,
     MtnNoAnswerError,
+    PawapayDuplicateError,
+    PawapayError,
+    PawapayNoAnswerError,
 )
 from .mtn import (
     AsyncMtn,
@@ -42,12 +55,15 @@ from .mtn import (
     MtnDisbursement,
     parse_mtn_callback,
 )
+from .pawapay import AsyncPawapay, Pawapay
 
 __all__ = [
     "AIRTEL_LIVE_URL",
     "AIRTEL_SANDBOX_URL",
     "MTN_LIVE_URL",
     "MTN_SANDBOX_URL",
+    "PAWAPAY_LIVE_URL",
+    "PAWAPAY_SANDBOX_URL",
     "Airtel",
     "AirtelBalance",
     "AirtelCallback",
@@ -60,6 +76,7 @@ __all__ = [
     "AsyncMtn",
     "AsyncMtnCollection",
     "AsyncMtnDisbursement",
+    "AsyncPawapay",
     "Mode",
     "Mtn",
     "MtnAccountType",
@@ -74,8 +91,18 @@ __all__ = [
     "MtnParty",
     "MtnStatus",
     "MtnStatusValue",
+    "Pawapay",
+    "PawapayDeposit",
+    "PawapayDuplicateError",
+    "PawapayError",
+    "PawapayFailureReason",
+    "PawapayNoAnswerError",
+    "PawapayPrediction",
     "PayoutKind",
     "airtel_number",
+    "congo_provider",
     "parse_airtel_callback",
     "parse_mtn_callback",
+    "parse_pawapay_callback",
+    "pawapay_number",
 ]

@@ -103,3 +103,52 @@ class AirtelNoAnswerError(Exception):
     @property
     def outcome_unknown(self) -> bool:
         return True
+
+
+class PawapayError(Exception):
+    """An answer from pawaPay that is not a success. ``code`` is pawaPay's failureCode when it sent one."""
+
+    def __init__(self, answer: Answer, what: str) -> None:
+        reason = get(answer.body, "failureReason")
+        self.status = answer.status
+        self.code: str | None = text_of(get(reason, "failureCode"))
+        self.body: Any = answer.body
+        message = text_of(get(reason, "failureMessage")) or answer.text[:200]
+        super().__init__(
+            f"{what}: HTTP {answer.status}"
+            + (f" {self.code}" if self.code else "")
+            + (f": {message}" if message else "")
+        )
+
+    @property
+    def outcome_unknown(self) -> bool:
+        """True when the deposit may exist: a 5xx (pawaPay's UNKNOWN_ERROR), a 408 (a proxy may answer it after
+        pawaPay took the deposit) or an answer with no status to read.
+        Ask its status, or send it again with the same deposit_id (pawaPay ignores a duplicate); never under a new
+        one."""
+        return (
+            self.status >= 500
+            or self.status == 408
+            or self.code == "UNKNOWN_ERROR"
+            or (self.status == 200 and get(self.body, "status") is None)
+        )
+
+
+class PawapayDuplicateError(PawapayError):
+    """pawaPay already has a deposit with this deposit_id (DUPLICATE_IGNORED): it was not sent twice. Ask its
+    status."""
+
+
+class PawapayNoAnswerError(Exception):
+    """No answer came back (timeout or network error). The deposit may exist: ask its status, or send it again with
+    the same deposit_id."""
+
+    def __init__(self, deposit_id: str) -> None:
+        super().__init__(
+            f"no answer from pawaPay for {deposit_id}; ask its status or send it again with the same deposit_id"
+        )
+        self.deposit_id = deposit_id
+
+    @property
+    def outcome_unknown(self) -> bool:
+        return True
