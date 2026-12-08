@@ -578,3 +578,26 @@ func TestMetadataOrderIsStable(t *testing.T) {
 		}
 	}
 }
+
+func TestReconciliationNeverGoesBackToProcessing(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: "deposit", Fault: faults.Ambiguous,
+		Delay: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.books.OpenCustomer(e.ctx, bank.MTN, "242061234567", "XAF", 5000); err != nil {
+		t.Fatal(err)
+	}
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a23"
+	e.deposit(id, "242061234567", "MTN_MOMO_COG", "1000")
+	e.clock.Advance(61 * time.Second)
+	if st, _ := e.state(id); st != "IN_RECONCILIATION" {
+		t.Fatalf("status %s after the hold, payer not answered yet", st)
+	}
+	if err := e.svc.Approve(e.ctx, e.account.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.state(id); st != "COMPLETED" {
+		t.Fatalf("status %s", st)
+	}
+}

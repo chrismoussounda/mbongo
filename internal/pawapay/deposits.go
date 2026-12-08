@@ -399,6 +399,10 @@ func (s *Service) state(ctx context.Context, d deposit) (string, string, error) 
 	case bank.Successful:
 		return "COMPLETED", "", nil
 	case bank.Pending:
+		// A deposit once IN_RECONCILIATION never goes back to PROCESSING: it stays there until it is final.
+		if d.ReconcilingUntil != "" {
+			return "IN_RECONCILIATION", "", nil
+		}
 		return "PROCESSING", "", nil
 	}
 	switch {

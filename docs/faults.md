@@ -49,7 +49,7 @@ pawaPay: `deposit`, `status`, `resend`, `activeconf`, `predict`, `keys`, `callba
 | `maintenance` | 503 | nothing happens |
 | `token_revoked` | 401, as for a token that is no longer valid | nothing happens |
 | `stuck` | the normal answer; the payment stays PENDING (MTN), TIP (Airtel) or PROCESSING (pawaPay) | never expires and never runs by itself; only the admin's approve or refuse decides a collection |
-| `ambiguous` (Airtel, pawaPay) | Airtel: TA with the product's `…000` code; pawaPay: IN_RECONCILIATION; for `delaySeconds` (180 by default) | Airtel: moved at once; pawaPay: as the payer answers; the status shows it afterwards |
+| `ambiguous` (Airtel, pawaPay) | Airtel: TA with the product's `…000` code; pawaPay: IN_RECONCILIATION; for `delaySeconds` (180 by default) | Airtel: moved at once; pawaPay: as the payer answers; the status shows it afterwards, and stays IN_RECONCILIATION until the deposit is final |
 | `callback_never` | no callback | unchanged |
 | `callback_twice` | the same callback twice | unchanged |
 | `callback_late` | the callback after `delaySeconds` (60 by default) | unchanged |
