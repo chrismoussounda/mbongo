@@ -3,6 +3,12 @@
 The `mbongo` npm package. Versions follow [Semantic Versioning](https://semver.org), on their own: the Mbongo
 server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- `Pawapay` for pawaPay's merchant API v2: deposits (`deposit`, `getDeposit`, `waitForDeposit`,
+  `resendDepositCallback`), `predictProvider`, `activeConf`, signed callback checks (`verifyCallback`) and
+  `parsePawapayCallback`. Sandbox and live; Mbongo does not mock pawaPay yet.
+
 ## 0.1.0 (2026-12-06)
 
 First version, for Node 20 or later: ESM and CommonJS, with types, no runtime dependencies.

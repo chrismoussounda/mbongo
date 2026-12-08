@@ -1,12 +1,12 @@
 # mbongo (Node SDK)
 
-MTN MoMo and Airtel Money Congo clients for Node that run the same code against three targets:
+MTN MoMo, Airtel Money Congo and pawaPay clients for Node that run the same code against three targets:
 
-| mode | MTN | Airtel |
-| --- | --- | --- |
-| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) |
-| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` |
-| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` |
+| mode | MTN | Airtel | pawaPay |
+| --- | --- | --- | --- |
+| `mock` | [Mbongo](https://github.com/chrismoussounda/mbongo), the MTN and Airtel mock (your URL); XAF, or EUR for a `sandbox` API user | Mbongo (your URL) | not mocked yet |
+| `sandbox` | `https://sandbox.momodeveloper.mtn.com`, environment `sandbox`, EUR | Airtel's staging, `https://openapiuat.airtel.cg` | `https://api.sandbox.pawapay.io` |
+| `live` | MTN Congo, `https://momoapi.momo.africa`, environment `mtncongo`, XAF | `https://openapi.airtel.cg` | `https://api.pawapay.io` |
 
 Only the options change between modes. An app built on the mock goes live with new keys, not a new integration.
 
@@ -213,6 +213,81 @@ app.post("/airtel/callback", express.text({ type: "*/*" }), async (req, res) => 
 
 Airtel's docs don't say which bytes the hash covers; the SDK follows Mbongo (the `transaction` object). Without a
 key and a hash, anyone can send a callback: confirm with `getPayment` before delivering.
+
+## pawaPay
+
+`Pawapay` calls pawaPay's merchant API v2: one API token for MTN and Airtel Congo (and pawaPay's other
+countries), deposits only for now.
+
+| mode | URL |
+| --- | --- |
+| `mock` | your URL; Mbongo does not mock pawaPay yet |
+| `sandbox` | `https://api.sandbox.pawapay.io`, with a sandbox token |
+| `live` | `https://api.pawapay.io`, with a live token |
+
+```ts
+import { Pawapay, parsePawapayCallback } from "mbongo";
+
+const pawapay = new Pawapay({
+  mode: "sandbox",
+  apiToken: process.env.PAWAPAY_API_TOKEN!,
+  callbackUrl: "https://example.com/pawapay/callback", // the one set in pawaPay's dashboard
+});
+
+const depositId = crypto.randomUUID(); // save it with the order first
+await pawapay.deposit({ depositId, amount: 1500, phone: "061234567", clientReferenceId: "order-42" });
+
+const d = await pawapay.waitForDeposit(depositId); // or wait for your callback
+if (d.status === "COMPLETED") {
+  // deliver
+} else if (d.status === "FAILED") {
+  console.log(d.failureReason?.failureCode); // PAYMENT_NOT_APPROVED, INSUFFICIENT_BALANCE, PAYER_NOT_FOUND...
+}
+```
+
+- `deposit({ amount, phone, provider?, currency?, depositId?, clientReferenceId?, customerMessage?, metadata?,
+  preAuthorisationCode? })`: resolves once pawaPay has `ACCEPTED` it. `amount` is a plain positive amount
+  (`1500`, `"1500"`; no sign, no exponent, at most 3 decimals). `phone` gets `242` in front when it is a
+  9-digit Congo number. Without `provider`, `06` numbers go to `MTN_MOMO_COG` and `04`/`05` numbers to
+  `AIRTEL_COG`; give it for any other number (`predictProvider` can find it). `customerMessage` is 4 to 22
+  letters, digits and spaces.
+- `getDeposit(depositId)`: `ACCEPTED`, `PROCESSING`, `IN_RECONCILIATION`, then `COMPLETED` or `FAILED`.
+  `NOT_FOUND` means pawaPay never got it.
+- `waitForDeposit(depositId, { timeoutMs?, intervalMs? })`, `resendDepositCallback(depositId)`,
+  `predictProvider(phone)`, `activeConf({ country?, operationType? })`: the operators open on your account, with
+  their limits.
+
+Errors: `REJECTED` throws `PawapayError` with pawaPay's `code` (`INVALID_PHONE_NUMBER`, `AMOUNT_OUT_OF_BOUNDS`...).
+A reused `depositId` throws `PawapayDuplicateError`: nothing was sent twice. A lost answer throws
+`PawapayNoAnswerError`, and a 500 is a `PawapayError` whose `outcomeUnknown` is true: the deposit may exist. Ask
+`getDeposit`, or send it again with the same `depositId`; pawaPay ignores the duplicate. Never use a new one.
+
+Callbacks: turn on signed callbacks in pawaPay's dashboard, then check each one with the body as received:
+
+```ts
+app.post("/pawapay/callback", express.raw({ type: "*/*" }), async (req, res) => {
+  res.sendStatus(200); // pawaPay retries for 25 minutes until it gets a 200
+  try {
+    const ok = await pawapay.verifyCallback({ method: req.method, headers: req.headers, rawBody: req.body });
+    if (ok !== true) return; // false: bad signature; null: not signed
+    const cb = parsePawapayCallback(req.body.toString());
+    const confirmed = await pawapay.getDeposit(cb.depositId);
+    // act on confirmed.status, once per depositId
+  } catch (err) {
+    console.warn("pawaPay callback refused", err); // the status poll still catches the deposit
+  }
+});
+```
+
+`verifyCallback` reads pawaPay's public keys from `/v2/public-key/http` and keeps them an hour. A good signature
+says pawaPay sent the callback, not that it is about your deposit: confirm with `getDeposit`.
+
+Sandbox numbers (Congo): `242063456789` (MTN) and `242053456789` (Airtel) complete; `…039` fail with
+`PAYMENT_NOT_APPROVED`, `…049` `INSUFFICIENT_BALANCE`, `…069` `UNSPECIFIED_FAILURE`, `…129` stay
+`IN_RECONCILIATION`; MTN `242063456029` fails with `PAYER_NOT_FOUND`. Sandbox limits (XAF, no decimals): MTN 1 to
+1,000,000, Airtel 10 to 1,500,000; above them pawaPay refuses with `AMOUNT_OUT_OF_BOUNDS`. A bad token answers 401
+`AUTHENTICATION_ERROR`. Checked against pawaPay's sandbox with `checks/sandbox/pawapay.mjs`, except signed
+callbacks: those are checked against RFC 9421 and pawaPay's docs only.
 
 ## Testing with Mbongo: `mbongo/testing`
 
