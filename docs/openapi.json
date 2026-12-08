@@ -4,7 +4,7 @@
     "title": "Mbongo admin API",
     "version": "0.13.0",
     "summary": "Mbongo's own API: keys, wallets, the payer's answer, fault rules and the report.",
-    "description": "The MTN MoMo and Airtel Money routes Mbongo serves follow the operators' own references and are not described here; see docs/mtn.md and docs/airtel.md. Amounts are strings in the currency's usual unit, such as \"5000\" for XAF or \"50.00\" for EUR. Errors answer {\"error\": \"<message>\"}.",
+    "description": "The MTN MoMo, Airtel Money and pawaPay routes Mbongo serves follow their own references and are not described here; see docs/mtn.md, docs/airtel.md and docs/pawapay.md. Amounts are strings in the currency's usual unit, such as \"5000\" for XAF or \"50.00\" for EUR. Errors answer {\"error\": \"<message>\"}.",
     "license": { "name": "MIT", "identifier": "MIT" }
   },
   "servers": [
@@ -15,6 +15,7 @@
   "tags": [
     { "name": "mtn", "description": "MTN MoMo subscriptions, API users and wallets" },
     { "name": "airtel", "description": "Airtel Money apps and wallets" },
+    { "name": "pawapay", "description": "pawaPay merchant accounts and the payer's answer" },
     { "name": "customers", "description": "Payers' wallets and phones" },
     { "name": "faults", "description": "Failures on demand; see docs/faults.md" },
     { "name": "report", "description": "What an integration got wrong; see docs/report.md" },
@@ -239,6 +240,88 @@
         }
       }
     },
+    "/_mbongo/pawapay/accounts": {
+      "post": {
+        "tags": ["pawapay"],
+        "operationId": "createPawapayAccount",
+        "summary": "Create a merchant account and its API token, as pawaPay's dashboard does",
+        "security": [{ "adminToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "description": "Also the customerMessage when a deposit gives none." },
+              "callbackUrl": { "type": "string", "format": "uri", "description": "Where deposit callbacks go." },
+              "signedCallbacks": { "type": "boolean", "description": "Sign callbacks (RFC 9421, ECDSA P-256)." },
+              "autoApprove": { "type": "boolean", "description": "Say yes for every payer of this account." }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PawapayAccount" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/_mbongo/pawapay/accounts/{account}": {
+      "patch": {
+        "tags": ["pawapay"],
+        "operationId": "updatePawapayAccount",
+        "summary": "Change an account's settings; off revokes its token",
+        "security": [{ "adminToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": {
+              "signedCallbacks": { "type": "boolean" },
+              "autoApprove": { "type": "boolean" },
+              "off": { "type": "boolean" }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Changed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PawapayAccount" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/_mbongo/pawapay/{account}/deposits/{id}/approve": {
+      "post": {
+        "tags": ["pawapay"],
+        "operationId": "approvePawapayDeposit",
+        "summary": "The payer says yes",
+        "security": [{ "adminToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
+        "responses": {
+          "204": { "description": "Approved" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/_mbongo/pawapay/{account}/deposits/{id}/refuse": {
+      "post": {
+        "tags": ["pawapay"],
+        "operationId": "refusePawapayDeposit",
+        "summary": "The payer says no",
+        "security": [{ "adminToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
+        "responses": {
+          "204": { "description": "Refused" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
     "/_mbongo/rules": {
       "post": {
         "tags": ["faults"],
@@ -386,6 +469,8 @@
       "MtnUser": { "name": "user", "in": "path", "required": true, "description": "The API user.", "schema": { "type": "string" } },
       "MtnRef": { "name": "ref", "in": "path", "required": true, "description": "The request's X-Reference-Id.", "schema": { "type": "string" } },
       "AirtelClient": { "name": "client", "in": "path", "required": true, "description": "The app's client id.", "schema": { "type": "string" } },
+      "PawapayAccount": { "name": "account", "in": "path", "required": true, "description": "The account's id.", "schema": { "type": "string" } },
+      "PawapayDeposit": { "name": "id", "in": "path", "required": true, "description": "The deposit's depositId.", "schema": { "type": "string" } },
       "AirtelId": { "name": "id", "in": "path", "required": true, "description": "The payment's transaction.id.", "schema": { "type": "string" } },
       "ScopeOperator": { "name": "operator", "in": "query", "schema": { "$ref": "#/components/schemas/Operator" } },
       "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user or an Airtel client id; needs operator.", "schema": { "type": "string" } }
@@ -413,11 +498,24 @@
     },
     "schemas": {
       "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } },
-      "Operator": { "type": "string", "enum": ["mtn", "airtel"] },
+      "Operator": { "type": "string", "enum": ["mtn", "airtel", "pawapay"] },
+      "PawapayAccount": {
+        "type": "object",
+        "required": ["id", "token", "name", "callbackUrl", "signedCallbacks", "autoApprove", "off"],
+        "properties": {
+          "id": { "type": "string" },
+          "token": { "type": "string", "description": "The API token: Authorization: Bearer <token>." },
+          "name": { "type": "string" },
+          "callbackUrl": { "type": "string" },
+          "signedCallbacks": { "type": "boolean" },
+          "autoApprove": { "type": "boolean" },
+          "off": { "type": "boolean" }
+        }
+      },
       "Amount": { "type": "string", "description": "In the currency's usual unit, such as 5000 or 50.00.", "examples": ["5000"] },
       "Fault": {
         "type": "string",
-        "description": "See docs/faults.md. ambiguous is Airtel only; callback_* faults go with the operation callback.",
+        "description": "See docs/faults.md. ambiguous is Airtel and pawaPay only (pawaPay: IN_RECONCILIATION); callback_* faults go with the operation callback.",
         "enum": ["answer_lost", "error_after_money", "slow", "rate_limited", "maintenance", "token_revoked", "stuck", "ambiguous",
           "callback_never", "callback_twice", "callback_late", "callback_before_answer"]
       },
@@ -425,10 +523,11 @@
         "type": "string",
         "description": "Empty or left out matches every operation. Each operator takes its own list.",
         "enum": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder",
-          "keys", "collection", "cashout", "cashin", "disbursement", "user", "callback"],
+          "keys", "collection", "cashout", "cashin", "disbursement", "user", "resend", "activeconf", "predict", "callback"],
         "x-mbongo-operations": {
           "mtn": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder", "callback"],
-          "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"]
+          "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"],
+          "pawapay": ["deposit", "status", "resend", "activeconf", "predict", "keys", "callback"]
         }
       },
       "NewFaultRule": {
