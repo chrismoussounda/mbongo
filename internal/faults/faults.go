@@ -288,6 +288,12 @@ type Answers interface {
 	Internal(w http.ResponseWriter)
 }
 
+// RequestTokenRevoked is implemented by Answers whose token_revoked answer depends on the request,
+// as pawaPay's echoes the request's depositId.
+type RequestTokenRevoked interface {
+	TokenRevokedTo(w http.ResponseWriter, r *http.Request)
+}
+
 const maxBody = 64 << 10
 
 // Who names the client a request comes from, from its credentials, before the operator checks them.
@@ -320,7 +326,11 @@ func (in *Injector) Wrap(operator, operation string, answers Answers, who Who, n
 			answers.Maintenance(w)
 			return
 		case TokenRevoked:
-			answers.TokenRevoked(w)
+			if a, ok := answers.(RequestTokenRevoked); ok {
+				a.TokenRevokedTo(w, r)
+			} else {
+				answers.TokenRevoked(w)
+			}
 			return
 		}
 		held := &heldResponse{header: http.Header{}, status: http.StatusOK}

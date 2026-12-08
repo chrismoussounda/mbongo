@@ -38,8 +38,9 @@ func reject(w http.ResponseWriter, httpStatus int, depositID *string, code, mess
 }
 
 const (
-	messageUnknown = "Unable to process request due to an unknown problem."
-	messageBadJSON = "We are unable to parse the body of the request. Please consult API documentation for valid request payload."
+	messageUnknown  = "Unable to process request due to an unknown problem."
+	messageBadToken = "The API token in the request is invalid."
+	messageBadJSON  = "We are unable to parse the body of the request. Please consult API documentation for valid request payload."
 )
 
 func invalid(w http.ResponseWriter, depositID *string, param string) {
@@ -69,7 +70,12 @@ func (answers) RateLimited(w http.ResponseWriter) { unknown(w, http.StatusTooMan
 func (answers) Maintenance(w http.ResponseWriter) { unknown(w, http.StatusServiceUnavailable) }
 func (answers) Internal(w http.ResponseWriter)    { unknown(w, http.StatusInternalServerError) }
 func (answers) TokenRevoked(w http.ResponseWriter) {
-	unauthenticated(w, nil, "AUTHENTICATION_ERROR", "The API token in the request is invalid.")
+	unauthenticated(w, nil, "AUTHENTICATION_ERROR", messageBadToken)
+}
+
+// TokenRevokedTo answers exactly as a revoked token does: the request's depositId, REJECTED on a new deposit.
+func (answers) TokenRevokedTo(w http.ResponseWriter, r *http.Request) {
+	unauthenticated(w, r, "AUTHENTICATION_ERROR", messageBadToken)
 }
 
 // unauthenticated answers as the sandbox does: 401 with the deposit's id (from the path or the
@@ -125,7 +131,7 @@ func (s *Service) authorized(next func(http.ResponseWriter, *http.Request, Accou
 			return
 		}
 		if err != nil || a.Off || subtle.ConstantTimeCompare([]byte(a.Token), []byte(token)) != 1 {
-			unauthenticated(w, r, "AUTHENTICATION_ERROR", "The API token in the request is invalid.")
+			unauthenticated(w, r, "AUTHENTICATION_ERROR", messageBadToken)
 			return
 		}
 		next(w, r, a)

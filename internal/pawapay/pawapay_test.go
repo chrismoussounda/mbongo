@@ -617,3 +617,18 @@ func TestOptionalFieldOfTheWrongTypeIsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenRevokedFaultAnswersAsARevokedToken(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: "deposit", Fault: faults.TokenRevoked}); err != nil {
+		t.Fatal(err)
+	}
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a25"
+	status, out := e.call("POST", "/v2/deposits", e.account.Token, map[string]any{"depositId": id, "amount": "100",
+		"currency": "XAF", "payer": map[string]any{"type": "MMO",
+			"accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_COG"}}})
+	m := out.(map[string]any)
+	if status != http.StatusUnauthorized || m["depositId"] != id || m["status"] != "REJECTED" {
+		t.Fatalf("got %d %v", status, out)
+	}
+}
