@@ -5,8 +5,9 @@ export class MtnError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly body: unknown;
+  private readonly neverSent: boolean;
 
-  constructor(answer: Answer, what: string) {
+  constructor(answer: Answer, what: string, neverSent = false) {
     const code = codeOf(answer.body);
     const message = stringOf(field(answer.body, "message")) ?? answer.text.slice(0, 200);
     super(`${what}: HTTP ${answer.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}`);
@@ -14,14 +15,15 @@ export class MtnError extends Error {
     this.status = answer.status;
     this.code = code;
     this.body = answer.body;
+    this.neverSent = neverSent;
   }
 
   /**
-   * True when the call may have reached MTN and must not be sent again under a new reference: a 5xx,
-   * or no answer at all (see {@link MtnNoAnswerError}). Ask the status with the same reference instead.
+   * True when the call may have reached MTN and must not be sent again under a new reference: a 5xx, except
+   * from the token call, which comes before anything is sent. Ask the status with the same reference instead.
    */
   get outcomeUnknown(): boolean {
-    return this.status >= 500;
+    return !this.neverSent && this.status >= 500;
   }
 }
 

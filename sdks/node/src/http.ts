@@ -43,3 +43,9 @@ export function trimSlash(url: string): string {
 export function field(body: unknown, key: string): unknown {
   return body !== null && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined;
 }
+
+/** fetch failed (network) or the call timed out: the answer was lost, not refused. */
+export function lostAnswer(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : "";
+  return err instanceof TypeError || name === "TimeoutError" || name === "AbortError";
+}

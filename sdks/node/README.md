@@ -68,7 +68,8 @@ approves on their phone; follow the payment with `getStatus`, `waitFor` or your 
 Collection (asking customers to pay):
 
 - `requestToPay({ amount, phone, externalId, currency?, payerMessage?, payeeNote?, referenceId?, callbackUrl? })`
-- `getStatus(referenceId)`, `waitFor(referenceId, { timeoutMs?, intervalMs? })`
+- `getStatus(referenceId)`, `waitFor(referenceId, { timeoutMs?, intervalMs? })`: `waitFor` keeps asking through
+  `PENDING`, `CREATED` and lost, 5xx, 408, 429 or unreadable answers, until a final status or the time is up
 - `getBalance()`, `isActive(id, type?)`: whether the account holder is active; `type` is `"msisdn"` (the default,
   `242061234567`), `"email"` or `"party_code"`. MTN's sandbox environment does not answer it; Mbongo answers numbers only
 
@@ -76,10 +77,13 @@ Disbursement (payouts; nobody approves them):
 
 - `transfer(input)`, `deposit(input)`: same input as `requestToPay`, `phone` is the payee
 - `refund({ amount, referenceIdToRefund, externalId, ... })`: pays back a successful request to pay
-- `getStatus(kind, referenceId)`, `waitFor(kind, referenceId)` with `kind` `"transfer"`, `"deposit"` or `"refund"`
+- `getStatus(kind, referenceId)`, `waitFor(kind, referenceId, { timeoutMs?, intervalMs? })` (asks again as for
+  collection) with `kind` `"transfer"`, `"deposit"` or `"refund"`
 - `getBalance()`, `isActive(id, type?)` as for collection
 
-Tokens are asked for you, kept until a minute before they expire, and asked again once if MTN refuses one.
+Tokens are asked for you, kept until a minute before they expire, and asked again once if MTN refuses one. A
+failed token call comes before anything is sent: its `MtnError` never has `outcomeUnknown`, and a token call
+with no answer throws fetch's own error (`TypeError`, `TimeoutError`), not `MtnNoAnswerError`.
 
 Sandbox API users (MTN's sandbox, or Mbongo's `sandbox` environment; in production MTN's partner portal makes
 them), with a subscription key only:
@@ -360,8 +364,9 @@ Faults: `answer_lost`, `error_after_money`, `slow`, `rate_limited`, `maintenance
 
 1. `mode: "sandbox"`, with the keys from [MTN's developer portal](https://momodeveloper.mtn.com) (an API user
    made through `/v1_0/apiuser`). Amounts are in EUR. Test numbers: `46733123450` fails with
-   `INTERNAL_PROCESSING_ERROR`, `46733123451` `APPROVAL_REJECTED`, `46733123452` `EXPIRED`, `46733123454` stays
-   `CREATED`, other numbers stay `PENDING`. The sandbox does not answer `isActive`, and sometimes not
+   `INTERNAL_PROCESSING_ERROR`, `46733123451` `APPROVAL_REJECTED`, `46733123452` `EXPIRED`, `46733123453` stays
+   `PENDING`, `46733123454` stays `CREATED`, `56733123453` succeeds. Other numbers fail with other reasons, such
+   as `46733123459` `INVALID_CALLBACK_URL_HOST`. The sandbox does not answer `isActive`, and sometimes not
    `getBalance` (500 or 503).
 2. `mode: "live"`, with the keys MTN Congo gives you. Nothing else changes.
 

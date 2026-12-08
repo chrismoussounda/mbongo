@@ -122,6 +122,20 @@ describe("requestToPay", () => {
     expect(err).toBeInstanceOf(MtnError);
     expect(err).toMatchObject({ status: 500, code: "login_failed" });
   });
+
+  it("keeps a failed token call apart from a lost payment: nothing was sent", async () => {
+    const f = fake([json(500, { error: "login_failed" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    const refused = await mtn.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(refused).toBeInstanceOf(MtnError);
+    expect(refused).toMatchObject({ status: 500, outcomeUnknown: false });
+
+    const g = fake([() => new TypeError("fetch failed")]);
+    const lost = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
+    const err = await lost.collection.requestToPay({ amount: 1, phone: "1", externalId: "a" }).catch((e) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err).not.toBeInstanceOf(MtnNoAnswerError);
+  });
 });
 
 describe("status", () => {
@@ -133,6 +147,13 @@ describe("status", () => {
     expect(f.seen[1]!.url).toMatch(/\/collection\/v1_0\/requesttopay\/r1$/);
   });
 
+  it("refuses a 200 without a known status", async () => {
+    const f = fake([token, json(200, { amount: "1", currency: "XAF" }), json(200, { status: "DONE" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    await expect(mtn.collection.getStatus("r")).rejects.toThrow(/no known status/);
+    await expect(mtn.collection.getStatus("r")).rejects.toMatchObject({ status: 200, outcomeUnknown: false });
+  });
+
   it("waits while pending, and stops at the deadline", async () => {
     const pending = json(200, { status: "PENDING", amount: "1", currency: "XAF" });
     const f = fake([token, pending, json(200, { status: "SUCCESSFUL", amount: "1", currency: "XAF" })]);
@@ -142,6 +163,31 @@ describe("status", () => {
     const g = fake([token, pending]);
     const late = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
     expect((await late.collection.waitFor("r", { intervalMs: 50, timeoutMs: 10 })).status).toBe("PENDING");
+  });
+
+  it("keeps waiting through 5xx, 408, 429, lost and unreadable answers, but not a 4xx or a bug", async () => {
+    const f = fake([token, json(500, { code: "INTERNAL_PROCESSING_ERROR" }), json(408), json(429),
+      () => new TypeError("fetch failed"), () => new Response("<html>", { status: 200 }),
+      json(200, { status: "SUCCESSFUL", amount: "1", currency: "XAF" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    expect((await mtn.collection.waitFor("r", { intervalMs: 1 })).status).toBe("SUCCESSFUL");
+
+    const g = fake([token, json(404, { code: "RESOURCE_NOT_FOUND" })]);
+    const missing = new Mtn({ mode: "sandbox", collection: keys, fetch: g.fetch });
+    await expect(missing.collection.waitFor("r", { intervalMs: 1 })).rejects.toMatchObject({ status: 404 });
+
+    const b = fake([token, () => new Error("proxy auth required")]);
+    const broken = new Mtn({ mode: "sandbox", collection: keys, fetch: b.fetch });
+    await expect(broken.collection.waitFor("r", { intervalMs: 1 })).rejects.toThrow("proxy auth required");
+
+    const pending = json(200, { status: "PENDING", amount: "1", currency: "XAF" });
+    const h = fake([token, pending, json(503)]);
+    const late = new Mtn({ mode: "sandbox", collection: keys, fetch: h.fetch });
+    expect((await late.collection.waitFor("r", { intervalMs: 30, timeoutMs: 40 })).status).toBe("PENDING");
+
+    const k = fake([token, json(503)]);
+    const down = new Mtn({ mode: "sandbox", collection: keys, fetch: k.fetch });
+    await expect(down.collection.waitFor("r", { intervalMs: 50, timeoutMs: 10 })).rejects.toMatchObject({ status: 503 });
   });
 
   it("keeps waiting on CREATED, which MTN's sandbox answers for a request not yet pending", async () => {

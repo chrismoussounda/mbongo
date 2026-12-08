@@ -8,6 +8,9 @@ server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/ma
 - `Pawapay` for pawaPay's merchant API v2: deposits (`deposit`, `getDeposit`, `waitForDeposit`,
   `resendDepositCallback`), `predictProvider`, `activeConf`, signed callback checks (`verifyCallback`) and
   `parsePawapayCallback`. Mock (Mbongo), sandbox and live.
+- MTN: `waitFor` keeps asking through lost, 5xx, 408, 429 and unreadable answers instead of throwing on the first
+  one; `getStatus` throws `MtnError` on an answer with no known status; a failed token call no longer throws `MtnNoAnswerError` or an
+  `MtnError` with `outcomeUnknown`, since nothing was sent. README: the sandbox's test numbers.
 
 ## 0.1.0 (2026-12-06)
 

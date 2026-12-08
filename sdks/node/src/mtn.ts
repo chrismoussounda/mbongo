@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MtnDuplicateError, MtnError, MtnNoAnswerError } from "./errors.js";
-import { field, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
+import { field, lostAnswer, send, trimSlash, type Answer, type Fetch, type Mode } from "./http.js";
 
 export const MTN_SANDBOX_URL = "https://sandbox.momodeveloper.mtn.com";
 export const MTN_LIVE_URL = "https://momoapi.momo.africa";
@@ -126,22 +126,29 @@ class Product_ {
       "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
     });
     const value = field(a.body, "access_token");
-    if (a.status !== 200 || typeof value !== "string") throw new MtnError(a, `${this.product} token`);
+    if (a.status !== 200 || typeof value !== "string") throw new MtnError(a, `${this.product} token`, true);
     const seconds = Number(field(a.body, "expires_in")) || 3600;
     this.token = { value, expiresAt: Date.now() + Math.max(0, seconds * 1000 - RENEW_BEFORE_MS) };
     return value;
   }
 
   /** Calls with a token, and asks a new one once if MTN says the token is no longer good. */
-  async call(method: string, path: string, extra: Record<string, string> = {}, body?: unknown): Promise<Answer> {
+  async call(method: string, path: string, extra: Record<string, string> = {}, body?: unknown,
+    referenceId?: string): Promise<Answer> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.freshToken();
-      const a = await this.mtn.raw(method, path, {
-        Authorization: `Bearer ${token}`,
-        "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
-        "X-Target-Environment": this.mtn.targetEnvironment,
-        ...extra,
-      }, body);
+      let a: Answer;
+      try {
+        a = await this.mtn.raw(method, path, {
+          Authorization: `Bearer ${token}`,
+          "Ocp-Apim-Subscription-Key": this.keys.subscriptionKey,
+          "X-Target-Environment": this.mtn.targetEnvironment,
+          ...extra,
+        }, body);
+      } catch (err) {
+        if (referenceId === undefined) throw err;
+        throw new MtnNoAnswerError(referenceId, err);
+      }
       if (a.status !== 401 || attempt > 0 || field(a.body, "statusCode") === 401) return a;
       this.token = undefined;
     }
@@ -153,13 +160,7 @@ class Product_ {
     const headers: Record<string, string> = { "X-Reference-Id": ref };
     const cb = callbackUrl ?? this.mtn.callbackUrl;
     if (cb) headers["X-Callback-Url"] = cb;
-    let a: Answer;
-    try {
-      a = await this.call("POST", path, headers, body);
-    } catch (err) {
-      if (err instanceof MtnError) throw err;
-      throw new MtnNoAnswerError(ref, err);
-    }
+    const a = await this.call("POST", path, headers, body, ref);
     if (a.status === 202) return { referenceId: ref };
     if (a.status === 409) throw new MtnDuplicateError(a, kind);
     throw new MtnError(a, kind);
@@ -168,6 +169,7 @@ class Product_ {
   async status(path: string, referenceId: string, what: string): Promise<MtnStatus> {
     const a = await this.call("GET", `${path}/${encodeURIComponent(referenceId)}`);
     if (a.status !== 200) throw new MtnError(a, what);
+    if (!isStatus(field(a.body, "status"))) throw new MtnError(a, `${what}, no known status`);
     return { ...(a.body as Omit<MtnStatus, "referenceId">), referenceId };
   }
 
@@ -187,9 +189,24 @@ class Product_ {
   async waitFor(get: () => Promise<MtnStatus>, opts: WaitOptions = {}): Promise<MtnStatus> {
     const deadline = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
     const interval = opts.intervalMs ?? 5_000;
+    let last: MtnStatus | undefined;
+    let failure: unknown;
     for (;;) {
-      const s = await get();
-      if (s.status === "SUCCESSFUL" || s.status === "FAILED" || Date.now() + interval > deadline) return s;
+      try {
+        last = await get();
+        if (last.status === "SUCCESSFUL" || last.status === "FAILED") return last;
+      } catch (err) {
+        // These say nothing about the payment: ask again rather than call it failed.
+        const again = err instanceof MtnError
+          ? err.status >= 500 || err.status === 408 || err.status === 429 || err.status === 200
+          : lostAnswer(err);
+        if (!again) throw err;
+        failure = err;
+      }
+      if (Date.now() + interval > deadline) {
+        if (last) return last;
+        throw failure;
+      }
       await new Promise((r) => setTimeout(r, interval));
     }
   }
@@ -223,7 +240,11 @@ export class MtnCollection {
     return this.p.status("/collection/v1_0/requesttopay", referenceId, "request to pay status");
   }
 
-  /** Asks the status until SUCCESSFUL or FAILED, or the time is up (then the last status, still PENDING or CREATED). */
+  /**
+   * Asks the status until SUCCESSFUL or FAILED, or the time is up (then the last status, still PENDING or
+   * CREATED). A lost, 5xx, 408 or 429 answer, or one with no status to read, is asked again; it throws only if
+   * no status came by then.
+   */
   waitFor(referenceId: string, opts?: WaitOptions): Promise<MtnStatus> {
     return this.p.waitFor(() => this.getStatus(referenceId), opts);
   }
@@ -386,9 +407,10 @@ export class Mtn {
  */
 export function parseMtnCallback(body: unknown, referenceId?: string): MtnStatus {
   const raw = typeof body === "string" ? (JSON.parse(body) as unknown) : body;
-  const status = field(raw, "status");
-  if (status !== "CREATED" && status !== "PENDING" && status !== "SUCCESSFUL" && status !== "FAILED") {
-    throw new Error("not an MTN callback: no status");
-  }
+  if (!isStatus(field(raw, "status"))) throw new Error("not an MTN callback: no status");
   return { ...(raw as Omit<MtnStatus, "referenceId">), referenceId: referenceId ?? String(field(raw, "referenceId") ?? "") };
+}
+
+function isStatus(v: unknown): v is MtnStatusValue {
+  return v === "CREATED" || v === "PENDING" || v === "SUCCESSFUL" || v === "FAILED";
 }
