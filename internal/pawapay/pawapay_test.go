@@ -632,3 +632,18 @@ func TestTokenRevokedFaultAnswersAsARevokedToken(t *testing.T) {
 		t.Fatalf("got %d %v", status, out)
 	}
 }
+
+func TestStuckRuleBeatsTestNumber(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: "deposit", Fault: faults.Stuck}); err != nil {
+		t.Fatal(err)
+	}
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a26"
+	e.deposit(id, "242063456789", "MTN_MOMO_COG", "100")
+	if st, _ := e.state(id); st != "PROCESSING" {
+		t.Fatalf("status %s", st)
+	}
+	if cbs := e.sent(); len(cbs) != 0 {
+		t.Fatalf("callbacks %+v", cbs)
+	}
+}

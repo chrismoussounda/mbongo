@@ -377,7 +377,8 @@ func (s *Service) start(ctx context.Context, d deposit, prov provider, a Account
 		return d, err
 	}
 	switch {
-	case test && outcome == "IN_RECONCILIATION":
+	case test && outcome == "IN_RECONCILIATION", faults.Is(ctx, faults.Stuck):
+		// A stuck rule wins over a test number's outcome: the deposit never runs by itself.
 		return d, nil
 	case test && outcome == "COMPLETED":
 		_, err = s.books.Approve(ctx, t.ID)
@@ -391,7 +392,7 @@ func (s *Service) start(ctx context.Context, d deposit, prov provider, a Account
 			}
 			_, err = s.books.Refuse(ctx, t.ID, reason)
 		}
-	case (a.AutoApprove || s.autoApprove) && !faults.Is(ctx, faults.Stuck):
+	case a.AutoApprove || s.autoApprove:
 		_, err = s.books.Approve(ctx, t.ID)
 	default:
 		return d, nil
