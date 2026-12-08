@@ -71,6 +71,25 @@ var (
 	required = []string{"depositId", "amount", "currency", "payer"}
 )
 
+// optionalTypes holds a value of the type each optional field must have; null counts as left out.
+var optionalTypes = map[string]func() any{
+	"preAuthorisationCode": func() any { return new(string) },
+	"clientReferenceId":    func() any { return new(string) },
+	"customerMessage":      func() any { return new(string) },
+	"metadata":             func() any { return new([]map[string]any) },
+}
+
+// wrongType names the first optional field whose JSON type is wrong, so it is refused rather than
+// dropped.
+func wrongType(fields map[string]json.RawMessage) string {
+	for _, name := range slices.Sorted(maps.Keys(optionalTypes)) {
+		if v, ok := fields[name]; ok && json.Unmarshal(v, optionalTypes[name]()) != nil {
+			return name
+		}
+	}
+	return ""
+}
+
 // initiate checks a deposit in the order the sandbox does, then records it and asks the payer.
 func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 	raw, err := readBody(w, r)
@@ -106,6 +125,10 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 			missing(w, id, name)
 			return
 		}
+	}
+	if name := wrongType(fields); name != "" {
+		invalid(w, id, name)
+		return
 	}
 	amount, ok := amountText(in.Amount)
 	switch {

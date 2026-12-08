@@ -601,3 +601,19 @@ func TestReconciliationNeverGoesBackToProcessing(t *testing.T) {
 		t.Fatalf("status %s", st)
 	}
 }
+
+func TestOptionalFieldOfTheWrongTypeIsInvalid(t *testing.T) {
+	e := setup(t, acme())
+	for field, value := range map[string]any{"metadata": map[string]any{"orderId": "1"}, "customerMessage": 42,
+		"clientReferenceId": true, "preAuthorisationCode": 7} {
+		status, out := e.call("POST", "/v2/deposits", e.account.Token, map[string]any{
+			"depositId": "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a24", "amount": "100", "currency": "XAF", field: value,
+			"payer": map[string]any{"type": "MMO",
+				"accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_COG"}}})
+		reason, _ := out.(map[string]any)["failureReason"].(map[string]any)
+		if status != http.StatusBadRequest || reason["failureCode"] != "INVALID_PARAMETER" ||
+			!strings.Contains(fmt.Sprint(reason["failureMessage"]), "'"+field+"'") {
+			t.Errorf("%s: %d %v", field, status, out)
+		}
+	}
+}
