@@ -23,6 +23,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/clock"
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/portal"
 	"github.com/chrismoussounda/mbongo/internal/report"
@@ -72,6 +73,7 @@ type site struct {
 	journal *report.Recorder
 	books   *bank.Bank
 	am      *airtel.Service
+	pp      *pawapay.Service
 }
 
 func newSite(t *testing.T) *site {
@@ -92,6 +94,10 @@ func newSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pp, err := pawapay.New(ctx, books, logger, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rules, err := faults.New(ctx, books.DB())
 	if err != nil {
 		t.Fatal(err)
@@ -102,13 +108,13 @@ func newSite(t *testing.T) *site {
 	}
 	p, err := portal.New(ctx, books.DB(), c, portal.Config{ClientID: "id", ClientSecret: "secret",
 		AuthorizeURL: gh.URL + "/login/oauth/authorize", TokenURL: gh.URL + "/login/oauth/access_token", UserURL: gh.URL + "/user"},
-		momo, am, rules, journal, logger)
+		momo, am, pp, rules, journal, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	p.Routes(mux)
-	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules, journal: journal, books: books, am: am}
+	return &site{t: t, mux: mux, clock: c, gh: gh, p: p, rules: rules, journal: journal, books: books, am: am, pp: pp}
 }
 
 func (s *site) do(method, target string, cookies []*http.Cookie, origin string) *httptest.ResponseRecorder {
@@ -216,7 +222,7 @@ func TestSessionsEndAfterAWeek(t *testing.T) {
 }
 
 func TestNeedsTheGitHubApp(t *testing.T) {
-	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil, nil, nil); err == nil {
+	if _, err := portal.New(context.Background(), nil, clock.Real{}, portal.Config{}, nil, nil, nil, nil, nil, nil); err == nil {
 		t.Error("started without a client id and secret")
 	}
 }

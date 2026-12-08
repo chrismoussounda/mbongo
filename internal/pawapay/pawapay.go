@@ -67,6 +67,8 @@ type Account struct {
 	SignedCallbacks bool   `json:"signed_callbacks"`
 	AutoApprove     bool   `json:"auto_approve"`
 	Off             bool   `json:"off,omitempty"`
+	// LastUsed is when the token last worked, kept to the hour, so the demo can switch off idle accounts.
+	LastUsed time.Time `json:"-"`
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -181,9 +183,13 @@ func (s *Service) update(ctx context.Context, id, column string, on bool) error 
 	return nil
 }
 
-// SetOff stops the token working, as revoking it in the dashboard does.
+// SetOff stops the token working, as revoking it in the dashboard does. Turning it back on counts
+// as a use, so an idle account is not switched off again at once.
 func (s *Service) SetOff(ctx context.Context, id string, off bool) error {
-	return s.update(ctx, id, "off", off)
+	if err := s.update(ctx, id, "off", off); err != nil || off {
+		return err
+	}
+	return s.store.touch(ctx, id)
 }
 
 func (s *Service) SetAutoApprove(ctx context.Context, id string, on bool) error {
@@ -192,6 +198,32 @@ func (s *Service) SetAutoApprove(ctx context.Context, id string, on bool) error 
 
 func (s *Service) SetSignedCallbacks(ctx context.Context, id string, on bool) error {
 	return s.update(ctx, id, "signed_callbacks", on)
+}
+
+// Numbers are the phones the account's deposits, payouts and refunds went to, with their operator.
+func (s *Service) Numbers(ctx context.Context, accountID string) ([]Number, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT provider, phone FROM pawapay_deposits WHERE account_id = ?
+		UNION SELECT provider, phone FROM pawapay_payouts WHERE account_id = ? ORDER BY 1, 2`, accountID, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Number
+	for rows.Next() {
+		var code, phone string
+		if err := rows.Scan(&code, &phone); err != nil {
+			return nil, err
+		}
+		if p, ok := providerByCode(code); ok {
+			out = append(out, Number{p.operator, walletName(p, phone)})
+		}
+	}
+	return out, rows.Err()
+}
+
+type Number struct {
+	Operator bank.Operator
+	Phone    string
 }
 
 // Balances are the account's collection wallets, one per operator.
@@ -205,6 +237,16 @@ func (s *Service) Balances(ctx context.Context, id string) ([]bank.Account, erro
 		list = append(list, a)
 	}
 	return list, nil
+}
+
+// ProviderCode is the code pawaPay gives the operator's wallets in Congo.
+func ProviderCode(op bank.Operator) string {
+	for _, p := range providers {
+		if p.operator == op {
+			return p.code
+		}
+	}
+	return ""
 }
 
 func merchantName(accountID string) string { return "pawapay:" + accountID }

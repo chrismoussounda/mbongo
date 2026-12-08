@@ -40,7 +40,7 @@ How it was built, and how close it is to the real operators: [docs/how-it-was-bu
 
 The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com). To point
 your own app at it, [get a key](https://mbongo.chrismoussounda.com/_mbongo/account/): sign in with
-GitHub and your workspace gives you MTN subscription keys and API users, Airtel apps, a token for your
+GitHub and your workspace gives you MTN subscription keys and API users, Airtel apps, pawaPay accounts, a token for your
 tests, fault rules, phones and a report for each of your clients. It is free, with a few limits; see
 [docs/portal.md](docs/portal.md). The demo's admin token is not public: for anything past those limits,
 run Mbongo yourself as below.

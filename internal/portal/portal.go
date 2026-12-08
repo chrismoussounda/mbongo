@@ -27,6 +27,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/migrate"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/report"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
@@ -99,6 +100,7 @@ type Portal struct {
 	client  *http.Client
 	mtn     *mtn.Service
 	airtel  *airtel.Service
+	pawapay *pawapay.Service
 	rules   *faults.Injector
 	journal *report.Recorder
 	logger  *slog.Logger
@@ -127,7 +129,7 @@ var accountPages = i18n.Sets(ui.Add(template.Must(template.New("account").Funcs(
 }).Parse(accountPage))))
 
 func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.Service, am *airtel.Service,
-	rules *faults.Injector, journal *report.Recorder, logger *slog.Logger) (*Portal, error) {
+	pp *pawapay.Service, rules *faults.Injector, journal *report.Recorder, logger *slog.Logger) (*Portal, error) {
 	if cfg.ClientID == "" || cfg.ClientSecret == "" {
 		return nil, errors.New("portal: MBONGO_GITHUB_CLIENT_ID and MBONGO_GITHUB_CLIENT_SECRET are required")
 	}
@@ -135,7 +137,7 @@ func New(ctx context.Context, db *sql.DB, c clock.Clock, cfg Config, momo *mtn.S
 		return nil, err
 	}
 	return &Portal{db: db, clock: c, cfg: cfg.withDefaults(), client: &http.Client{Timeout: 10 * time.Second},
-		mtn: momo, airtel: am, rules: rules, journal: journal, logger: logger}, nil
+		mtn: momo, airtel: am, pawapay: pp, rules: rules, journal: journal, logger: logger}, nil
 }
 
 func (p *Portal) Routes(mux *http.ServeMux) {

@@ -22,7 +22,8 @@ curl -X POST localhost:8080/_mbongo/pawapay/accounts -H "Authorization: Bearer $
 ```
 
 `PATCH /_mbongo/pawapay/accounts/{id}` changes `signedCallbacks`, `autoApprove` and `off` (off revokes the
-token). These routes need the admin token; workspaces do not hold pawaPay accounts yet.
+token). These two routes need the admin token. On the demo, a workspace creates its own accounts on the
+workspace page, and its token works on the fund, approve and refuse routes below for them.
 
 pawaPay collects through an account at each operator, so Mbongo gives each pawaPay account a merchant
 wallet `pawapay:<id>` at MTN and at Airtel. A deposit takes the money from the payer's own MTN or Airtel

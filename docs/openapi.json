@@ -297,7 +297,6 @@
         "tags": ["pawapay"],
         "operationId": "fundPawapayAccount",
         "summary": "Top up the account's wallet at one provider, which payouts and refunds are paid from, in XAF",
-        "security": [{ "adminToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }],
         "requestBody": {
           "required": true,
@@ -341,7 +340,6 @@
         "tags": ["pawapay"],
         "operationId": "approvePawapayDeposit",
         "summary": "The payer says yes",
-        "security": [{ "adminToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
         "responses": {
           "204": { "description": "Approved" },
@@ -356,7 +354,6 @@
         "tags": ["pawapay"],
         "operationId": "refusePawapayDeposit",
         "summary": "The payer says no",
-        "security": [{ "adminToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
         "responses": {
           "204": { "description": "Refused" },
@@ -517,7 +514,7 @@
       "PawapayDeposit": { "name": "id", "in": "path", "required": true, "description": "The deposit's depositId.", "schema": { "type": "string" } },
       "AirtelId": { "name": "id", "in": "path", "required": true, "description": "The payment's transaction.id.", "schema": { "type": "string" } },
       "ScopeOperator": { "name": "operator", "in": "query", "schema": { "$ref": "#/components/schemas/Operator" } },
-      "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user or an Airtel client id; needs operator.", "schema": { "type": "string" } }
+      "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user, an Airtel client id or a pawaPay account id; needs operator.", "schema": { "type": "string" } }
     },
     "requestBodies": {
       "Amount": {
@@ -582,7 +579,7 @@
         "required": ["operator", "fault"],
         "properties": {
           "operator": { "$ref": "#/components/schemas/Operator" },
-          "client": { "type": "string", "description": "An MTN API user or an Airtel client id; other clients are not touched." },
+          "client": { "type": "string", "description": "An MTN API user, an Airtel client id or a pawaPay account id; other clients are not touched." },
           "operation": { "$ref": "#/components/schemas/Operation" },
           "phone": { "type": "string", "description": "Only calls for this number." },
           "fault": { "$ref": "#/components/schemas/Fault" },
@@ -608,7 +605,7 @@
         "type": "object",
         "properties": {
           "operator": { "$ref": "#/components/schemas/Operator" },
-          "client": { "type": "string", "description": "An MTN API user or an Airtel client id." }
+          "client": { "type": "string", "description": "An MTN API user, an Airtel client id or a pawaPay account id." }
         }
       },
       "Run": {

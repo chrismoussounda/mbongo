@@ -37,6 +37,9 @@ func clientOptions(ws workspace) []option {
 	for _, a := range ws.Airtel {
 		opts = append(opts, option{"airtel " + a.ClientID, "Airtel · " + a.Name})
 	}
+	for _, a := range ws.PawaPay {
+		opts = append(opts, option{"pawapay " + a.ID, "pawaPay · " + a.Name})
+	}
 	return opts
 }
 

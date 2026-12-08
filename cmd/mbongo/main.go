@@ -98,7 +98,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 
-	site, err := portalFor(ctx, getenv, books, momo, airtelMoney, rules, journal, logger)
+	site, err := portalFor(ctx, getenv, books, momo, airtelMoney, pawa, rules, journal, logger)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune, phones.PruneLinks}
 	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, pawa.Routes, func(mux *http.ServeMux) {
 		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, books, momo, airtelMoney, rules, phones, journal, logger)
-		admin.PawapayRoutes(mux, getenv("MBONGO_ADMIN_TOKEN"), pawa, logger)
+		admin.PawapayRoutes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, pawa, logger)
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {
@@ -174,7 +174,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 
 // portalFor opens the sign-in portal when MBONGO_PORTAL is true, as on the public demo.
 func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank, momo *mtn.Service, am *airtel.Service,
-	rules *faults.Injector, journal *report.Recorder, logger *slog.Logger) (*portal.Portal, error) {
+	pp *pawapay.Service, rules *faults.Injector, journal *report.Recorder, logger *slog.Logger) (*portal.Portal, error) {
 	raw := getenv("MBONGO_PORTAL")
 	if raw == "" {
 		return nil, nil
@@ -189,7 +189,7 @@ func portalFor(ctx context.Context, getenv func(string) string, books *bank.Bank
 	site, err := portal.New(ctx, books.DB(), books.Clock(), portal.Config{
 		ClientID:     getenv("MBONGO_GITHUB_CLIENT_ID"),
 		ClientSecret: getenv("MBONGO_GITHUB_CLIENT_SECRET"),
-	}, momo, am, rules, journal, logger)
+	}, momo, am, pp, rules, journal, logger)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type failureReason struct {
@@ -174,6 +175,11 @@ func (s *Service) authorized(next func(http.ResponseWriter, *http.Request, Accou
 		if err != nil || a.Off || subtle.ConstantTimeCompare([]byte(a.Token), []byte(token)) != 1 {
 			unauthenticated(w, r, "AUTHENTICATION_ERROR", messageBadToken)
 			return
+		}
+		if s.books.Clock().Now().Sub(a.LastUsed) >= time.Hour {
+			if err := s.store.touch(r.Context(), a.ID); err != nil {
+				s.logger.Error("pawapay last use", "err", err)
+			}
 		}
 		next(w, r, a)
 	})

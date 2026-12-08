@@ -18,6 +18,9 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
   fail-enqueued routes, paid from the account's wallet at each provider; `POST /_mbongo/pawapay/{id}/fund`
   tops it up. The sandbox's payout test numbers settle at once; a `stuck` rule leaves a payout ENQUEUED.
 - pawaPay `GET /v2/wallet-balances` (fault operation `balance`), and active-conf lists `PAYOUT` and `REFUND`.
+- The demo's workspace holds pawaPay accounts: create one, see its token and its MTN and Airtel wallets, add
+  money, auto-approve, and use the workspace token on its fund, approve and refuse routes. See
+  [docs/portal.md](docs/portal.md).
 - Every page fits a phone's width: the home page, the workspace, the reports and the phone no longer scroll
   sideways, and the top bar's links take their own row on a small screen.
 

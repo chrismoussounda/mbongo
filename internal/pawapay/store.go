@@ -81,6 +81,12 @@ CREATE INDEX pawapay_payouts_deposit ON pawapay_payouts (account_id, deposit_id)
 CREATE UNIQUE INDEX pawapay_payouts_transaction ON pawapay_payouts (transaction_id) WHERE transaction_id IS NOT NULL;
 `
 
+// lastUsedSchema starts the accounts there before it from now, so none is idle at once.
+const lastUsedSchema = `
+ALTER TABLE pawapay_accounts ADD COLUMN last_used_at INTEGER NOT NULL DEFAULT 0;
+UPDATE pawapay_accounts SET last_used_at = CAST(strftime('%s', 'now') AS INTEGER);
+`
+
 var (
 	ErrNotFound  = errors.New("pawapay: not found")
 	errDuplicate = errors.New("pawapay: depositId already used")
@@ -92,7 +98,7 @@ type store struct {
 }
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
-	if err := migrate.Run(ctx, books.DB(), "pawapay", []string{schema, payoutsSchema}); err != nil {
+	if err := migrate.Run(ctx, books.DB(), "pawapay", []string{schema, payoutsSchema, lastUsedSchema}); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
@@ -108,20 +114,28 @@ func (s *store) addAccount(ctx context.Context, a Account) error {
 		}
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO pawapay_accounts (id, token, name, callback_url, signed_callbacks,
-		auto_approve) VALUES (?, ?, ?, ?, ?, ?)`, a.ID, a.Token, a.Name, a.CallbackURL, a.SignedCallbacks, a.AutoApprove)
+		auto_approve, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, a.ID, a.Token, a.Name, a.CallbackURL, a.SignedCallbacks,
+		a.AutoApprove, s.books.Clock().Now().Unix())
 	return err
 }
 
-const accountColumns = "id, token, name, callback_url, signed_callbacks, auto_approve, off"
+const accountColumns = "id, token, name, callback_url, signed_callbacks, auto_approve, off, last_used_at"
 
 func (s *store) accountWhere(ctx context.Context, where string, arg any) (Account, error) {
 	var a Account
+	var used int64
 	err := s.db.QueryRowContext(ctx, "SELECT "+accountColumns+" FROM pawapay_accounts WHERE "+where, arg).
-		Scan(&a.ID, &a.Token, &a.Name, &a.CallbackURL, &a.SignedCallbacks, &a.AutoApprove, &a.Off)
+		Scan(&a.ID, &a.Token, &a.Name, &a.CallbackURL, &a.SignedCallbacks, &a.AutoApprove, &a.Off, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}
+	a.LastUsed = time.Unix(used, 0).UTC()
 	return a, err
+}
+
+func (s *store) touch(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE pawapay_accounts SET last_used_at = ? WHERE id = ?", s.books.Clock().Now().Unix(), id)
+	return err
 }
 
 func (s *store) account(ctx context.Context, id string) (Account, error) {

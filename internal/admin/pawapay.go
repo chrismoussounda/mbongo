@@ -9,18 +9,21 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/pawapay"
 )
 
-// PawapayRoutes are the admin routes of Mbongo's pawaPay: they all need the admin token, as
-// workspaces do not hold pawaPay accounts yet. Without a token they are off.
-func PawapayRoutes(mux *http.ServeMux, token string, p *pawapay.Service, logger *slog.Logger) {
-	if token == "" {
+// PawapayRoutes are the admin routes of Mbongo's pawaPay, off as Routes are. Making an account or
+// changing its settings needs the admin token; a workspace token can fund its own accounts and
+// answer their deposits. owners may be nil.
+func PawapayRoutes(mux *http.ServeMux, token string, owners Owners, p *pawapay.Service, logger *slog.Logger) {
+	if token == "" && owners == nil {
 		return
 	}
-	h := &pawapayHandler{handler: &handler{token: token, logger: logger}, pawapay: p}
-	mux.HandleFunc("POST /_mbongo/pawapay/accounts", h.guard(h.create))
-	mux.HandleFunc("PATCH /_mbongo/pawapay/accounts/{account}", h.guard(h.settings))
-	mux.HandleFunc("POST /_mbongo/pawapay/{account}/fund", h.guard(h.fund))
-	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/approve", h.guard(h.decide(true)))
-	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/refuse", h.guard(h.decide(false)))
+	h := &pawapayHandler{handler: &handler{token: token, owners: owners, logger: logger}, pawapay: p}
+	if token != "" {
+		mux.HandleFunc("POST /_mbongo/pawapay/accounts", h.guard(h.create))
+		mux.HandleFunc("PATCH /_mbongo/pawapay/accounts/{account}", h.guard(h.settings))
+	}
+	mux.HandleFunc("POST /_mbongo/pawapay/{account}/fund", h.owner("pawapay", "account", h.fund))
+	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/approve", h.owner("pawapay", "account", h.decide(true)))
+	mux.HandleFunc("POST /_mbongo/pawapay/{account}/deposits/{id}/refuse", h.owner("pawapay", "account", h.decide(false)))
 }
 
 type pawapayHandler struct {
