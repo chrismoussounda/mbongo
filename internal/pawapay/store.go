@@ -72,17 +72,17 @@ func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
 }
 
 // addAccount also opens the account's collection wallet at each operator, as pawaPay holds one with each.
+// The wallets come first: if one fails, no account is saved, so no token is left that can't take deposits.
+// A wallet left over from such a failure belongs to no account and is never used.
 func (s *store) addAccount(ctx context.Context, a Account) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO pawapay_accounts (id, token, name, callback_url, signed_callbacks,
-		auto_approve) VALUES (?, ?, ?, ?, ?, ?)`, a.ID, a.Token, a.Name, a.CallbackURL, a.SignedCallbacks, a.AutoApprove); err != nil {
-		return err
-	}
 	for _, p := range providers {
 		if _, err := s.books.OpenMerchant(ctx, p.operator, merchantName(a.ID), currency, 0); err != nil {
 			return err
 		}
 	}
-	return nil
+	_, err := s.db.ExecContext(ctx, `INSERT INTO pawapay_accounts (id, token, name, callback_url, signed_callbacks,
+		auto_approve) VALUES (?, ?, ?, ?, ?, ?)`, a.ID, a.Token, a.Name, a.CallbackURL, a.SignedCallbacks, a.AutoApprove)
+	return err
 }
 
 const accountColumns = "id, token, name, callback_url, signed_callbacks, auto_approve, off"
