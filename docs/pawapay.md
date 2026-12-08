@@ -1,7 +1,8 @@
 # pawaPay (merchant API v2): what Mbongo copies, and from where
 
-Mbongo answers like pawaPay's merchant API v2 for **deposits** (collections) from MTN and Airtel wallets
-in Congo (`COG`, `XAF`). Payouts, refunds, payment pages and other countries are not served yet.
+Mbongo answers like pawaPay's merchant API v2 for **deposits** (collections), **payouts** and **refunds**
+with MTN and Airtel wallets in Congo (`COG`, `XAF`). Payment pages, wallet balances, availability,
+statements and other countries are not served yet.
 
 Each behaviour is tagged with its source:
 
@@ -28,6 +29,18 @@ wallet `pawapay:<id>` at MTN and at Airtel. A deposit takes the money from the p
 wallet, the same wallet Mbongo's MTN and Airtel APIs use, and the payer approves it on the same phone
 page, where the prompt shows the account's name (assumed).
 
+Payouts and refunds are paid from that merchant wallet, at the provider they go through: deposits fill
+it, and the admin API tops it up, as a merchant funds their pawaPay wallet:
+
+```sh
+curl -X POST localhost:8080/_mbongo/pawapay/<id>/fund -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN" \
+  -d '{"provider":"MTN_MOMO_COG","amount":"50000"}'
+# {"provider":"MTN_MOMO_COG","balance":"…","currency":"XAF"}
+```
+
+An accepted payout or refund sets its amount aside at once; a failed one gives it back (docs). pawaPay's
+fees are not taken (assumed).
+
 ## Calls
 
 | Call | Answer | Source |
@@ -50,6 +63,59 @@ match are accepted, as the sandbox does.
 No token is 401 `NO_AUTHENTICATION`, a wrong or revoked one 401 `AUTHENTICATION_ERROR`, both with the
 deposit's id and, on a new deposit, `status: "REJECTED"` (sandbox; the docs' table says 403).
 
+## Payouts
+
+| Call | Answer | Source |
+| --- | --- | --- |
+| `POST /v2/payouts` | `{payoutId, status: "ACCEPTED", created}`; `DUPLICATE_IGNORED` with the first `created` for a payoutId already used | docs |
+| `GET /v2/payouts/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}` | docs |
+| `POST /v2/payouts/resend-callback/{id}` | `ACCEPTED`; `REJECTED` `NOT_FOUND` or `INVALID_STATE` (not final) | docs |
+| `POST /v2/payouts/fail-enqueued/{id}` | `ACCEPTED`, and the payout fails `MANUALLY_CANCELLED` with a callback; `REJECTED` `NOT_FOUND`, or `INVALID_STATE` when it is not `ENQUEUED` | docs (the guide shows GET, the reference POST: Mbongo takes POST) |
+| `POST /v2/payouts/bulk` | a list of payout requests; answers a list with one result per payout, in the same order, each as `POST /v2/payouts` would answer it | docs |
+
+A payout is `{payoutId, recipient: {type: "MMO", accountDetails: {phoneNumber, provider}}, amount,
+currency, clientReferenceId?, customerMessage?, metadata?}` (docs). Its checks run in the deposits' order
+(assumed): body shape (400: `INVALID_INPUT`, `UNSUPPORTED_PARAMETER`, `MISSING_PARAMETER`,
+`INVALID_PARAMETER`; `customerMessage` 4 to 22 letters, digits or spaces, docs), the duplicate check, then
+200 `REJECTED`: `INVALID_CURRENCY`, `INVALID_PHONE_NUMBER` (not a 12-digit `242…` number), `INVALID_AMOUNT`,
+`AMOUNT_OUT_OF_BOUNDS` (the deposit limits, assumed), `DUPLICATE_METADATA_FIELD`, then
+`PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet at that provider holds less than the amount (docs). A bulk
+call of more than 20 payouts is refused whole with 400 `INVALID_PARAMETER` (assumed: the docs advise 20 at
+most), as is a body that is not a list (`INVALID_INPUT`). When one payout of a bulk call hits an error
+inside Mbongo, its result is `{payoutId, failureReason: {failureCode: "UNKNOWN_ERROR", …}}` with no
+status, as pawaPay's 500 answers, and the others still run (assumed).
+
+A payout runs at once; nobody approves it (assumed). Any other well-formed number gets a wallet and is
+paid (assumed). The sandbox's payout test numbers settle at once (docs): `242063456` (MTN) or `242053456`
+(Airtel) followed by `789` `COMPLETED`, `089` `FAILED` `RECIPIENT_NOT_FOUND`, `119` `FAILED`
+`UNSPECIFIED_FAILURE`, and `129` stays `PROCESSING` for good.
+
+## Refunds
+
+| Call | Answer | Source |
+| --- | --- | --- |
+| `POST /v2/refunds` | `{refundId, status: "ACCEPTED", created}`; `DUPLICATE_IGNORED` for a refundId already used | docs |
+| `GET /v2/refunds/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}`; `data.recipient` is the deposit's payer | docs |
+| `POST /v2/refunds/resend-callback/{id}` | as for payouts | docs |
+| `POST /v2/refunds/fail-enqueued/{id}` | as for payouts | docs |
+
+A refund is `{refundId, depositId, amount, currency, clientReferenceId?, metadata?}`; `amount` and
+`currency` are required, as the reference says (the guide's examples leave the amount out). It pays the
+deposit's payer back from the wallet the deposit went into. After the body checks (as for payouts), it is
+`REJECTED` with (docs, guide):
+
+- `NOT_FOUND` `Deposit with ID … not found.` when the account has no such deposit;
+- `INVALID_STATE` when the deposit is not `COMPLETED`;
+- `INVALID_CURRENCY` when the currency is not the deposit's;
+- `REFUND_IN_PROGRESS` while another refund of the deposit is still running;
+- `DEPOSIT_ALREADY_REFUNDED` once the refunds that went through add up to the deposit;
+- `AMOUNT_TOO_LARGE` when the amount is more than what is left to refund;
+- `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet holds less than the amount.
+
+Partial refunds are taken while their total stays within the deposit (docs). The guide names
+`REFUND_IN_PROGRESS`, `DEPOSIT_ALREADY_REFUNDED` and `AMOUNT_TOO_LARGE`, which the reference's enum lacks;
+their messages are Mbongo's own (assumed). The docs give no refund test numbers.
+
 ## Statuses
 
 | Case | Status | Source |
@@ -59,6 +125,10 @@ deposit's id and, on a new deposit, `status: "REJECTED"` (sandbox; the docs' tab
 | refused, or not answered in 5 minutes | `FAILED` `PAYMENT_NOT_APPROVED` | sandbox (code), assumed (5 minutes) |
 | not enough money | `FAILED` `INSUFFICIENT_BALANCE` | sandbox |
 | no wallet for that number | `FAILED` `PAYER_NOT_FOUND` | sandbox |
+| payout or refund running | `PROCESSING` | docs |
+| payout or refund held by a `stuck` rule | `ENQUEUED` until `fail-enqueued` cancels it | docs (status), assumed (when) |
+| payout or refund paid | `COMPLETED` with `providerTransactionId` | docs |
+| payout or refund cancelled while enqueued | `FAILED` `MANUALLY_CANCELLED` | docs |
 
 Amounts come back with two decimals (`"100.00"`), even for XAF (sandbox).
 
@@ -70,7 +140,7 @@ for every payer.
 
 ## Callbacks
 
-One POST to the account's callback URL when the deposit reaches `COMPLETED` or `FAILED`; its body is the
+One POST to the account's callback URL when the deposit, payout or refund reaches `COMPLETED` or `FAILED`; its body is the
 status call's `data` (sandbox). Mbongo sends it once and does not retry (pawaPay tries 8 times over 25
 minutes, docs). Resend sends it again; with no callback URL on the account it still answers `ACCEPTED`,
 and the report shows the callback as not sent.
@@ -82,9 +152,12 @@ sha-512=:…:`, `Signature-Date`, `Signature-Input: sig-pp=("@method" "@authorit
 
 ## Failures on demand
 
-Fault rules take `"operator":"pawapay"` and the operations `deposit`, `status`, `resend`, `activeconf`,
-`predict`, `keys` and `callback`; `ambiguous` holds a deposit `IN_RECONCILIATION` for `delaySeconds`. See
-[faults.md](faults.md).
+Fault rules take `"operator":"pawapay"` and the operations `deposit`, `status`, `resend`, `payout`,
+`bulkpayout`, `payoutstatus`, `payoutresend`, `payoutcancel`, `refund`, `refundstatus`, `refundresend`,
+`refundcancel`, `activeconf`, `predict`, `keys` and `callback`; `ambiguous` holds a deposit, payout or
+refund `IN_RECONCILIATION` for `delaySeconds`, and `stuck` leaves a payout or refund `ENQUEUED`. A rule's
+`phone` matches a payout's recipient; a rule on `bulkpayout` matches the first payout's recipient and acts
+on the whole call. The report counts each payout of a bulk call as a payout of its own. See [faults.md](faults.md).
 
 ## The payer's answer
 

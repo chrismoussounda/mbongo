@@ -36,7 +36,9 @@ Operations, MTN: `apiuser`, `token`, `requesttopay`, `transfer`, `deposit`, `ref
 `balance`, `accountholder`, `callback`.
 Airtel: `token`, `keys`, `collection`, `refund`, `status`, `cashout`, `cashin`, `disbursement`,
 `balance`, `user`, `callback`.
-pawaPay: `deposit`, `status`, `resend`, `activeconf`, `predict`, `keys`, `callback`.
+pawaPay: `deposit`, `status`, `resend`, `payout`, `bulkpayout`, `payoutstatus`, `payoutresend`,
+`payoutcancel`, `refund`, `refundstatus`, `refundresend`, `refundcancel`, `activeconf`, `predict`, `keys`,
+`callback`.
 
 ## Faults
 
@@ -48,8 +50,8 @@ pawaPay: `deposit`, `status`, `resend`, `activeconf`, `predict`, `keys`, `callba
 | `rate_limited` | 429 | nothing happens |
 | `maintenance` | 503 | nothing happens |
 | `token_revoked` | 401, as for a token that is no longer valid | nothing happens |
-| `stuck` | the normal answer; the payment stays PENDING (MTN), TIP (Airtel) or PROCESSING (pawaPay) | never expires and never runs by itself; only the admin's approve or refuse decides a collection |
-| `ambiguous` (Airtel, pawaPay) | Airtel: TA with the product's `…000` code; pawaPay: IN_RECONCILIATION; for `delaySeconds` (180 by default) | Airtel: moved at once; pawaPay: as the payer answers; the status shows it afterwards, and stays IN_RECONCILIATION until the deposit is final |
+| `stuck` | the normal answer; the payment stays PENDING (MTN), TIP (Airtel), PROCESSING (pawaPay deposit) or ENQUEUED (pawaPay payout, refund) | never expires and never runs by itself; only the admin's approve or refuse decides a collection |
+| `ambiguous` (Airtel, pawaPay) | Airtel: TA with the product's `…000` code; pawaPay: IN_RECONCILIATION; for `delaySeconds` (180 by default) | Airtel: moved at once; pawaPay deposit: as the payer answers, and the status stays IN_RECONCILIATION until the deposit is final; pawaPay payout or refund: paid at once, and the status shows the outcome after `delaySeconds` |
 | `callback_never` | no callback | unchanged |
 | `callback_twice` | the same callback twice | unchanged |
 | `callback_late` | the callback after `delaySeconds` (60 by default) | unchanged |
