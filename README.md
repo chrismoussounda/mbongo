@@ -141,7 +141,7 @@ Encrypt the PIN with the key from `GET /v1/rsa/encryption-keys`, as with Airtel.
 
 Point your pawaPay client at Mbongo instead of `api.sandbox.pawapay.io`. Create an account, as in pawaPay's
 dashboard; the answer has the API token. Deposits, payouts and refunds with MTN and Airtel Congo wallets
-work, with their callbacks (signed, with `signedCallbacks`), resend, fail-enqueued, active-conf,
+work, with their callbacks (signed, with `signedCallbacks`), resend, fail-enqueued, active-conf, wallet balances,
 predict-provider and the public key. Payouts are paid from the account's wallet: deposits fill it, and
 `POST /_mbongo/pawapay/<id>/fund` tops it up:
 

@@ -37,8 +37,8 @@ Operations, MTN: `apiuser`, `token`, `requesttopay`, `transfer`, `deposit`, `ref
 Airtel: `token`, `keys`, `collection`, `refund`, `status`, `cashout`, `cashin`, `disbursement`,
 `balance`, `user`, `callback`.
 pawaPay: `deposit`, `status`, `resend`, `payout`, `bulkpayout`, `payoutstatus`, `payoutresend`,
-`payoutcancel`, `refund`, `refundstatus`, `refundresend`, `refundcancel`, `activeconf`, `predict`, `keys`,
-`callback`.
+`payoutcancel`, `refund`, `refundstatus`, `refundresend`, `refundcancel`, `activeconf`, `balance`, `predict`,
+`keys`, `callback`.
 
 ## Faults
 

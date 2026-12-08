@@ -1,8 +1,8 @@
 # pawaPay (merchant API v2): what Mbongo copies, and from where
 
 Mbongo answers like pawaPay's merchant API v2 for **deposits** (collections), **payouts** and **refunds**
-with MTN and Airtel wallets in Congo (`COG`, `XAF`). Payment pages, wallet balances, availability,
-statements and other countries are not served yet.
+with MTN and Airtel wallets in Congo (`COG`, `XAF`). Payment pages, availability, statements and other
+countries are not served yet.
 
 Each behaviour is tagged with its source:
 
@@ -48,7 +48,8 @@ fees are not taken (assumed).
 | `POST /v2/deposits` | `{depositId, status: "ACCEPTED", created, nextStep: "FINAL_STATUS"}`; `DUPLICATE_IGNORED` with the first `created` for a depositId already used | sandbox |
 | `GET /v2/deposits/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}` (also for an id that is not a UUID) | sandbox |
 | `POST /v2/deposits/resend-callback/{id}` | `ACCEPTED`; `REJECTED` `NOT_FOUND` or `INVALID_STATE` (not final) | sandbox |
-| `GET /v2/active-conf?country=&operationType=` | Congo deposits only: MTN 1–1,000,000, Airtel 10–1,500,000, no decimals; another country or operation type gives an empty `countries` | sandbox (limits), assumed (filters) |
+| `GET /v2/active-conf?country=&operationType=` | Congo `DEPOSIT`, `PAYOUT` and `REFUND`: MTN 1–1,000,000, Airtel 10–1,500,000, no decimals; payouts and refunds carry only `minAmount`, `maxAmount`, `decimalsInAmount`, `status`, `callbackUrl` (the docs' example names the limits `minTransactionLimit`/`maxTransactionLimit`, the schema and the sandbox's deposits `minAmount`/`maxAmount`); another country or operation type gives an empty `countries` | sandbox (deposit limits), docs (shape), assumed (payout and refund limits, filters) |
+| `GET /v2/wallet-balances?country=` | `{balances: [{country: "COG", balance: "700", currency: "XAF", provider: "AIRTEL_COG"}, …]}`, one wallet per provider, less the payouts and refunds still running; another country gives an empty list | docs (shape), assumed (amount set aside, other country) |
 | `POST /v2/predict-provider` | strips all but digits; `06…` is MTN, other Congo numbers Airtel; not `242` → 400 `INVALID_COUNTRY` | sandbox |
 | `GET /v2/public-key/http` | `[{id: "HTTP_EC_P256_KEY:1", key: "<PEM>"}]`, the key callbacks are signed with | sandbox |
 
@@ -154,7 +155,7 @@ sha-512=:…:`, `Signature-Date`, `Signature-Input: sig-pp=("@method" "@authorit
 
 Fault rules take `"operator":"pawapay"` and the operations `deposit`, `status`, `resend`, `payout`,
 `bulkpayout`, `payoutstatus`, `payoutresend`, `payoutcancel`, `refund`, `refundstatus`, `refundresend`,
-`refundcancel`, `activeconf`, `predict`, `keys` and `callback`; `ambiguous` holds a deposit, payout or
+`refundcancel`, `activeconf`, `balance`, `predict`, `keys` and `callback`; `ambiguous` holds a deposit, payout or
 refund `IN_RECONCILIATION` for `delaySeconds`, and `stuck` leaves a payout or refund `ENQUEUED`. A rule's
 `phone` matches a payout's recipient; a rule on `bulkpayout` matches the first payout's recipient and acts
 on the whole call. The report counts each payout of a bulk call as a payout of its own. See [faults.md](faults.md).

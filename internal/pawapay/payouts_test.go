@@ -3,6 +3,7 @@ package pawapay_test
 import (
 	"crypto/ecdsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"net/http"
@@ -454,5 +455,62 @@ func TestPayoutDescribedOnThePhone(t *testing.T) {
 	who, _, err := e.svc.Phone(bank.MTN).Describe(e.ctx, history[0])
 	if err != nil || who != "Acme Shop" {
 		t.Fatalf("describe %q %v", who, err)
+	}
+}
+
+func TestWalletBalancesLessRunningPayouts(t *testing.T) {
+	e := setup(t, acme())
+	e.fund("MTN_MOMO_COG", 1000)
+	e.fund("AIRTEL_COG", 50)
+	if _, out := e.send("/v2/payouts", payoutBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b31", "242063456129", "MTN_MOMO_COG", "300")); out["status"] != "ACCEPTED" {
+		t.Fatalf("payout %v", out)
+	}
+	status, out := e.call("GET", "/v2/wallet-balances", e.account.Token, nil)
+	want := `{"balances":[{"balance":"50","country":"COG","currency":"XAF","provider":"AIRTEL_COG"},` +
+		`{"balance":"700","country":"COG","currency":"XAF","provider":"MTN_MOMO_COG"}]}`
+	if got, _ := json.Marshal(out); status != http.StatusOK || string(got) != want {
+		t.Fatalf("got %d %s", status, got)
+	}
+	if _, out := e.call("GET", "/v2/wallet-balances?country=COG", e.account.Token, nil); len(out.(map[string]any)["balances"].([]any)) != 2 {
+		t.Fatalf("COG %v", out)
+	}
+	if _, out := e.call("GET", "/v2/wallet-balances?country=ZMB", e.account.Token, nil); len(out.(map[string]any)["balances"].([]any)) != 0 {
+		t.Fatalf("ZMB %v", out)
+	}
+	if status, _ := e.call("GET", "/v2/wallet-balances", "", nil); status != http.StatusUnauthorized {
+		t.Fatalf("no token %d", status)
+	}
+}
+
+func TestActiveConfListsPayoutsAndRefunds(t *testing.T) {
+	e := setup(t, acme())
+	types := func(query string) []string {
+		t.Helper()
+		_, out := e.call("GET", "/v2/active-conf"+query, e.account.Token, nil)
+		countries, _ := out.(map[string]any)["countries"].([]any)
+		if len(countries) == 0 {
+			return nil
+		}
+		prov := countries[0].(map[string]any)["providers"].([]any)[0].(map[string]any)
+		ops := prov["currencies"].([]any)[0].(map[string]any)["operationTypes"].(map[string]any)
+		var names []string
+		for name, conf := range ops {
+			c := conf.(map[string]any)
+			if name != "DEPOSIT" && (c["minAmount"] != "10" || c["maxAmount"] != "1500000" || c["authType"] != nil) {
+				t.Fatalf("%s %v", name, c)
+			}
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return names
+	}
+	if got := types(""); !slices.Equal(got, []string{"DEPOSIT", "PAYOUT", "REFUND"}) {
+		t.Fatalf("all %v", got)
+	}
+	if got := types("?operationType=REFUND"); !slices.Equal(got, []string{"REFUND"}) {
+		t.Fatalf("refund %v", got)
+	}
+	if got := types("?operationType=REMITTANCE"); got != nil {
+		t.Fatalf("remittance %v", got)
 	}
 }

@@ -148,6 +148,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	handle("POST /v2/refunds/resend-callback/{id}", "refundresend", s.payoutResend(refundKind))
 	handle("POST /v2/refunds/fail-enqueued/{id}", "refundcancel", s.failEnqueued(refundKind))
 	handle("GET /v2/active-conf", "activeconf", s.activeConf)
+	handle("GET /v2/wallet-balances", "balance", s.walletBalances)
 	handle("POST /v2/predict-provider", "predict", s.predict)
 	handle("GET /v2/public-key/http", "keys", s.publicKeys)
 }

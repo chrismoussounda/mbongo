@@ -574,7 +574,7 @@
           "mtn": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder", "callback"],
           "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"],
           "pawapay": ["deposit", "status", "resend", "payout", "bulkpayout", "payoutstatus", "payoutresend", "payoutcancel",
-            "refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "keys", "callback"]
+            "refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "balance", "predict", "keys", "callback"]
         }
       },
       "NewFaultRule": {

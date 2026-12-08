@@ -59,7 +59,7 @@ var Operations = map[string][]string{
 	"airtel": {"token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance",
 		"user", Callback},
 	"pawapay": {"deposit", "status", "resend", "payout", "bulkpayout", "payoutstatus", "payoutresend", "payoutcancel",
-		"refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "keys", Callback},
+		"refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "balance", "predict", "keys", Callback},
 }
 
 const (

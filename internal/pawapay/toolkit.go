@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -40,10 +41,20 @@ type depositConf struct {
 	CallbackURL      string `json:"callbackUrl,omitempty"`
 }
 
+// outflowConf is the shape pawaPay's schema gives payouts and refunds; its example names the limits
+// minTransactionLimit and maxTransactionLimit, the schema and the sandbox's deposits minAmount and maxAmount.
+type outflowConf struct {
+	MinAmount        string `json:"minAmount"`
+	MaxAmount        string `json:"maxAmount"`
+	DecimalsInAmount string `json:"decimalsInAmount"`
+	Status           string `json:"status"`
+	CallbackURL      string `json:"callbackUrl,omitempty"`
+}
+
 type currencyConf struct {
-	Currency       string                 `json:"currency"`
-	DisplayName    string                 `json:"displayName"`
-	OperationTypes map[string]depositConf `json:"operationTypes"`
+	Currency       string         `json:"currency"`
+	DisplayName    string         `json:"displayName"`
+	OperationTypes map[string]any `json:"operationTypes"`
 }
 
 type providerConf struct {
@@ -71,31 +82,73 @@ type activeConf struct {
 	} `json:"signatureConfiguration"`
 }
 
-// activeConf answers like the sandbox for Congo deposits, the only country and operation Mbongo
-// serves: another country or operation type in the filters gives an empty list.
+var operationTypes = []string{"DEPOSIT", "PAYOUT", "REFUND"}
+
+// activeConf answers like the sandbox for Congo, the only country Mbongo serves, with the operation
+// types Mbongo runs: another country or operation type in the filters gives an empty list.
 func (s *Service) activeConf(w http.ResponseWriter, r *http.Request, a Account) {
 	out := activeConf{CompanyName: a.Name, Countries: []countryConf{}}
 	out.SignatureConfiguration.SignedCallbacks = a.SignedCallbacks
 	q := r.URL.Query()
-	if c, op := q.Get("country"), q.Get("operationType"); (c == "" || c == country) && (op == "" || op == "DEPOSIT") {
+	ops := operationTypes
+	if op := q.Get("operationType"); op != "" {
+		ops = slices.DeleteFunc(slices.Clone(operationTypes), func(o string) bool { return o != op })
+	}
+	if c := q.Get("country"); (c == "" || c == country) && len(ops) > 0 {
 		cog := countryConf{Country: country, DisplayName: text{En: "Congo", Fr: "Congo"}, Prefix: "242",
 			Flag: "https://static-content.pawapay.io/country_flags/cog.svg"}
 		for _, p := range providers {
-			conf := depositConf{MinAmount: strconv.FormatInt(p.min, 10), MaxAmount: strconv.FormatInt(p.max, 10),
-				AuthType: "PROVIDER_AUTH", PinPrompt: "AUTOMATIC", PinPromptRevivable: p.pinPromptRevivable,
-				DecimalsInAmount: "NONE", Status: "OPERATIONAL", CallbackURL: a.CallbackURL}
-			if p.shortCode != "" {
-				conf.PinPromptInstructions = &struct {
-					Channels []pinChannel `json:"channels"`
-				}{[]pinChannel{pinPrompt(p.shortCode)}}
+			confs := map[string]any{}
+			for _, op := range ops {
+				confs[op] = operationConf(p, op, a.CallbackURL)
 			}
 			cog.Providers = append(cog.Providers, providerConf{Provider: p.code, NameDisplayedToCustomer: a.Name,
 				DisplayName: p.displayName, Logo: p.logo, Currencies: []currencyConf{{Currency: currency, DisplayName: "FCFA",
-					OperationTypes: map[string]depositConf{"DEPOSIT": conf}}}})
+					OperationTypes: confs}}})
 		}
 		out.Countries = append(out.Countries, cog)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func operationConf(p provider, op, callbackURL string) any {
+	minAmount, maxAmount := strconv.FormatInt(p.min, 10), strconv.FormatInt(p.max, 10)
+	if op != "DEPOSIT" {
+		return outflowConf{MinAmount: minAmount, MaxAmount: maxAmount, DecimalsInAmount: "NONE", Status: "OPERATIONAL",
+			CallbackURL: callbackURL}
+	}
+	conf := depositConf{MinAmount: minAmount, MaxAmount: maxAmount, AuthType: "PROVIDER_AUTH", PinPrompt: "AUTOMATIC",
+		PinPromptRevivable: p.pinPromptRevivable, DecimalsInAmount: "NONE", Status: "OPERATIONAL", CallbackURL: callbackURL}
+	if p.shortCode != "" {
+		conf.PinPromptInstructions = &struct {
+			Channels []pinChannel `json:"channels"`
+		}{[]pinChannel{pinPrompt(p.shortCode)}}
+	}
+	return conf
+}
+
+type walletBalance struct {
+	Country  string `json:"country"`
+	Balance  string `json:"balance"`
+	Currency string `json:"currency"`
+	Provider string `json:"provider"`
+}
+
+// walletBalances lists the account's wallet at each provider, less the payouts and refunds still
+// running from it, which pawaPay sets aside when it accepts them.
+func (s *Service) walletBalances(w http.ResponseWriter, r *http.Request, a Account) {
+	out := []walletBalance{}
+	if c := r.URL.Query().Get("country"); c == "" || c == country {
+		for _, p := range providers {
+			n, err := s.available(r.Context(), s.store.db, p, a.ID)
+			if err != nil {
+				s.internal(w, err)
+				return
+			}
+			out = append(out, walletBalance{Country: country, Balance: strconv.FormatInt(n, 10), Currency: currency, Provider: p.code})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string][]walletBalance{"balances": out})
 }
 
 // pinPrompt is what the sandbox tells a payer who got no PIN prompt, for MTN.
