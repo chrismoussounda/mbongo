@@ -169,6 +169,7 @@ class Product_ {
   async status(path: string, referenceId: string, what: string): Promise<MtnStatus> {
     const a = await this.call("GET", `${path}/${encodeURIComponent(referenceId)}`);
     if (a.status !== 200) throw new MtnError(a, what);
+    if (!isStatus(field(a.body, "status"))) throw new MtnError(a, `${what}, no known status`);
     return { ...(a.body as Omit<MtnStatus, "referenceId">), referenceId };
   }
 
@@ -387,9 +388,10 @@ export class Mtn {
  */
 export function parseMtnCallback(body: unknown, referenceId?: string): MtnStatus {
   const raw = typeof body === "string" ? (JSON.parse(body) as unknown) : body;
-  const status = field(raw, "status");
-  if (status !== "CREATED" && status !== "PENDING" && status !== "SUCCESSFUL" && status !== "FAILED") {
-    throw new Error("not an MTN callback: no status");
-  }
+  if (!isStatus(field(raw, "status"))) throw new Error("not an MTN callback: no status");
   return { ...(raw as Omit<MtnStatus, "referenceId">), referenceId: referenceId ?? String(field(raw, "referenceId") ?? "") };
+}
+
+function isStatus(v: unknown): v is MtnStatusValue {
+  return v === "CREATED" || v === "PENDING" || v === "SUCCESSFUL" || v === "FAILED";
 }

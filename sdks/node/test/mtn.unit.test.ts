@@ -147,6 +147,13 @@ describe("status", () => {
     expect(f.seen[1]!.url).toMatch(/\/collection\/v1_0\/requesttopay\/r1$/);
   });
 
+  it("refuses a 200 without a known status", async () => {
+    const f = fake([token, json(200, { amount: "1", currency: "XAF" }), json(200, { status: "DONE" })]);
+    const mtn = new Mtn({ mode: "sandbox", collection: keys, fetch: f.fetch });
+    await expect(mtn.collection.getStatus("r")).rejects.toThrow(/no known status/);
+    await expect(mtn.collection.getStatus("r")).rejects.toMatchObject({ status: 200, outcomeUnknown: false });
+  });
+
   it("waits while pending, and stops at the deadline", async () => {
     const pending = json(200, { status: "PENDING", amount: "1", currency: "XAF" });
     const f = fake([token, pending, json(200, { status: "SUCCESSFUL", amount: "1", currency: "XAF" })]);
