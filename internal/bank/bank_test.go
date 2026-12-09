@@ -330,6 +330,34 @@ func TestRequestWithSavesNothingWhenTheExtraStepFails(t *testing.T) {
 	}
 }
 
+func TestOperatorKeepsTheFeeOfACollection(t *testing.T) {
+	f := setup(t)
+	c := f.customer("242061234567", 1_000)
+	m := f.merchant("acme", 0)
+	req := bank.Request{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567",
+		Amount: 1_000, Currency: "XAF", PartnerRef: "ref-1", Fee: 40}
+	tx, err := f.bank.Request(f.ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.bank.Approve(f.ctx, tx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.balance(c) != 0 || f.balance(m) != 960 {
+		t.Fatalf("customer %d, merchant %d", f.balance(c), f.balance(m))
+	}
+	f.check()
+	for _, bad := range []bank.Request{
+		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r2", Fee: 11},
+		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r3", Fee: -1},
+		{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r4", Fee: 1},
+	} {
+		if _, err := f.bank.Request(f.ctx, bad); !errors.Is(err, bank.ErrInvalid) {
+			t.Errorf("fee %d on %s: %v", bad.Fee, bad.Kind, err)
+		}
+	}
+}
+
 func TestFundTopsUpFromTheMint(t *testing.T) {
 	f := setup(t)
 	m := f.merchant("acme", 1_000)

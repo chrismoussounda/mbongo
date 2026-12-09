@@ -103,6 +103,8 @@ type Request struct {
 	ExternalID string
 	// Zero means five minutes.
 	Window time.Duration
+	// Fee is what the operator keeps of an approved collection; the merchant gets the rest.
+	Fee int64
 }
 
 // Prompt is a collection waiting for the payer's yes on their phone.
@@ -133,6 +135,8 @@ const phoneSchema = `
 CREATE INDEX transactions_customer ON transactions (customer_id, created_at);
 `
 
+const feeSchema = `ALTER TABLE transactions ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0);`
+
 func Open(ctx context.Context, path string, c clock.Clock) (*Bank, error) {
 	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
@@ -141,7 +145,7 @@ func Open(ctx context.Context, path string, c clock.Clock) (*Bank, error) {
 	// One connection serialises every write, which is all a fake operator needs.
 	db.SetMaxOpenConns(1)
 	b := &Bank{db: db, clock: c, watchers: map[chan struct{}]struct{}{}}
-	if err := migrate.Run(ctx, db, "bank", []string{schema, phoneSchema}); err != nil {
+	if err := migrate.Run(ctx, db, "bank", []string{schema, phoneSchema, feeSchema}); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -424,7 +428,8 @@ func (b *Bank) Request(ctx context.Context, r Request) (Transaction, error) {
 // RequestWith also runs also in the same database transaction, so an operator's own
 // record of the request is saved with it or not at all.
 func (b *Bank) RequestWith(ctx context.Context, r Request, also func(*sql.Tx, Transaction) error) (Transaction, error) {
-	if r.Amount <= 0 || r.PartnerRef == "" || (r.Kind != Collection && r.Kind != Payout) {
+	if r.Amount <= 0 || r.PartnerRef == "" || (r.Kind != Collection && r.Kind != Payout) ||
+		r.Fee < 0 || r.Fee > r.Amount || (r.Fee > 0 && r.Kind != Collection) {
 		return Transaction{}, ErrInvalid
 	}
 	if !money.Known(r.Currency) {
@@ -465,10 +470,10 @@ func (b *Bank) RequestWith(ctx context.Context, r Request, also func(*sql.Tx, Tr
 			return ErrCurrency
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO transactions (id, operator, kind, merchant_id,
-			customer_id, amount, currency, partner_ref, external_id, status, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			customer_id, amount, currency, partner_ref, external_id, status, created_at, expires_at, fee)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			t.ID, t.Operator, t.Kind, t.MerchantID, t.CustomerID, t.Amount, t.Currency,
-			t.PartnerRef, t.ExternalID, t.Status, stamp(t.CreatedAt), stamp(t.ExpiresAt))
+			t.PartnerRef, t.ExternalID, t.Status, stamp(t.CreatedAt), stamp(t.ExpiresAt), r.Fee)
 		if isUnique(err) {
 			return ErrDuplicate
 		}
@@ -500,6 +505,19 @@ func (b *Bank) Approve(ctx context.Context, id string) (Transaction, error) {
 		}
 		if err := b.move(ctx, tx, t.ID, from, to, t.Amount); err != nil {
 			return err
+		}
+		var fee int64
+		if err := tx.QueryRowContext(ctx, "SELECT fee FROM transactions WHERE id = ?", t.ID).Scan(&fee); err != nil {
+			return err
+		}
+		if fee > 0 {
+			mint, err := b.mint(ctx, tx, t.Operator, t.Currency)
+			if err != nil {
+				return err
+			}
+			if err := b.move(ctx, tx, t.ID, t.MerchantID, mint, fee); err != nil {
+				return err
+			}
 		}
 		return b.decide(ctx, tx, &t, Successful, "")
 	})
