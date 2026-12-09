@@ -588,13 +588,17 @@ export class Pawapay {
 
     const key = await this.publicKey(keyId);
     if (!key) return false;
-    try {
-      // pawaPay signs in DER; 64 bytes is the raw r||s form, accepted too.
-      return verify("sha256", Buffer.from(lines.join("\n")),
-        { key, dsaEncoding: sigBytes.length === 64 ? "ieee-p1363" : "der" }, sigBytes);
-    } catch {
-      return false;
+    const base = Buffer.from(lines.join("\n"));
+    // pawaPay signs in DER; 64 bytes may also be the raw r||s form (or a DER one with short r and s).
+    const encodings = sigBytes.length === 64 ? (["der", "ieee-p1363"] as const) : (["der"] as const);
+    for (const dsaEncoding of encodings) {
+      try {
+        if (verify("sha256", base, { key, dsaEncoding }, sigBytes)) return true;
+      } catch {
+        // A malformed DER blob: try the next form.
+      }
     }
+    return false;
   }
 
   private async publicKey(keyId: string): Promise<string | undefined> {
