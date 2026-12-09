@@ -313,7 +313,7 @@ func TestPayerApprovesOnPhone(t *testing.T) {
 	}
 	phone := e.svc.Phone(bank.MTN)
 	prompts, err := phone.Prompts(e.ctx, "242061234567")
-	if err != nil || len(prompts) != 1 || prompts[0].Payee != "Acme Shop" {
+	if err != nil || len(prompts) != 1 || prompts[0].Payee != "PAWAPAY" || prompts[0].Message != "Acme Shop" {
 		t.Fatalf("prompts %+v %v", prompts, err)
 	}
 	if err := phone.Answer(e.ctx, prompts[0].ID, true); err != nil {

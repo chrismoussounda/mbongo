@@ -102,7 +102,7 @@ func (s *Service) activeConf(w http.ResponseWriter, r *http.Request, a Account) 
 			for _, op := range ops {
 				confs[op] = operationConf(p, op, a.CallbackURL)
 			}
-			cog.Providers = append(cog.Providers, providerConf{Provider: p.code, NameDisplayedToCustomer: a.Name,
+			cog.Providers = append(cog.Providers, providerConf{Provider: p.code, NameDisplayedToCustomer: displayedName,
 				DisplayName: p.displayName, Logo: p.logo, Currencies: []currencyConf{{Currency: currency, DisplayName: "FCFA",
 					OperationTypes: confs}}})
 		}

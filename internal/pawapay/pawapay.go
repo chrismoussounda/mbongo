@@ -311,10 +311,13 @@ func (s *Service) Phone(op bank.Operator) Phone { return Phone{s, op} }
 // reconcilingForever marks a sandbox test deposit or payout that stays IN_RECONCILIATION: nobody can answer it.
 const reconcilingForever = "9999"
 
-const waiting = `SELECT d.transaction_id, a.name, d.customer_message
+// displayedName is who a payer sees on the PIN prompt: pawaPay, which collects through its own
+// account at each operator (docs and sandbox), not the merchant.
+const displayedName = "PAWAPAY"
+
+const waiting = `SELECT d.transaction_id, '` + displayedName + `', d.customer_message
 	FROM pawapay_deposits d
 	JOIN transactions t ON t.id = d.transaction_id
-	JOIN pawapay_accounts a ON a.id = d.account_id
 	JOIN accounts c ON c.id = t.customer_id
 	WHERE t.status = 'pending' AND t.expires_at > ? AND t.operator = ?
 	AND d.reconciling_until <> '` + reconcilingForever + `'`

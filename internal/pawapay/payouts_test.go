@@ -572,6 +572,9 @@ func TestActiveConfListsPayoutsAndRefunds(t *testing.T) {
 			return nil
 		}
 		prov := countries[0].(map[string]any)["providers"].([]any)[0].(map[string]any)
+		if prov["nameDisplayedToCustomer"] != "PAWAPAY" {
+			t.Fatalf("name %v", prov["nameDisplayedToCustomer"])
+		}
 		ops := prov["currencies"].([]any)[0].(map[string]any)["operationTypes"].(map[string]any)
 		var names []string
 		for name, conf := range ops {

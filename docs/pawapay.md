@@ -28,7 +28,8 @@ workspace page, and its token works on the fund, approve and refuse routes below
 pawaPay collects through an account at each operator, so Mbongo gives each pawaPay account a merchant
 wallet `pawapay:<id>` at MTN and at Airtel. A deposit takes the money from the payer's own MTN or Airtel
 wallet, the same wallet Mbongo's MTN and Airtel APIs use, and the payer approves it on the same phone
-page, where the prompt shows the account's name (assumed).
+page. The prompt names PAWAPAY, as `nameDisplayedToCustomer` in active-conf does, since pawaPay collects
+through its own account at the operator (docs, sandbox); the deposit's `customerMessage` is shown under it.
 
 The two merchant wallets are the halves of one pawaPay wallet for Congo, as the sandbox has one wallet per
 country: `GET /v2/wallet-balances` shows their sum, and a payout or refund through one provider takes what
