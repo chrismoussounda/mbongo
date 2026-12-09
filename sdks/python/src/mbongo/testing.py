@@ -12,7 +12,8 @@ import httpx
 from ._core import Answer, Request, Step, call, get, run_async, run_sync, text_of
 from ._mtn import MtnKeys, enc
 
-Operator = Literal["mtn", "airtel"]
+Operator = Literal["mtn", "airtel", "pawapay"]
+Wallet = Literal["mtn", "airtel"]
 Product = Literal["collection", "disbursement"]
 Fault = Literal[
     "answer_lost",
@@ -96,8 +97,21 @@ class AirtelApp:
 
 
 @dataclass(frozen=True)
+class PawapayAccount:
+    """A merchant account: ``token`` is the API token ``Pawapay`` takes."""
+
+    id: str
+    token: str = field(repr=False)
+    name: str
+    callback_url: str
+    signed_callbacks: bool
+    auto_approve: bool
+    off: bool
+
+
+@dataclass(frozen=True)
 class Customer:
-    operator: Operator
+    operator: Wallet
     phone: str
     currency: str
     balance: str
@@ -252,8 +266,8 @@ class _Api:
         return _balance(b)
 
     def answer(self, operator: Operator, client: str, ref: str, verb: str) -> Step[None]:
-        kind = "requests" if operator == "mtn" else "payments"
-        name = "MTN" if operator == "mtn" else "Airtel"
+        kind = {"mtn": "requests", "airtel": "payments", "pawapay": "deposits"}[operator]
+        name = {"mtn": "MTN", "airtel": "Airtel", "pawapay": "pawaPay"}[operator]
         yield from self.call(
             "POST", f"/_mbongo/{operator}/{enc(client)}/{kind}/{enc(ref)}/{verb}", 204, f"{name} {verb}"
         )
@@ -283,8 +297,59 @@ class _Api:
         )
         return AirtelApp(str(b["clientId"]), str(b["clientSecret"]), str(b["pin"]))
 
+    def pawapay_account(self, method: str, path: str, want: int, body: dict[str, Any]) -> Step[PawapayAccount]:
+        b = yield from self.call(method, path, want, "pawaPay account", _drop_none(body))
+        return PawapayAccount(
+            str(b["id"]),
+            str(b["token"]),
+            str(b["name"]),
+            str(b["callbackUrl"]),
+            bool(b["signedCallbacks"]),
+            bool(b["autoApprove"]),
+            bool(b["off"]),
+        )
+
+    def pawapay_create(
+        self, name: str, callback_url: str | None, signed_callbacks: bool | None, auto_approve: bool | None
+    ) -> Step[PawapayAccount]:
+        return (
+            yield from self.pawapay_account(
+                "POST",
+                "/_mbongo/pawapay/accounts",
+                201,
+                {
+                    "name": name,
+                    "callbackUrl": callback_url,
+                    "signedCallbacks": signed_callbacks,
+                    "autoApprove": auto_approve,
+                },
+            )
+        )
+
+    def pawapay_update(
+        self, account: str, signed_callbacks: bool | None, auto_approve: bool | None, off: bool | None
+    ) -> Step[PawapayAccount]:
+        return (
+            yield from self.pawapay_account(
+                "PATCH",
+                f"/_mbongo/pawapay/accounts/{enc(account)}",
+                200,
+                {"signedCallbacks": signed_callbacks, "autoApprove": auto_approve, "off": off},
+            )
+        )
+
+    def pawapay_fund(self, account: str, provider: str, amount: int | str) -> Step[Balance]:
+        b = yield from self.call(
+            "POST",
+            f"/_mbongo/pawapay/{enc(account)}/fund",
+            200,
+            "pawaPay fund",
+            {"provider": provider, "amount": str(amount)},
+        )
+        return _balance(b)
+
     def customer(
-        self, operator: Operator, phone: str, currency: str, balance: int | str | None, same_device_as: str | None
+        self, operator: Wallet, phone: str, currency: str, balance: int | str | None, same_device_as: str | None
     ) -> Step[Customer]:
         b = yield from self.call(
             "POST",
@@ -369,7 +434,7 @@ class _Api:
             raise ReportError(r, bad)
         return r
 
-    def phone_link(self, operator: Operator, number: str, origin: str) -> Step[PhoneLink]:
+    def phone_link(self, operator: Wallet, number: str, origin: str) -> Step[PhoneLink]:
         b = yield from self.call(
             "POST",
             "/_mbongo/phone-links",
@@ -452,6 +517,42 @@ class _MbongoAirtel:
         run_sync(self._c, self._api.answer("airtel", client_id, transaction_id, "refuse"))
 
 
+class _MbongoPawapay:
+    def __init__(self, api: _Api, client: httpx.Client) -> None:
+        self._api, self._c = api, client
+
+    def create_account(
+        self,
+        name: str,
+        *,
+        callback_url: str | None = None,
+        signed_callbacks: bool | None = None,
+        auto_approve: bool | None = None,
+    ) -> PawapayAccount:
+        """Admin token only."""
+        return run_sync(self._c, self._api.pawapay_create(name, callback_url, signed_callbacks, auto_approve))
+
+    def update_account(
+        self,
+        account: str,
+        *,
+        signed_callbacks: bool | None = None,
+        auto_approve: bool | None = None,
+        off: bool | None = None,
+    ) -> PawapayAccount:
+        """Admin token only."""
+        return run_sync(self._c, self._api.pawapay_update(account, signed_callbacks, auto_approve, off))
+
+    def fund(self, account: str, provider: str, amount: int | str) -> Balance:
+        return run_sync(self._c, self._api.pawapay_fund(account, provider, amount))
+
+    def approve(self, account: str, deposit_id: str) -> None:
+        run_sync(self._c, self._api.answer("pawapay", account, deposit_id, "approve"))
+
+    def refuse(self, account: str, deposit_id: str) -> None:
+        run_sync(self._c, self._api.answer("pawapay", account, deposit_id, "refuse"))
+
+
 class _MbongoFaults:
     def __init__(self, api: _Api, client: httpx.Client) -> None:
         self._api, self._c = api, client
@@ -518,6 +619,7 @@ class Mbongo:
         self._client = http_client or httpx.Client(timeout=timeout)
         self.mtn = _MbongoMtn(self._api, self._client)
         self.airtel = _MbongoAirtel(self._api, self._client)
+        self.pawapay = _MbongoPawapay(self._api, self._client)
         self.faults = _MbongoFaults(self._api, self._client)
         self.report = _MbongoReport(self._api, self._client)
 
@@ -527,7 +629,7 @@ class Mbongo:
 
     def create_customer(
         self,
-        operator: Operator,
+        operator: Wallet,
         phone: str,
         currency: Literal["XAF", "XOF", "EUR"],
         *,
@@ -537,7 +639,7 @@ class Mbongo:
         """Opens a payer's wallet, with its phone. Admin token only."""
         return run_sync(self._client, self._api.customer(operator, phone, currency, balance, same_device_as))
 
-    def phone_link(self, operator: Operator, number: str, origin: str) -> PhoneLink:
+    def phone_link(self, operator: Wallet, number: str, origin: str) -> PhoneLink:
         """A link to one number's payment prompts, for /_mbongo/embed.js on your page."""
         return run_sync(self._client, self._api.phone_link(operator, number, origin))
 
@@ -620,6 +722,40 @@ class _AsyncMbongoAirtel:
         await run_async(self._c, self._api.answer("airtel", client_id, transaction_id, "refuse"))
 
 
+class _AsyncMbongoPawapay:
+    def __init__(self, api: _Api, client: httpx.AsyncClient) -> None:
+        self._api, self._c = api, client
+
+    async def create_account(
+        self,
+        name: str,
+        *,
+        callback_url: str | None = None,
+        signed_callbacks: bool | None = None,
+        auto_approve: bool | None = None,
+    ) -> PawapayAccount:
+        return await run_async(self._c, self._api.pawapay_create(name, callback_url, signed_callbacks, auto_approve))
+
+    async def update_account(
+        self,
+        account: str,
+        *,
+        signed_callbacks: bool | None = None,
+        auto_approve: bool | None = None,
+        off: bool | None = None,
+    ) -> PawapayAccount:
+        return await run_async(self._c, self._api.pawapay_update(account, signed_callbacks, auto_approve, off))
+
+    async def fund(self, account: str, provider: str, amount: int | str) -> Balance:
+        return await run_async(self._c, self._api.pawapay_fund(account, provider, amount))
+
+    async def approve(self, account: str, deposit_id: str) -> None:
+        await run_async(self._c, self._api.answer("pawapay", account, deposit_id, "approve"))
+
+    async def refuse(self, account: str, deposit_id: str) -> None:
+        await run_async(self._c, self._api.answer("pawapay", account, deposit_id, "refuse"))
+
+
 class _AsyncMbongoFaults:
     def __init__(self, api: _Api, client: httpx.AsyncClient) -> None:
         self._api, self._c = api, client
@@ -686,6 +822,7 @@ class AsyncMbongo:
         self._client = http_client or httpx.AsyncClient(timeout=timeout)
         self.mtn = _AsyncMbongoMtn(self._api, self._client)
         self.airtel = _AsyncMbongoAirtel(self._api, self._client)
+        self.pawapay = _AsyncMbongoPawapay(self._api, self._client)
         self.faults = _AsyncMbongoFaults(self._api, self._client)
         self.report = _AsyncMbongoReport(self._api, self._client)
 
@@ -695,7 +832,7 @@ class AsyncMbongo:
 
     async def create_customer(
         self,
-        operator: Operator,
+        operator: Wallet,
         phone: str,
         currency: Literal["XAF", "XOF", "EUR"],
         *,
@@ -704,7 +841,7 @@ class AsyncMbongo:
     ) -> Customer:
         return await run_async(self._client, self._api.customer(operator, phone, currency, balance, same_device_as))
 
-    async def phone_link(self, operator: Operator, number: str, origin: str) -> PhoneLink:
+    async def phone_link(self, operator: Wallet, number: str, origin: str) -> PhoneLink:
         return await run_async(self._client, self._api.phone_link(operator, number, origin))
 
     async def aclose(self) -> None:

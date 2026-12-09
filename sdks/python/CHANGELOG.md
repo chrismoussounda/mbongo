@@ -9,6 +9,8 @@ Mbongo server has its own [changelog](https://github.com/chrismoussounda/mbongo/
   `wait_for_deposit`, `resend_deposit_callback`), `predict_provider`, `active_conf`, signed callback checks
   (`verify_callback`, with `pip install 'mbongo[pawapay]'`) and `parse_pawapay_callback`. Mock (Mbongo), sandbox
   and live.
+- `mbongo.testing`: `mb.pawapay` makes, changes and funds accounts and answers deposits for the payer; fault rules
+  and the report take `operator="pawapay"`.
 
 ## 0.1.0 (2026-12-06)
 

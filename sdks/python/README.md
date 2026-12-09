@@ -365,6 +365,20 @@ mtn = Mtn("mock", base_url=mb.url, collection=keys, disbursement=payout_keys)
 mtn.disbursement.refund(1500, reference_id, "refund-1")  # reference_id: a successful request to pay
 ```
 
+For pawaPay, an account; its wallet starts empty too:
+
+```python
+from mbongo import Pawapay
+
+account = mb.pawapay.create_account("Acme", callback_url="http://localhost:3000/pawapay/callback")
+mb.pawapay.fund(account.id, "MTN_MOMO_COG", 100_000)
+pawapay = Pawapay("mock", base_url=mb.url, api_token=account.token)
+deposit_id = pawapay.deposit(1500, "061234567")
+mb.pawapay.approve(account.id, deposit_id)  # or mb.pawapay.refuse(...)
+```
+
+`mb.pawapay.update_account(account.id, signed_callbacks=..., auto_approve=..., off=...)` changes it.
+
 `AsyncMbongo` is the same, awaited.
 
 ### pytest
@@ -380,6 +394,8 @@ def test_checkout(mbongo):
 ```
 
 ### Faults
+
+Faults make Mbongo fail the way MTN, Airtel and pawaPay do (`operator="pawapay"`), so you can test your retries:
 
 ```python
 # The next request to pay is made, but its answer is lost: request_to_pay raises MtnNoAnswerError.

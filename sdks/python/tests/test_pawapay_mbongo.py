@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import random
 import threading
 import time
@@ -12,7 +11,6 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-import httpx
 import pytest
 
 from mbongo import Pawapay, PawapayDuplicateError, PawapayError, parse_pawapay_callback
@@ -64,14 +62,6 @@ def callbacks() -> Iterator[Callbacks]:
     c.server.server_close()
 
 
-def admin(mb: Mbongo, method: str, path: str, body: Any = None) -> Any:
-    res = httpx.request(
-        method, mb.url + path, json=body, headers={"Authorization": f"Bearer {os.environ['MBONGO_ADMIN_TOKEN']}"}
-    )
-    assert res.is_success, f"{method} {path}: {res.status_code} {res.text}"
-    return res.json() if res.content else None
-
-
 @dataclass
 class Client:
     pawapay: Pawapay
@@ -83,15 +73,12 @@ def make(mbongo: Mbongo, callbacks: Callbacks) -> Iterator[Any]:
     made: list[Pawapay] = []
 
     def make(signed_callbacks: bool = True) -> Client:
-        account = admin(
-            mbongo,
-            "POST",
-            "/_mbongo/pawapay/accounts",
-            {"name": "Acme Shop", "callbackUrl": callbacks.url, "signedCallbacks": signed_callbacks},
+        account = mbongo.pawapay.create_account(
+            "Acme Shop", callback_url=callbacks.url, signed_callbacks=signed_callbacks
         )
-        p = Pawapay("mock", base_url=mbongo.url, api_token=account["token"], callback_url=callbacks.url, timeout=3.0)
+        p = Pawapay("mock", base_url=mbongo.url, api_token=account.token, callback_url=callbacks.url, timeout=3.0)
         made.append(p)
-        return Client(p, account["id"])
+        return Client(p, account.id)
 
     yield make
     for p in made:
@@ -129,7 +116,7 @@ def test_waits_for_the_payer_then_completes_once_mbongo_approves_for_them(make: 
     id = c.pawapay.deposit(1500, phone)
     assert c.pawapay.get_deposit(id).status == "PROCESSING"
 
-    admin(mbongo, "POST", f"/_mbongo/pawapay/{c.account_id}/deposits/{id}/approve")
+    mbongo.pawapay.approve(c.account_id, id)
     d = c.pawapay.wait_for_deposit(id, **FAST)
     assert (d.status, d.amount) == ("COMPLETED", "1500.00")
 
