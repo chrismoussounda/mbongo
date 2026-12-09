@@ -42,7 +42,8 @@ func (k kind) ref(id string) *ref { return &ref{k.idKey, id} }
 // maxBulk is the most payouts one bulk call takes: pawaPay says more than 20 may be refused.
 const maxBulk = 20
 
-var messagePattern = regexp.MustCompile(`^[a-zA-Z0-9 ]+$`)
+// providerPattern is the shape of a pawaPay provider code; one Mbongo doesn't run is another country's.
+var providerPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 // The sandbox's payout test numbers, the same prefixes as its deposit ones.
 var payoutOutcomes = map[string]string{
@@ -176,10 +177,7 @@ func shape(raw []byte, k kind) (outflowRequest, *ref, *refusal) {
 		return in, id, badRequest("INVALID_PARAMETER", "Customer message length should not be less than 4")
 	case in.CustomerMessage != nil && utf8.RuneCountInString(*in.CustomerMessage) > 22:
 		return in, id, badRequest("INVALID_PARAMETER", "Customer message length should not be more than 22")
-	case in.CustomerMessage != nil && !messagePattern.MatchString(*in.CustomerMessage):
-		return in, id, invalidParam("customerMessage")
-	}
-	if _, ok := providerByCode(in.Recipient.AccountDetails.Provider); !ok {
+	case !providerPattern.MatchString(in.Recipient.AccountDetails.Provider):
 		return in, id, invalidParam("provider")
 	}
 	return in, id, nil
@@ -210,12 +208,16 @@ func (s *Service) initiateOutflow(ctx context.Context, raw []byte, a Account, k 
 		d, prov, problem, err = s.refundable(ctx, a, in)
 		p.DepositID, p.Phone, p.Provider = d.ID, d.Phone, d.Provider
 	} else {
-		prov, _ = providerByCode(in.Recipient.AccountDetails.Provider)
-		p.Phone, p.Provider = in.Recipient.AccountDetails.PhoneNumber, prov.code
+		p.Phone, p.Provider = in.Recipient.AccountDetails.PhoneNumber, in.Recipient.AccountDetails.Provider
 		if in.CustomerMessage != nil {
 			p.CustomerMessage = *in.CustomerMessage
 		}
-		problem = checkRecipient(in.Currency, p.Phone, prov)
+		var known bool
+		if prov, known = providerByCode(p.Provider); known {
+			problem = checkRecipient(in.Currency, p.Phone, prov)
+		} else {
+			problem = invalidPhone(p.Phone, p.Provider)
+		}
 	}
 	if err != nil {
 		return 0, answer{}, err
@@ -265,14 +267,23 @@ func (s *Service) initiateOutflow(ctx context.Context, raw []byte, a Account, k 
 
 func (r *refusal) Error() string { return r.code }
 
+func invalidPhone(phone, providerCode string) *refusal {
+	return refused("INVALID_PHONE_NUMBER", "The phone number '"+phone+"' seems to be invalid for the provider '"+providerCode+"'.")
+}
+
 func checkRecipient(cur, phone string, prov provider) *refusal {
-	badPhone := refused("INVALID_PHONE_NUMBER", "The phone number '"+phone+"' seems to be invalid for the provider '"+prov.code+"'.")
 	switch {
 	case cur != currency:
 		return refused("INVALID_CURRENCY", "The currency '"+cur+"' is not supported with provider '"+prov.code+
 			"'. Please consult API docs for supported currencies.")
-	case !digits.MatchString(phone), !strings.HasPrefix(phone, "242"), len(phone) != 12:
-		return badPhone
+	case !digits.MatchString(phone):
+		return refused("INVALID_PAYER_FORMAT", "Only numbers are accepted. No whitespaces, separators or prefixes like + or 0 are allowed")
+	case !strings.HasPrefix(phone, "242"):
+		return invalidPhone(phone, prov.code)
+	case len(phone) < 12:
+		return refused("INVALID_PAYER_FORMAT", "The MSISDN is too short for the identified country COG")
+	case len(phone) > 12:
+		return refused("INVALID_PAYER_FORMAT", "The MSISDN is too long for the identified country COG")
 	}
 	return nil
 }

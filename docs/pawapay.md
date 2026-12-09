@@ -78,8 +78,9 @@ deposit's id and, on a new deposit, `status: "REJECTED"` (sandbox; the docs' tab
 A payout is `{payoutId, recipient: {type: "MMO", accountDetails: {phoneNumber, provider}}, amount,
 currency, clientReferenceId?, customerMessage?, metadata?}` (docs). Its checks run in the deposits' order
 (assumed): body shape (400: `INVALID_INPUT`, `UNSUPPORTED_PARAMETER`, `MISSING_PARAMETER`,
-`INVALID_PARAMETER`; `customerMessage` 4 to 22 letters, digits or spaces, docs), the duplicate check, then
-200 `REJECTED`: `INVALID_CURRENCY`, `INVALID_PHONE_NUMBER` (not a 12-digit `242…` number), `INVALID_AMOUNT`,
+`INVALID_PARAMETER`; `customerMessage` 4 to 22 characters, punctuation taken, sandbox), the duplicate check, then
+200 `REJECTED`: `INVALID_PHONE_NUMBER` for a provider of another country such as `MTN_MOMO_ZMB` (sandbox),
+`INVALID_CURRENCY`, `INVALID_PAYER_FORMAT` and `INVALID_PHONE_NUMBER` as for deposits (too short: sandbox), `INVALID_AMOUNT`,
 `AMOUNT_OUT_OF_BOUNDS` (the deposit limits, assumed), `DUPLICATE_METADATA_FIELD`, then
 `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet at that provider holds less than the amount (docs). A bulk
 call of more than 20 payouts is refused whole with 400 `INVALID_PARAMETER` (assumed: the docs advise 20 at

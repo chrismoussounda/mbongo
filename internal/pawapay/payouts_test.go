@@ -190,21 +190,30 @@ func TestPayoutChecks(t *testing.T) {
 		{"no recipient", with(func(b map[string]any) { delete(b, "recipient") }), 400, "MISSING_PARAMETER"},
 		{"payer is a deposit field", with(func(b map[string]any) { b["payer"] = b["recipient"] }), 400, "UNSUPPORTED_PARAMETER"},
 		{"short id", with(func(b map[string]any) { b["payoutId"] = "abc" }), 400, "INVALID_PARAMETER"},
-		{"message with punctuation", with(func(b map[string]any) { b["customerMessage"] = "Thanks!" }), 400, "INVALID_PARAMETER"},
-		{"unknown provider", with(func(b map[string]any) {
-			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_ZMB"}}
+		{"short message", with(func(b map[string]any) { b["customerMessage"] = "Hi!" }), 400, "INVALID_PARAMETER"},
+		{"not a provider code", with(func(b map[string]any) {
+			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "mtn"}}
 		}), 400, "INVALID_PARAMETER"},
+		{"another country's provider", with(func(b map[string]any) {
+			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_ZMB"}}
+		}), 200, "INVALID_PHONE_NUMBER"},
 		{"decimals", with(func(b map[string]any) { b["amount"] = "10.5" }), 200, "INVALID_AMOUNT"},
 		{"too much", with(func(b map[string]any) { b["amount"] = "1000001" }), 200, "AMOUNT_OUT_OF_BOUNDS"},
 		{"dollars", with(func(b map[string]any) { b["currency"] = "USD" }), 200, "INVALID_CURRENCY"},
 		{"short phone", with(func(b map[string]any) {
 			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "24206345", "provider": "MTN_MOMO_COG"}}
+		}), 200, "INVALID_PAYER_FORMAT"},
+		{"other country's number", with(func(b map[string]any) {
+			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "260963456789", "provider": "MTN_MOMO_COG"}}
 		}), 200, "INVALID_PHONE_NUMBER"},
 	} {
 		status, out := e.send("/v2/payouts", c.body)
 		if status != c.status || out["status"] != "REJECTED" || failure(out) != c.code || (out["payoutId"] == nil) != (c.code == "INVALID_INPUT") {
 			t.Errorf("%s: %d %v, want %d %s", c.name, status, out, c.status, c.code)
 		}
+	}
+	if _, out := e.send("/v2/payouts", with(func(b map[string]any) { b["customerMessage"] = "Thanks!" })); out["status"] != "ACCEPTED" {
+		t.Fatalf("message with punctuation %v", out)
 	}
 }
 
