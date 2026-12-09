@@ -348,7 +348,17 @@ const mtn = new Mtn({ mode: "mock", baseUrl: mb.url, collection: keys, disbursem
 await mtn.disbursement.refund({ amount: 1500, referenceIdToRefund: referenceId, externalId: "refund-1" });
 ```
 
-Faults make Mbongo fail the way MTN and Airtel do, so you can test your retries:
+For pawaPay, an account; its wallet starts empty too:
+
+```ts
+const account = await mb.pawapay.createAccount({ name: "Acme", callbackUrl: "http://localhost:3000/pawapay/callback" });
+await mb.pawapay.fund(account.id, "MTN_MOMO_COG", 100_000);
+const pawapay = new Pawapay({ mode: "mock", baseUrl: mb.url, apiToken: account.token });
+const { depositId } = await pawapay.deposit({ amount: 1500, phone: "061234567" });
+await mb.pawapay.approve(account.id, depositId);   // or mb.pawapay.refuse(...)
+```
+
+Faults make Mbongo fail the way MTN, Airtel and pawaPay do, so you can test your retries:
 
 ```ts
 // The next request to pay is made, but its answer is lost: requestToPay throws MtnNoAnswerError.
