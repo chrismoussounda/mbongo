@@ -202,7 +202,7 @@ func (s *Service) SetSignedCallbacks(ctx context.Context, id string, on bool) er
 	return s.update(ctx, id, "signed_callbacks", on)
 }
 
-// Numbers are the phones the account's deposits, payouts and refunds went to, with their operator.
+// Numbers takes the phones from deposits, payouts and refunds alike.
 func (s *Service) Numbers(ctx context.Context, accountID string) ([]Number, error) {
 	rows, err := s.store.db.QueryContext(ctx, `SELECT provider, phone FROM pawapay_deposits WHERE account_id = ?
 		UNION SELECT provider, phone FROM pawapay_payouts WHERE account_id = ? ORDER BY 1, 2`, accountID, accountID)
@@ -241,7 +241,6 @@ func (s *Service) Balances(ctx context.Context, id string) ([]bank.Account, erro
 	return list, nil
 }
 
-// ProviderCode is the code pawaPay gives the operator's wallets in Congo.
 func ProviderCode(op bank.Operator) string {
 	for _, p := range providers {
 		if p.operator == op {
