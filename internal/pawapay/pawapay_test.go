@@ -688,3 +688,20 @@ func TestTokenUseIsKeptToTheHour(t *testing.T) {
 		t.Errorf("after the hour %v", used())
 	}
 }
+
+func TestAccountsFromBeforeLastUseStartFromMbongosClock(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.books.DB().ExecContext(e.ctx, "UPDATE pawapay_accounts SET last_used_at = 0"); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(40 * 24 * time.Hour)
+	svc, err := pawapay.New(e.ctx, e.books, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func(context.Context, string, http.Header, []byte) (int, error) { return http.StatusOK, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := svc.Account(e.ctx, e.account.ID)
+	if err != nil || !a.LastUsed.Equal(e.clock.Now()) {
+		t.Fatalf("last used %v, want %v (%v)", a.LastUsed, e.clock.Now(), err)
+	}
+}

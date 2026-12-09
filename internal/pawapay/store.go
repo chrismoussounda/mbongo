@@ -81,10 +81,8 @@ CREATE INDEX pawapay_payouts_deposit ON pawapay_payouts (account_id, deposit_id)
 CREATE UNIQUE INDEX pawapay_payouts_transaction ON pawapay_payouts (transaction_id) WHERE transaction_id IS NOT NULL;
 `
 
-// lastUsedSchema starts the accounts there before it from now, so none is idle at once.
 const lastUsedSchema = `
 ALTER TABLE pawapay_accounts ADD COLUMN last_used_at INTEGER NOT NULL DEFAULT 0;
-UPDATE pawapay_accounts SET last_used_at = CAST(strftime('%s', 'now') AS INTEGER);
 `
 
 var (
@@ -99,6 +97,11 @@ type store struct {
 
 func newStore(ctx context.Context, books *bank.Bank) (*store, error) {
 	if err := migrate.Run(ctx, books.DB(), "pawapay", []string{schema, payoutsSchema, lastUsedSchema}); err != nil {
+		return nil, err
+	}
+	// Accounts from before last_used_at start from now on Mbongo's clock, not SQLite's, so none is idle at once.
+	if _, err := books.DB().ExecContext(ctx, "UPDATE pawapay_accounts SET last_used_at = ? WHERE last_used_at = 0",
+		books.Clock().Now().Unix()); err != nil {
 		return nil, err
 	}
 	return &store{db: books.DB(), books: books}, nil
