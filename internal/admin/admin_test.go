@@ -21,6 +21,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/clock"
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
@@ -28,10 +29,11 @@ import (
 const adminToken = "letmein"
 
 type env struct {
-	t      *testing.T
-	server *httptest.Server
-	books  *bank.Bank
-	phones *phone.Service
+	t       *testing.T
+	server  *httptest.Server
+	books   *bank.Bank
+	phones  *phone.Service
+	pawapay *pawapay.Service
 }
 
 func setup(t *testing.T, token string, owners ...admin.Owners) *env {
@@ -58,11 +60,17 @@ func setup(t *testing.T, token string, owners ...admin.Owners) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pp, err := pawapay.New(ctx, books, logger, func(context.Context, string, http.Header, []byte) (int, error) { return 200, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.WithFaults(rules).WithReport(journal)
 	a.WithFaults(rules).WithReport(journal)
+	pp.WithFaults(rules).WithReport(journal)
 	mux := http.NewServeMux()
 	m.Routes(mux)
 	a.Routes(mux)
+	pp.Routes(mux)
 	phones, err := phone.New(ctx, books, map[bank.Operator]phone.Operator{bank.MTN: m, bank.Airtel: a}, logger)
 	if err != nil {
 		t.Fatal(err)
@@ -71,9 +79,9 @@ func setup(t *testing.T, token string, owners ...admin.Owners) *env {
 	if len(owners) > 0 {
 		o = owners[0]
 	}
-	admin.Routes(mux, token, o, books, m, a, rules, phones, journal, logger)
-	e := &env{t: t, server: httptest.NewServer(mux), books: books, phones: phones}
-	t.Cleanup(func() { e.server.Close(); m.Wait(); a.Wait(); _ = books.Close() })
+	admin.Routes(mux, token, o, books, m, a, pp, rules, phones, journal, logger)
+	e := &env{t: t, server: httptest.NewServer(mux), books: books, phones: phones, pawapay: pp}
+	t.Cleanup(func() { e.server.Close(); m.Wait(); a.Wait(); pp.Wait(); _ = books.Close() })
 	return e
 }
 

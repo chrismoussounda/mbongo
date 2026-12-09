@@ -30,7 +30,7 @@ func (h *handler) addRule(w http.ResponseWriter, r *http.Request, c caller) {
 		unauthorized(w)
 		return
 	case in.Client != "" && !h.exists(r, in.Operator, in.Client):
-		h.refuse(w, "unknown client: an MTN API user or an Airtel client id")
+		h.refuse(w, unknownClient)
 		return
 	}
 	rule := faults.Rule{Operator: in.Operator, Client: in.Client, Operation: in.Operation, Phone: in.Phone,
@@ -50,6 +50,8 @@ func (h *handler) addRule(w http.ResponseWriter, r *http.Request, c caller) {
 	reply(w, http.StatusCreated, rule)
 }
 
+const unknownClient = "unknown client: an MTN API user, an Airtel client id or a pawaPay account id"
+
 func (h *handler) exists(r *http.Request, operator, client string) bool {
 	switch operator {
 	case "mtn":
@@ -57,6 +59,12 @@ func (h *handler) exists(r *http.Request, operator, client string) bool {
 		return err == nil
 	case "airtel":
 		_, err := h.airtel.App(r.Context(), client)
+		return err == nil
+	case "pawapay":
+		if h.pawapay == nil {
+			return false
+		}
+		_, err := h.pawapay.Account(r.Context(), client)
 		return err == nil
 	}
 	return false

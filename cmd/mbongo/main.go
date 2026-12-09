@@ -114,8 +114,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	jobs := []janitor.Job{func(ctx context.Context) error { _, err := books.ExpireDue(ctx); return err },
 		momo.PurgeTokens, airtelMoney.PurgeTokens, journal.Prune, phones.PruneLinks}
 	routes := []func(*http.ServeMux){momo.Routes, airtelMoney.Routes, pawa.Routes, func(mux *http.ServeMux) {
-		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, books, momo, airtelMoney, rules, phones, journal, logger)
-		admin.PawapayRoutes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, pawa, logger)
+		admin.Routes(mux, getenv("MBONGO_ADMIN_TOKEN"), owners, books, momo, airtelMoney, pawa, rules, phones, journal, logger)
 	}, func(mux *http.ServeMux) {
 		phones.Routes(ctx, mux)
 	}, func(mux *http.ServeMux) {
