@@ -371,12 +371,40 @@ func TestOperatorKeepsTheFeeOfACollection(t *testing.T) {
 	for _, bad := range []bank.Request{
 		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r2", Fee: 11},
 		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r3", Fee: -1},
-		{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r4", Fee: 1},
+		{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r4", Fee: -1},
 	} {
 		if _, err := f.bank.Request(f.ctx, bad); !errors.Is(err, bank.ErrInvalid) {
 			t.Errorf("fee %d on %s: %v", bad.Fee, bad.Kind, err)
 		}
 	}
+}
+
+func TestOperatorKeepsTheFeeOfAPayoutOnTopOfIt(t *testing.T) {
+	f := setup(t)
+	c := f.customer("242061234567", 0)
+	m := f.merchant("acme", 1_010)
+	payout := func(ref string) bank.Transaction {
+		tx, err := f.bank.Request(f.ctx, bank.Request{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme",
+			Phone: "242061234567", Amount: 1_000, Currency: "XAF", PartnerRef: ref, Fee: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.bank.Approve(f.ctx, tx.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := payout("ref-1"); got.Status != bank.Successful || f.balance(c) != 1_000 || f.balance(m) != 0 {
+		t.Fatalf("%s: customer %d, merchant %d", got.Status, f.balance(c), f.balance(m))
+	}
+	if _, err := f.bank.Fund(f.ctx, m.ID, 1_009); err != nil {
+		t.Fatal(err)
+	}
+	if got := payout("ref-2"); got.Status != bank.Failed || got.Reason != bank.ReasonNotEnoughFunds || f.balance(m) != 1_009 {
+		t.Fatalf("%s %s: merchant %d", got.Status, got.Reason, f.balance(m))
+	}
+	f.check()
 }
 
 func TestTransferInTheCallersTransaction(t *testing.T) {

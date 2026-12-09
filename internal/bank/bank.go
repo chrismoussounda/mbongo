@@ -103,7 +103,8 @@ type Request struct {
 	ExternalID string
 	// Zero means five minutes.
 	Window time.Duration
-	// Fee is what the operator keeps of an approved collection; the merchant gets the rest.
+	// Fee is what the operator keeps of an approved transaction: out of what a collection brings the
+	// merchant, or on top of what a payout costs them.
 	Fee int64
 }
 
@@ -458,7 +459,7 @@ func (b *Bank) Request(ctx context.Context, r Request) (Transaction, error) {
 // record of the request is saved with it or not at all.
 func (b *Bank) RequestWith(ctx context.Context, r Request, also func(*sql.Tx, Transaction) error) (Transaction, error) {
 	if r.Amount <= 0 || r.PartnerRef == "" || (r.Kind != Collection && r.Kind != Payout) ||
-		r.Fee < 0 || r.Fee > r.Amount || (r.Fee > 0 && r.Kind != Collection) {
+		r.Fee < 0 || (r.Fee > r.Amount && r.Kind == Collection) {
 		return Transaction{}, ErrInvalid
 	}
 	if !money.Known(r.Currency) {
@@ -525,18 +526,21 @@ func (b *Bank) Approve(ctx context.Context, id string) (Transaction, error) {
 		if t.Kind == Payout {
 			from, to = to, from
 		}
-		var available int64
+		var available, fee int64
 		if err := tx.QueryRowContext(ctx, "SELECT balance FROM accounts WHERE id = ?", from).Scan(&available); err != nil {
 			return err
 		}
-		if available < t.Amount {
+		if err := tx.QueryRowContext(ctx, "SELECT fee FROM transactions WHERE id = ?", t.ID).Scan(&fee); err != nil {
+			return err
+		}
+		need := t.Amount
+		if t.Kind == Payout {
+			need += fee
+		}
+		if available < need {
 			return b.decide(ctx, tx, &t, Failed, ReasonNotEnoughFunds)
 		}
 		if err := b.move(ctx, tx, t.ID, from, to, t.Amount); err != nil {
-			return err
-		}
-		var fee int64
-		if err := tx.QueryRowContext(ctx, "SELECT fee FROM transactions WHERE id = ?", t.ID).Scan(&fee); err != nil {
 			return err
 		}
 		if fee > 0 {
