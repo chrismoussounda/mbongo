@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mbongo"
-version = "0.1.0"
+version = "0.2.0"
 description = "MTN MoMo, Airtel Money Congo and pawaPay clients that run the same code against the Mbongo mock, the operators' sandboxes and production"
 readme = "README.md"
 license = "MIT"
