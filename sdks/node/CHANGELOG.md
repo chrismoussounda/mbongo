@@ -6,8 +6,11 @@ server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/ma
 ## Unreleased
 
 - `Pawapay` for pawaPay's merchant API v2: deposits (`deposit`, `getDeposit`, `waitForDeposit`,
-  `resendDepositCallback`), `predictProvider`, `activeConf`, signed callback checks (`verifyCallback`) and
-  `parsePawapayCallback`. Mock (Mbongo), sandbox and live.
+  `resendDepositCallback`), payouts (`payout`, bulk `payouts`, `getPayout`, `waitForPayout`,
+  `resendPayoutCallback`, `failEnqueuedPayout`), refunds (`refund`, `getRefund`, `waitForRefund`,
+  `resendRefundCallback`, `failEnqueuedRefund`), `walletBalances`, `predictProvider`, `activeConf`, signed callback
+  checks (`verifyCallback`), `parsePawapayCallback`, `parsePawapayPayoutCallback` and `parsePawapayRefundCallback`.
+  Mock (Mbongo), sandbox and live.
 - `mbongo/testing`: `mb.pawapay` makes, changes and funds accounts and answers deposits for the payer; fault rules
   and the report take `operator: "pawapay"`.
 - MTN: `waitFor` keeps asking through lost, 5xx, 408, 429 and unreadable answers instead of throwing on the first

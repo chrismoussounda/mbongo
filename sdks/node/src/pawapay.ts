@@ -74,6 +74,87 @@ export interface PawapayDepositInput {
   preAuthorisationCode?: string;
 }
 
+/**
+ * COMPLETED and FAILED are final. ACCEPTED, ENQUEUED, PROCESSING and IN_RECONCILIATION are not: ask again later.
+ * ENQUEUED waits for the operator to open again; {@link Pawapay.failEnqueuedPayout} can end it. NOT_FOUND: pawaPay
+ * has none with this id, so it was never made; send it again with the same id.
+ */
+export type PawapayPayoutStatusValue =
+  | "ACCEPTED" | "ENQUEUED" | "PROCESSING" | "IN_RECONCILIATION" | "COMPLETED" | "FAILED" | "NOT_FOUND" | (string & {});
+
+export interface PawapayAccount {
+  type: string;
+  accountDetails: { phoneNumber: string; provider: PawapayProvider };
+}
+
+export interface PawapayPayout {
+  payoutId: string;
+  status: PawapayPayoutStatusValue;
+  amount?: string;
+  currency?: string;
+  country?: string;
+  recipient?: PawapayAccount;
+  customerMessage?: string;
+  clientReferenceId?: string;
+  providerTransactionId?: string;
+  created?: string;
+  /** Only when FAILED: RECIPIENT_NOT_FOUND, PAWAPAY_WALLET_OUT_OF_FUNDS, MANUALLY_CANCELLED... */
+  failureReason?: PawapayFailureReason;
+  metadata?: Record<string, unknown>;
+}
+
+/** A refund is paid to the deposit's payer, who is its `recipient`. */
+export interface PawapayRefund extends Omit<PawapayPayout, "payoutId"> {
+  refundId: string;
+}
+
+export interface PawapayPayoutInput {
+  amount: number | string;
+  /** The recipient's number, with the country code: 242061234567. A Congo number without it gets 242 in front. */
+  phone: string;
+  /** Guessed from a Congo number when not given: 06 is MTN_MOMO_COG, 04 and 05 are AIRTEL_COG. */
+  provider?: PawapayProvider;
+  currency?: string;
+  /** Give the same one to retry a call whose answer was lost; a new UUID v4 otherwise. Save it first. */
+  payoutId?: string;
+  clientReferenceId?: string;
+  /** Shown to the recipient: 4 to 22 letters, digits and spaces. */
+  customerMessage?: string;
+  metadata?: Array<Record<string, string | boolean>>;
+}
+
+export interface PawapayRefundInput {
+  depositId: string;
+  /** All of it or a part; refunds of one deposit may not add up to more than it. */
+  amount: number | string;
+  currency?: string;
+  /** Give the same one to retry a call whose answer was lost; a new UUID v4 otherwise. Save it first. */
+  refundId?: string;
+  clientReferenceId?: string;
+  metadata?: Array<Record<string, string | boolean>>;
+}
+
+export interface PawapayBulkResult {
+  payoutId: string;
+  /** Empty when pawaPay gave none, as for an UNKNOWN_ERROR. */
+  status: "ACCEPTED" | "REJECTED" | "DUPLICATE_IGNORED" | (string & {});
+  created?: string;
+  failureReason?: PawapayFailureReason;
+  /**
+   * True when this payout may exist: pawaPay gave no status or failed with UNKNOWN_ERROR. Ask its status, or send
+   * it again with the same payoutId; never a new one.
+   */
+  outcomeUnknown: boolean;
+}
+
+/** `provider` is empty for a country-wide wallet. */
+export interface PawapayWalletBalance {
+  country: string;
+  balance: string;
+  currency: string;
+  provider?: string;
+}
+
 export interface PawapayWaitOptions {
   /** 5 minutes by default. */
   timeoutMs?: number;
@@ -114,9 +195,24 @@ export interface PawapayCallbackRequest {
   headers: Headers | Record<string, string | string[] | undefined>;
   /** The body exactly as received: its digest is checked on these bytes. */
   rawBody: string | Uint8Array;
+  /**
+   * The URL this callback was sent to, when it is not the client's callbackUrl: payout and refund callbacks have
+   * their own URLs in pawaPay's dashboard. The signature covers its host and path.
+   */
+  callbackUrl?: string;
 }
 
 const FINAL = new Set(["COMPLETED", "FAILED"]);
+
+interface Kind {
+  path: string;
+  idKey: string;
+  label: string;
+}
+
+const DEPOSIT: Kind = { path: "deposits", idKey: "depositId", label: "deposit" };
+const PAYOUT: Kind = { path: "payouts", idKey: "payoutId", label: "payout" };
+const REFUND: Kind = { path: "refunds", idKey: "refundId", label: "refund" };
 const KEYS_TTL_MS = 60 * 60_000;
 const KEYS_REFETCH_MS = 60_000;
 const SKEW_S = 5;
@@ -157,8 +253,9 @@ function amountOf(v: number | string): string {
 }
 
 /**
- * pawaPay (merchant API v2), deposits from mobile money wallets. The same code runs against pawaPay's sandbox
- * (`sandbox`), production (`live`) and Mbongo's mock (`mock`, your Mbongo URL): only the options change.
+ * pawaPay (merchant API v2): deposits from mobile money wallets, payouts to them and refunds of deposits. The
+ * same code runs against pawaPay's sandbox (`sandbox`), production (`live`) and Mbongo's mock (`mock`, your
+ * Mbongo URL): only the options change.
  */
 export class Pawapay {
   readonly mode: Mode;
@@ -208,45 +305,184 @@ export class Pawapay {
     if (input.metadata !== undefined) body["metadata"] = input.metadata;
     if (input.preAuthorisationCode !== undefined) body["preAuthorisationCode"] = input.preAuthorisationCode;
 
-    let a: Answer;
-    try {
-      a = await this.raw("POST", "/v2/deposits", body);
-    } catch (err) {
-      throw new PawapayNoAnswerError(depositId, err);
-    }
-    const status = field(a.body, "status");
-    if (a.status === 200 && status === "ACCEPTED") {
-      const created = str(field(a.body, "created"));
-      return created ? { depositId, created } : { depositId };
-    }
-    if (a.status === 200 && status === "DUPLICATE_IGNORED") throw new PawapayDuplicateError(a, "deposit");
-    throw new PawapayError(a, "deposit");
+    const created = await this.initiate(DEPOSIT, depositId, body);
+    return created ? { depositId, created } : { depositId };
   }
 
   /** The deposit as pawaPay has it. A depositId pawaPay never got comes back with status NOT_FOUND. */
-  async getDeposit(depositId: string): Promise<PawapayDeposit> {
-    const a = await this.raw("GET", `/v2/deposits/${encodeURIComponent(depositId)}`);
-    const found = field(a.body, "status");
-    if (a.status === 200 && found === "NOT_FOUND") return { depositId, status: "NOT_FOUND" };
-    const data = field(a.body, "data");
-    if (a.status !== 200 || found !== "FOUND" || typeof field(data, "status") !== "string") {
-      throw new PawapayError(a, "deposit status");
-    }
-    return { ...(data as Omit<PawapayDeposit, "depositId">), depositId: str(field(data, "depositId")) ?? depositId };
+  getDeposit(depositId: string): Promise<PawapayDeposit> {
+    return this.find<PawapayDeposit>(DEPOSIT, depositId);
   }
 
   /**
    * Asks the status until COMPLETED or FAILED, or the time is up (then the last status). A lost answer, a
    * 5xx or a 429 says nothing about the deposit: it asks again rather than throw.
    */
-  async waitForDeposit(depositId: string, opts: PawapayWaitOptions = {}): Promise<PawapayDeposit> {
+  waitForDeposit(depositId: string, opts: PawapayWaitOptions = {}): Promise<PawapayDeposit> {
+    return this.waitFor(() => this.getDeposit(depositId), opts);
+  }
+
+  /** Asks pawaPay to send the callback of a final deposit again (one made in the last 90 days). */
+  resendDepositCallback(depositId: string): Promise<void> {
+    return this.act(DEPOSIT, "resend-callback", depositId, "resend callback");
+  }
+
+  /**
+   * Sends money from your pawaPay wallet to a mobile money account. pawaPay sets the amount aside at once and
+   * takes its fee on completion. Resolves once ACCEPTED, not once paid: follow it with {@link getPayout},
+   * {@link waitForPayout} or your callback. Errors as for {@link deposit}: a REJECTED payout throws
+   * {@link PawapayError}, a reused payoutId {@link PawapayDuplicateError}; on {@link PawapayNoAnswerError} or
+   * `outcomeUnknown`, ask its status or send it again with the same payoutId.
+   */
+  async payout(input: PawapayPayoutInput): Promise<{ payoutId: string; created?: string }> {
+    const payoutId = input.payoutId ?? randomUUID();
+    const created = await this.initiate(PAYOUT, payoutId, this.payoutBody(input, payoutId));
+    return created ? { payoutId, created } : { payoutId };
+  }
+
+  /**
+   * Sends several payouts in one call. pawaPay answers each on its own, in the same order: one REJECTED does not
+   * stop the others, so read every result. Throws only when the call as a whole fails. A result whose
+   * `outcomeUnknown` is true may have been paid: ask its status, or send it again with the same payoutId.
+   */
+  async payouts(inputs: PawapayPayoutInput[]): Promise<PawapayBulkResult[]> {
+    if (inputs.length === 0) throw new Error("payouts needs at least one payout");
+    const bodies = inputs.map((input) => this.payoutBody(input, input.payoutId ?? randomUUID()));
+    const ids = bodies.map((b) => b["payoutId"] as string);
+    let a: Answer;
+    try {
+      a = await this.raw("POST", "/v2/payouts/bulk", bodies);
+    } catch (err) {
+      throw new PawapayNoAnswerError(ids, err);
+    }
+    if (a.status !== 200 || !Array.isArray(a.body)) throw new PawapayError(a, "bulk payout", ids);
+    return (a.body as unknown[]).map((r, i) => {
+      const status = str(field(r, "status"));
+      const code = str(field(field(r, "failureReason"), "failureCode"));
+      return {
+        ...(r as Omit<PawapayBulkResult, "payoutId" | "status" | "outcomeUnknown">),
+        payoutId: str(field(r, "payoutId")) ?? ids[i] ?? "",
+        status: status ?? "",
+        outcomeUnknown: status === undefined || code === "UNKNOWN_ERROR",
+      };
+    });
+  }
+
+  /** A payoutId pawaPay never got comes back with status NOT_FOUND. */
+  getPayout(payoutId: string): Promise<PawapayPayout> {
+    return this.find<PawapayPayout>(PAYOUT, payoutId);
+  }
+
+  /** As {@link waitForDeposit}, for a payout. ENQUEUED is not final: it may wait long past the timeout. */
+  waitForPayout(payoutId: string, opts: PawapayWaitOptions = {}): Promise<PawapayPayout> {
+    return this.waitFor(() => this.getPayout(payoutId), opts);
+  }
+
+  resendPayoutCallback(payoutId: string): Promise<void> {
+    return this.act(PAYOUT, "resend-callback", payoutId, "resend callback");
+  }
+
+  /** Ends an ENQUEUED payout as FAILED (MANUALLY_CANCELLED); the money set aside comes back to the wallet. */
+  failEnqueuedPayout(payoutId: string): Promise<void> {
+    return this.act(PAYOUT, "fail-enqueued", payoutId, "fail enqueued");
+  }
+
+  /**
+   * Pays a COMPLETED deposit back to its payer, in whole or in part. Answers and errors as {@link payout}.
+   */
+  async refund(input: PawapayRefundInput): Promise<{ refundId: string; created?: string }> {
+    const refundId = input.refundId ?? randomUUID();
+    const body: Record<string, unknown> = {
+      refundId,
+      depositId: input.depositId,
+      amount: amountOf(input.amount),
+      currency: input.currency ?? this.currency,
+    };
+    if (input.clientReferenceId !== undefined) body["clientReferenceId"] = input.clientReferenceId;
+    if (input.metadata !== undefined) body["metadata"] = input.metadata;
+    const created = await this.initiate(REFUND, refundId, body);
+    return created ? { refundId, created } : { refundId };
+  }
+
+  /** A refundId pawaPay never got comes back with status NOT_FOUND. */
+  getRefund(refundId: string): Promise<PawapayRefund> {
+    return this.find<PawapayRefund>(REFUND, refundId);
+  }
+
+  waitForRefund(refundId: string, opts: PawapayWaitOptions = {}): Promise<PawapayRefund> {
+    return this.waitFor(() => this.getRefund(refundId), opts);
+  }
+
+  resendRefundCallback(refundId: string): Promise<void> {
+    return this.act(REFUND, "resend-callback", refundId, "resend callback");
+  }
+
+  failEnqueuedRefund(refundId: string): Promise<void> {
+    return this.act(REFUND, "fail-enqueued", refundId, "fail enqueued");
+  }
+
+  /** Less the payouts and refunds still running, which pawaPay sets aside when it accepts them. */
+  async walletBalances(filter: { country?: string } = {}): Promise<PawapayWalletBalance[]> {
+    const qs = filter.country ? `?${new URLSearchParams({ country: filter.country }).toString()}` : "";
+    const a = await this.raw("GET", `/v2/wallet-balances${qs}`);
+    const balances = field(a.body, "balances");
+    if (a.status !== 200 || !Array.isArray(balances)) throw new PawapayError(a, "wallet balances");
+    return balances as PawapayWalletBalance[];
+  }
+
+  private payoutBody(input: PawapayPayoutInput, payoutId: string): Record<string, unknown> {
+    const phoneNumber = pawapayNumber(input.phone);
+    const provider = input.provider ?? congoProvider(phoneNumber);
+    if (!provider) throw new Error(`no provider given, and ${phoneNumber} is not an MTN or Airtel Congo number`);
+    const body: Record<string, unknown> = {
+      payoutId,
+      amount: amountOf(input.amount),
+      currency: input.currency ?? this.currency,
+      recipient: { type: "MMO", accountDetails: { phoneNumber, provider } },
+    };
+    if (input.clientReferenceId !== undefined) body["clientReferenceId"] = input.clientReferenceId;
+    if (input.customerMessage !== undefined) body["customerMessage"] = input.customerMessage;
+    if (input.metadata !== undefined) body["metadata"] = input.metadata;
+    return body;
+  }
+
+  private async initiate(kind: Kind, id: string, body: unknown): Promise<string | undefined> {
+    let a: Answer;
+    try {
+      a = await this.raw("POST", `/v2/${kind.path}`, body);
+    } catch (err) {
+      throw new PawapayNoAnswerError(id, err);
+    }
+    const status = field(a.body, "status");
+    if (a.status === 200 && status === "ACCEPTED") return str(field(a.body, "created"));
+    if (a.status === 200 && status === "DUPLICATE_IGNORED") throw new PawapayDuplicateError(a, kind.label, id);
+    throw new PawapayError(a, kind.label, id);
+  }
+
+  private async find<T>(kind: Kind, id: string): Promise<T> {
+    const a = await this.raw("GET", `/v2/${kind.path}/${encodeURIComponent(id)}`);
+    const found = field(a.body, "status");
+    if (a.status === 200 && found === "NOT_FOUND") return { [kind.idKey]: id, status: "NOT_FOUND" } as T;
+    const data = field(a.body, "data");
+    if (a.status !== 200 || found !== "FOUND" || typeof field(data, "status") !== "string") {
+      throw new PawapayError(a, `${kind.label} status`);
+    }
+    return { ...(data as object), [kind.idKey]: str(field(data, kind.idKey)) ?? id } as T;
+  }
+
+  private async act(kind: Kind, action: string, id: string, what: string): Promise<void> {
+    const a = await this.raw("POST", `/v2/${kind.path}/${action}/${encodeURIComponent(id)}`);
+    if (a.status !== 200 || field(a.body, "status") !== "ACCEPTED") throw new PawapayError(a, `${kind.label} ${what}`);
+  }
+
+  private async waitFor<T extends { status: string }>(get: () => Promise<T>, opts: PawapayWaitOptions): Promise<T> {
     const deadline = Date.now() + (opts.timeoutMs ?? 5 * 60_000);
     const interval = opts.intervalMs ?? 5_000;
-    let last: PawapayDeposit | undefined;
+    let last: T | undefined;
     let failure: unknown;
     for (;;) {
       try {
-        last = await this.getDeposit(depositId);
+        last = await get();
         if (FINAL.has(last.status)) return last;
       } catch (err) {
         const again = err instanceof PawapayError
@@ -261,12 +497,6 @@ export class Pawapay {
       }
       await new Promise((r) => setTimeout(r, interval));
     }
-  }
-
-  /** Asks pawaPay to send the callback of a final deposit again (one made in the last 90 days). */
-  async resendDepositCallback(depositId: string): Promise<void> {
-    const a = await this.raw("POST", `/v2/deposits/resend-callback/${encodeURIComponent(depositId)}`);
-    if (a.status !== 200 || field(a.body, "status") !== "ACCEPTED") throw new PawapayError(a, "resend callback");
   }
 
   /** Which operator a number belongs to, as pawaPay guesses it; any country. */
@@ -302,7 +532,8 @@ export class Pawapay {
     const input = header("signature-input");
     if (signature === undefined && input === undefined) return null;
     if (!signature || !input) return false;
-    if (!this.callbackUrl) throw new Error("verifyCallback needs the callbackUrl option: the URL set in pawaPay's dashboard");
+    const callbackUrl = req.callbackUrl ?? this.callbackUrl;
+    if (!callbackUrl) throw new Error("verifyCallback needs the callbackUrl option: the URL set in pawaPay's dashboard");
 
     const body = typeof req.rawBody === "string" ? Buffer.from(req.rawBody) : Buffer.from(req.rawBody);
     const digestHeader = header("content-digest");
@@ -334,7 +565,7 @@ export class Pawapay {
     const sigBytes = sig ? byteSequence(sig.slice(label.length + 1)) : undefined;
     if (!sigBytes) return false;
 
-    const url = new URL(this.callbackUrl);
+    const url = new URL(callbackUrl);
     const lines: string[] = [];
     for (const name of components) {
       let value: string | undefined;
@@ -403,11 +634,27 @@ export class Pawapay {
  * signed callbacks are on; either way, confirm with getDeposit before you deliver anything.
  */
 export function parsePawapayCallback(body: unknown): PawapayDeposit {
+  return parseCallback<PawapayDeposit>(body, DEPOSIT);
+}
+
+/** Check the signature first, then confirm with getPayout. */
+export function parsePawapayPayoutCallback(body: unknown): PawapayPayout {
+  return parseCallback<PawapayPayout>(body, PAYOUT);
+}
+
+/** Check the signature first, then confirm with getRefund. */
+export function parsePawapayRefundCallback(body: unknown): PawapayRefund {
+  return parseCallback<PawapayRefund>(body, REFUND);
+}
+
+function parseCallback<T>(body: unknown, kind: Kind): T {
   const raw = typeof body === "string" ? (JSON.parse(body) as unknown) : body;
-  const depositId = str(field(raw, "depositId"));
+  const id = str(field(raw, kind.idKey));
   const status = str(field(raw, "status"));
-  if (!depositId || !status) throw new Error("not a pawaPay deposit callback: no depositId or status");
-  return { ...(raw as Omit<PawapayDeposit, "depositId" | "status">), depositId, status };
+  // A refund's callback may name its deposit too: only its own id makes it one of this kind.
+  const other = [DEPOSIT, PAYOUT, REFUND].find((k) => k !== kind && k !== DEPOSIT && str(field(raw, k.idKey)));
+  if (!id || !status || other) throw new Error(`not a pawaPay ${kind.label} callback: no ${kind.idKey} or status`);
+  return { ...(raw as object), [kind.idKey]: id, status } as T;
 }
 
 function headerReader(h: PawapayCallbackRequest["headers"]): (name: string) => string | undefined {

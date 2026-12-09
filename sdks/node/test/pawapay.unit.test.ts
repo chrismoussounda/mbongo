@@ -1,8 +1,8 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  congoProvider, parsePawapayCallback, Pawapay, PawapayDuplicateError, PawapayError, PawapayNoAnswerError,
-  pawapayNumber,
+  congoProvider, parsePawapayCallback, parsePawapayPayoutCallback, parsePawapayRefundCallback, Pawapay,
+  PawapayDuplicateError, PawapayError, PawapayNoAnswerError, pawapayNumber,
 } from "../src/index.js";
 
 interface Seen {
@@ -137,12 +137,12 @@ describe("deposit", () => {
     ]);
     const p = client(f);
     await expect(p.deposit({ amount: 1, phone: "061234567", depositId: ID }))
-      .rejects.toMatchObject({ code: "UNKNOWN_ERROR", outcomeUnknown: true });
+      .rejects.toMatchObject({ code: "UNKNOWN_ERROR", outcomeUnknown: true, id: ID, ids: [ID] });
     await expect(p.deposit({ amount: 1, phone: "061234567", depositId: ID }))
       .rejects.toMatchObject({ outcomeUnknown: true });
     const lost = await p.deposit({ amount: 1, phone: "061234567", depositId: ID }).catch((e: unknown) => e);
     expect(lost).toBeInstanceOf(PawapayNoAnswerError);
-    expect(lost).toMatchObject({ depositId: ID, outcomeUnknown: true });
+    expect(lost).toMatchObject({ id: ID, ids: [ID], outcomeUnknown: true });
   });
 });
 
@@ -223,6 +223,123 @@ describe("other calls", () => {
   });
 });
 
+describe("payouts and refunds", () => {
+  const ID2 = "0c0b7e8e-61c5-4b55-a3d8-2c8f4d4a3b61";
+  const ID3 = "5e1f4a2b-9c3d-4e6f-8a7b-1c2d3e4f5a6b";
+
+  it("sends a payout to a Congo number, with its provider guessed", async () => {
+    const f = fake([json(200, { payoutId: ID, status: "ACCEPTED", created: "2026-12-09T10:00:00Z" })]);
+    const r = await client(f).payout({ payoutId: ID, amount: 1500, phone: "05 123 45 67", clientReferenceId: "w-1",
+      customerMessage: "Gains semaine" });
+    expect(r).toEqual({ payoutId: ID, created: "2026-12-09T10:00:00Z" });
+    expect(f.seen[0]).toMatchObject({ method: "POST", url: "https://api.sandbox.pawapay.io/v2/payouts" });
+    expect(JSON.parse(f.seen[0]!.body!)).toEqual({ payoutId: ID, amount: "1500", currency: "XAF",
+      recipient: { type: "MMO", accountDetails: { phoneNumber: "242051234567", provider: "AIRTEL_COG" } },
+      clientReferenceId: "w-1", customerMessage: "Gains semaine" });
+  });
+
+  it("throws on REJECTED, a duplicate and a lost answer, naming the payoutId", async () => {
+    const f = fake([json(200, { payoutId: ID, status: "REJECTED", failureReason: { failureCode: "AMOUNT_OUT_OF_BOUNDS" } }),
+      json(200, { payoutId: ID, status: "DUPLICATE_IGNORED" }), () => new TypeError("fetch failed")]);
+    const p = client(f);
+    await expect(p.payout({ payoutId: ID, amount: 1, phone: "061234567" }))
+      .rejects.toMatchObject({ name: "PawapayError", code: "AMOUNT_OUT_OF_BOUNDS", id: ID, ids: [ID] });
+    await expect(p.payout({ payoutId: ID, amount: 1, phone: "061234567" })).rejects.toBeInstanceOf(PawapayDuplicateError);
+    await expect(p.payout({ payoutId: ID, amount: 1, phone: "061234567" }))
+      .rejects.toMatchObject({ name: "PawapayNoAnswerError", id: ID });
+    await expect(p.payout({ amount: 1, phone: "071234567" })).rejects.toThrow(/no provider/);
+  });
+
+  it("sends a bulk payout and gives each result in order", async () => {
+    const f = fake([json(200, [{ payoutId: ID, status: "ACCEPTED", created: "c" },
+      { payoutId: ID2, status: "REJECTED", failureReason: { failureCode: "INVALID_PHONE_NUMBER" } },
+      { payoutId: ID3, failureReason: { failureCode: "UNKNOWN_ERROR" } }])]);
+    const r = await client(f).payouts([{ payoutId: ID, amount: 10, phone: "061234567" },
+      { payoutId: ID2, amount: "20.50", phone: "241011234567", provider: "AIRTEL_GAB", currency: "XAF" },
+      { payoutId: ID3, amount: 5, phone: "061234567" }]);
+    expect(r).toEqual([{ payoutId: ID, status: "ACCEPTED", created: "c", outcomeUnknown: false },
+      { payoutId: ID2, status: "REJECTED", failureReason: { failureCode: "INVALID_PHONE_NUMBER" }, outcomeUnknown: false },
+      { payoutId: ID3, status: "", failureReason: { failureCode: "UNKNOWN_ERROR" }, outcomeUnknown: true }]);
+    expect(f.seen[0]!.url).toBe("https://api.sandbox.pawapay.io/v2/payouts/bulk");
+    const sent = JSON.parse(f.seen[0]!.body!) as Array<Record<string, unknown>>;
+    expect(sent.map((b) => b["payoutId"])).toEqual([ID, ID2, ID3]);
+    expect(sent[1]).toMatchObject({ amount: "20.5", recipient: { accountDetails: { provider: "AIRTEL_GAB" } } });
+  });
+
+  it("throws on a bulk call that fails whole, and lists every id when the answer is lost", async () => {
+    const f = fake([json(500, { failureReason: { failureCode: "UNKNOWN_ERROR" } }), () => new TypeError("fetch failed")]);
+    const p = client(f);
+    await expect(p.payouts([{ payoutId: ID, amount: 1, phone: "061234567" }, { payoutId: ID2, amount: 1,
+      phone: "061234567" }])).rejects.toMatchObject({ name: "PawapayError", outcomeUnknown: true, id: ID, ids: [ID, ID2] });
+    await expect(p.payouts([{ payoutId: ID, amount: 1, phone: "061234567" }, { payoutId: ID2, amount: 1,
+      phone: "061234567" }])).rejects.toMatchObject({ name: "PawapayNoAnswerError", ids: [ID, ID2] });
+  });
+
+  it("refuses an empty bulk payout without calling pawaPay", async () => {
+    const f = fake([]);
+    await expect(client(f).payouts([])).rejects.toThrow(/at least one payout/);
+    expect(f.seen).toHaveLength(0);
+  });
+
+  it("reads a payout and waits through ENQUEUED", async () => {
+    const found = (status: string) => json(200, { status: "FOUND", data: { payoutId: ID, status } });
+    const f = fake([json(200, { status: "NOT_FOUND" }), found("ENQUEUED"), found("PROCESSING"), found("COMPLETED")]);
+    const p = client(f);
+    expect(await p.getPayout(ID)).toEqual({ payoutId: ID, status: "NOT_FOUND" });
+    expect(f.seen[0]!.url).toBe(`https://api.sandbox.pawapay.io/v2/payouts/${ID}`);
+    expect((await p.waitForPayout(ID, { intervalMs: 1, timeoutMs: 5_000 })).status).toBe("COMPLETED");
+  });
+
+  it("refunds a deposit and reads the refund", async () => {
+    const f = fake([json(200, { refundId: ID2, status: "ACCEPTED" }),
+      json(200, { status: "FOUND", data: { refundId: ID2, status: "FAILED", failureReason: {
+        failureCode: "DEPOSIT_NOT_COMPLETED" } } }),
+      json(200, { status: "FOUND", data: { refundId: ID2, status: "COMPLETED" } })]);
+    const p = client(f);
+    expect(await p.refund({ refundId: ID2, depositId: ID, amount: "500.00", clientReferenceId: "r-1" }))
+      .toEqual({ refundId: ID2 });
+    expect(JSON.parse(f.seen[0]!.body!)).toEqual({ refundId: ID2, depositId: ID, amount: "500", currency: "XAF",
+      clientReferenceId: "r-1" });
+    expect(f.seen[0]!.url).toBe("https://api.sandbox.pawapay.io/v2/refunds");
+    expect(await p.getRefund(ID2)).toMatchObject({ refundId: ID2, status: "FAILED" });
+    expect((await p.waitForRefund(ID2, { intervalMs: 1 })).status).toBe("COMPLETED");
+  });
+
+  it("resends callbacks and fails enqueued payouts and refunds", async () => {
+    const ok = json(200, { status: "ACCEPTED" });
+    const f = fake([ok, ok, ok, ok, json(200, { status: "REJECTED", failureReason: { failureCode: "INVALID_STATE" } })]);
+    const p = client(f);
+    await p.resendPayoutCallback(ID);
+    await p.failEnqueuedPayout(ID);
+    await p.resendRefundCallback(ID2);
+    await p.failEnqueuedRefund(ID2);
+    await expect(p.failEnqueuedPayout(ID)).rejects.toMatchObject({ code: "INVALID_STATE" });
+    expect(f.seen.map((s) => s.url.replace("https://api.sandbox.pawapay.io", ""))).toEqual([
+      `/v2/payouts/resend-callback/${ID}`, `/v2/payouts/fail-enqueued/${ID}`,
+      `/v2/refunds/resend-callback/${ID2}`, `/v2/refunds/fail-enqueued/${ID2}`, `/v2/payouts/fail-enqueued/${ID}`]);
+  });
+
+  it("reads the wallet balances", async () => {
+    const list = [{ country: "COG", balance: "1000.00", currency: "XAF", provider: "" }];
+    const f = fake([json(200, { balances: list }), json(200, {})]);
+    const p = client(f);
+    expect(await p.walletBalances({ country: "COG" })).toEqual(list);
+    expect(f.seen[0]!.url).toBe("https://api.sandbox.pawapay.io/v2/wallet-balances?country=COG");
+    await expect(p.walletBalances()).rejects.toBeInstanceOf(PawapayError);
+  });
+
+  it("reads payout and refund callbacks, and tells them apart", () => {
+    const payout = { payoutId: ID, status: "COMPLETED", amount: "10.00" };
+    const refund = { refundId: ID2, status: "FAILED", depositId: ID };
+    expect(parsePawapayPayoutCallback(JSON.stringify(payout))).toMatchObject(payout);
+    expect(parsePawapayRefundCallback(refund)).toMatchObject(refund);
+    expect(() => parsePawapayPayoutCallback(refund)).toThrow(/not a pawaPay payout/);
+    expect(() => parsePawapayRefundCallback(payout)).toThrow(/not a pawaPay refund/);
+    expect(() => parsePawapayCallback(payout)).toThrow(/not a pawaPay deposit/);
+    expect(() => parsePawapayCallback(refund)).toThrow(/not a pawaPay deposit/);
+  });
+});
+
 describe("verifyCallback", () => {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -278,9 +395,10 @@ describe("verifyCallback", () => {
     expect(await p.verifyCallback(other)).toBe(false);
   });
 
-  it("checks the path of the callback URL it was given", async () => {
+  it("checks the path of the callback URL it was given, the client's or the callback's own", async () => {
     const p = client(withKeys(), { callbackUrl: "https://shop.example/other" });
     expect(await p.verifyCallback(signed())).toBe(false);
+    expect(await p.verifyCallback({ ...signed(), callbackUrl })).toBe(true);
   });
 
   it("fetches the keys at most once a minute, failed or not, and once for callbacks at the same time", async () => {
