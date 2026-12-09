@@ -57,7 +57,7 @@ func payoutOutcome(phone string) (string, bool) {
 
 var payoutFailureMessages = map[string]string{
 	"RECIPIENT_NOT_FOUND":         "The customer does not have an account with the provider.",
-	"PAWAPAY_WALLET_OUT_OF_FUNDS": "Your pawaPay wallet does not have enough funds for this payment.",
+	"PAWAPAY_WALLET_OUT_OF_FUNDS": "Your pawaPay wallet does not have enough funds for this payment. Please top up your wallet.",
 	"MANUALLY_CANCELLED":          "The payment was cancelled while it was enqueued.",
 }
 
@@ -239,7 +239,7 @@ func (s *Service) initiateOutflow(ctx context.Context, raw []byte, a Account, k 
 			return 0, answer{}, err
 		}
 		if available < p.Amount {
-			problem = refused("PAWAPAY_WALLET_OUT_OF_FUNDS", payoutFailureMessages["PAWAPAY_WALLET_OUT_OF_FUNDS"])
+			p.FailureCode = outOfFunds
 		}
 	}
 	if problem != nil {
@@ -381,9 +381,27 @@ func (s *Service) checkRefunds(ctx context.Context, q querier, p payout, deposit
 	return nil
 }
 
+const outOfFunds = "PAWAPAY_WALLET_OUT_OF_FUNDS"
+
+var errOutOfFunds = errors.New("pawapay: wallet out of funds")
+
+// failAtOnce records a payout or refund that fails without moving money and calls back, as the
+// sandbox does with one its wallet can't pay: it is ACCEPTED, then FAILED.
+func (s *Service) failAtOnce(ctx context.Context, p payout, code string) (payout, error) {
+	p.TransactionID, p.FailureCode = sql.NullString{}, code
+	if err := insertPayout(ctx, s.store.db, p); err != nil {
+		return p, err
+	}
+	s.announce(s.payoutNotice(p))
+	return p, nil
+}
+
 // startOutflow records the payout or refund with its bank transaction and runs it at once: nobody
 // approves a payout. A stuck rule leaves it ENQUEUED, an ambiguous one IN_RECONCILIATION for a while.
 func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a Account) (payout, error) {
+	if p.FailureCode != "" {
+		return s.failAtOnce(ctx, p, p.FailureCode)
+	}
 	wallet := walletName(prov, p.Phone)
 	outcome, test := "", false
 	if p.Kind == payoutKind {
@@ -429,7 +447,7 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 			return err
 		}
 		if left < 0 {
-			return refused("PAWAPAY_WALLET_OUT_OF_FUNDS", payoutFailureMessages["PAWAPAY_WALLET_OUT_OF_FUNDS"])
+			return errOutOfFunds
 		}
 		if p.Kind == refundKind {
 			if err := s.checkRefunds(ctx, tx, p, deposited); err != nil {
@@ -441,12 +459,9 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 	})
 	switch {
 	case errors.Is(err, bank.ErrNoCustomer), errors.Is(err, bank.ErrCurrency):
-		p.TransactionID, p.FailureCode = sql.NullString{}, "RECIPIENT_NOT_FOUND"
-		if err := insertPayout(ctx, s.store.db, p); err != nil {
-			return p, err
-		}
-		s.announce(s.payoutNotice(p))
-		return p, nil
+		return s.failAtOnce(ctx, p, "RECIPIENT_NOT_FOUND")
+	case errors.Is(err, errOutOfFunds):
+		return s.failAtOnce(ctx, p, outOfFunds)
 	case errors.Is(err, bank.ErrDuplicate):
 		return p, errDuplicate
 	case err != nil:
@@ -497,7 +512,7 @@ func (s *Service) payoutState(ctx context.Context, p payout) (string, string, er
 	case p.FailureCode != "":
 		return "FAILED", p.FailureCode, nil
 	case t.Reason == bank.ReasonNotEnoughFunds:
-		return "FAILED", "PAWAPAY_WALLET_OUT_OF_FUNDS", nil
+		return "FAILED", outOfFunds, nil
 	}
 	return "FAILED", "UNSPECIFIED_FAILURE", nil
 }

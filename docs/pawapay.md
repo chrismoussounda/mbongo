@@ -81,8 +81,9 @@ currency, clientReferenceId?, customerMessage?, metadata?}` (docs). Its checks r
 `INVALID_PARAMETER`; `customerMessage` 4 to 22 characters, punctuation taken, sandbox), the duplicate check, then
 200 `REJECTED`: `INVALID_PHONE_NUMBER` for a provider of another country such as `MTN_MOMO_ZMB` (sandbox),
 `INVALID_CURRENCY`, `INVALID_PAYER_FORMAT` and `INVALID_PHONE_NUMBER` as for deposits (too short: sandbox), `INVALID_AMOUNT`,
-`AMOUNT_OUT_OF_BOUNDS` (the deposit limits, assumed), `DUPLICATE_METADATA_FIELD`, then
-`PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet at that provider holds less than the amount (docs). A bulk
+`AMOUNT_OUT_OF_BOUNDS` (the deposit limits, assumed), `DUPLICATE_METADATA_FIELD`. A payout the wallet at that
+provider can't pay is `ACCEPTED`, then `FAILED` `PAWAPAY_WALLET_OUT_OF_FUNDS` (`Your pawaPay wallet does not have
+enough funds for this payment. Please top up your wallet.`) with a callback (sandbox). A bulk
 call takes any number of payouts, each run as above (sandbox: 21 went through one by one). A body that is
 not a list is 400 `INVALID_INPUT` with a new `payoutId`, and an empty list is 500 `UNKNOWN_ERROR` with no id
 (sandbox). When one payout of a bulk call hits an error
@@ -115,10 +116,11 @@ deposit's payer back from the wallet the deposit went into. After the body check
 - `INVALID_STATE` `Requested deposit has been already refunded` once the refunds that went through add up
   to the deposit;
 - `INVALID_AMOUNT` `The requested refund amount '500' is more than the refundable part of the original
-  deposit '400'` when the amount is more than what is left to refund;
-- `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet holds less than the amount (docs).
+  deposit '400'` when the amount is more than what is left to refund.
 
-Partial refunds are taken while their total stays within the deposit (sandbox). The docs give no refund test numbers.
+A refund the wallet can't pay is `ACCEPTED`, then `FAILED` `PAWAPAY_WALLET_OUT_OF_FUNDS`, as a payout is
+(assumed). Partial refunds are taken while their total stays within the deposit (sandbox). The docs give
+no refund test numbers.
 
 ## Statuses
 

@@ -111,12 +111,16 @@ func TestPayoutCompletes(t *testing.T) {
 func TestPayoutNeedsFunds(t *testing.T) {
 	e := setup(t, acme())
 	e.fund("AIRTEL_COG", 1000)
-	status, out := e.send("/v2/payouts", payoutBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b02", "242053456789", "MTN_MOMO_COG", "100"))
-	if status != http.StatusOK || out["status"] != "REJECTED" || failure(out) != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+	id := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b02"
+	status, out := e.send("/v2/payouts", payoutBody(id, "242053456789", "MTN_MOMO_COG", "100"))
+	if status != http.StatusOK || out["status"] != "ACCEPTED" {
 		t.Fatalf("got %d %v", status, out)
 	}
-	if cbs := e.sent(); len(cbs) != 0 {
-		t.Fatalf("callback for a rejected payout: %+v", cbs)
+	if st, code := e.outflowState("/v2/payouts/" + id); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("%s %s", st, code)
+	}
+	if cbs := e.sent(); len(cbs) != 1 || cbs[0].body["status"] != "FAILED" {
+		t.Fatalf("callbacks %+v", cbs)
 	}
 }
 
@@ -127,9 +131,9 @@ func TestRunningPayoutHoldsItsAmount(t *testing.T) {
 	if _, out := e.send("/v2/payouts", payoutBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b03", "242063456129", "MTN_MOMO_COG", "800")); out["status"] != "ACCEPTED" {
 		t.Fatalf("first %v", out)
 	}
-	_, out := e.send("/v2/payouts", payoutBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b04", "242063456789", "MTN_MOMO_COG", "800"))
-	if failure(out) != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
-		t.Fatalf("second %v", out)
+	e.send("/v2/payouts", payoutBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b04", "242063456789", "MTN_MOMO_COG", "800"))
+	if st, code := e.outflowState("/v2/payouts/7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b04"); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("second %s %s", st, code)
 	}
 }
 
@@ -313,7 +317,7 @@ func TestBulkPayouts(t *testing.T) {
 	}
 	first, second := list[0].(map[string]any), list[1].(map[string]any)
 	if first["payoutId"] != ok || first["status"] != "ACCEPTED" || second["payoutId"] != bad ||
-		failure(second) != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		second["status"] != "ACCEPTED" {
 		t.Fatalf("results %v", list)
 	}
 	if st, _ := e.outflowState("/v2/payouts/" + ok); st != "COMPLETED" {
@@ -344,7 +348,7 @@ func TestBulkPayouts(t *testing.T) {
 		}
 		journaled = append(journaled, r)
 	}
-	if want := []string{ok + " pending", bad + " refused"}; !slices.Equal(journaled, want) {
+	if want := []string{ok + " pending", bad + " pending"}; !slices.Equal(journaled, want) {
 		t.Fatalf("journaled %v, want %v", journaled, want)
 	}
 	many := make([]any, 21)
