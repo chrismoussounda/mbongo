@@ -336,6 +336,7 @@ def test_reads_a_callback_body() -> None:
 
 
 ID2 = "0c0b7e8e-61c5-4b55-a3d8-2c8f4d4a3b61"
+ID3 = "5e1f4a2b-9c3d-4e6f-8a7b-1c2d3e4f5a6b"
 
 
 def test_sends_a_payout_to_a_congo_number_with_its_provider_guessed() -> None:
@@ -388,6 +389,7 @@ def test_sends_a_bulk_payout_and_gives_each_result_in_order() -> None:
                     {"payoutId": ID, "status": "ACCEPTED", "created": "c"},
                     {"payoutId": ID2, "status": "REJECTED", "failureReason": {"failureCode": "INVALID_PHONE_NUMBER"}},
                     {"status": "ACCEPTED"},
+                    {"payoutId": ID3, "failureReason": {"failureCode": "UNKNOWN_ERROR"}},
                 ],
             )
         ]
@@ -397,8 +399,11 @@ def test_sends_a_bulk_payout_and_gives_each_result_in_order() -> None:
             PawapayPayoutInput(10, "061234567", payout_id=ID),
             PawapayPayoutInput("20.50", "241011234567", provider="AIRTEL_GAB", payout_id=ID2),
             PawapayPayoutInput(5, "061234567"),
+            PawapayPayoutInput(5, "061234567", payout_id=ID3),
         ]
     )
+    assert [x.outcome_unknown for x in r] == [False, False, False, True]
+    assert r[3].status == ""
     assert [(x.payout_id, x.status, x.created) for x in r[:2]] == [(ID, "ACCEPTED", "c"), (ID2, "REJECTED", None)]
     assert r[1].failure_reason == PawapayFailureReason("INVALID_PHONE_NUMBER")
     assert str(f.seen[0].url) == f"{SANDBOX}/v2/payouts/bulk"

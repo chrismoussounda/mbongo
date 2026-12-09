@@ -299,7 +299,8 @@ pawapay.wait_for_refund(refund_id)
   gives the money back.
 - `payouts([PawapayPayoutInput(amount, phone, ...), ...])` sends a list of payouts in one call and gives one
   `PawapayBulkResult` each, in order: `ACCEPTED`, `REJECTED` with its `failure_reason`, or `DUPLICATE_IGNORED`. One
-  refused item does not stop the others. An empty list raises `ValueError`.
+  refused item does not stop the others. A result whose `outcome_unknown` is true (no status, or `UNKNOWN_ERROR`)
+  may have been paid: ask its status, or send it again with the same `payout_id`. An empty list raises `ValueError`.
 - `refund(deposit_id, amount, *, currency=None, refund_id=None, client_reference_id=None, metadata=None)` pays a
   `COMPLETED` deposit back to its payer and returns the `refund_id`; refunds of one deposit cannot add up to more
   than it (`INVALID_AMOUNT`). `get_refund`, `wait_for_refund`, `resend_refund_callback`, `fail_enqueued_refund`, as

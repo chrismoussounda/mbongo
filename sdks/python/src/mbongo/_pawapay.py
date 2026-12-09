@@ -130,14 +130,20 @@ class PawapayPayoutInput:
 
 @dataclass(frozen=True)
 class PawapayBulkResult:
-    """pawaPay's answer to one payout of a bulk call: ``status`` is ACCEPTED, REJECTED (with ``failure_reason``) or
-    DUPLICATE_IGNORED."""
+    """pawaPay's answer to one payout of a bulk call: ``status`` is ACCEPTED, REJECTED (with ``failure_reason``),
+    DUPLICATE_IGNORED, or empty when pawaPay gave none, as for an UNKNOWN_ERROR."""
 
     payout_id: str
     status: str
     created: str | None = None
     failure_reason: PawapayFailureReason | None = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def outcome_unknown(self) -> bool:
+        """True when this payout may exist: pawaPay gave no status or failed with UNKNOWN_ERROR. Ask its status, or
+        send it again with the same ``payout_id``; never a new one."""
+        return not self.status or (self.failure_reason is not None and self.failure_reason.code == "UNKNOWN_ERROR")
 
 
 @dataclass(frozen=True)
