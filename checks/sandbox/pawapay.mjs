@@ -1,4 +1,5 @@
-// Runs the Node SDK's pawaPay client against pawaPay's sandbox and fails on any answer the SDK does not expect.
+// Runs the Node SDK's pawaPay client against pawaPay's sandbox and fails on any answer the SDK does not expect:
+// deposits, payouts, refunds and wallet balances. Payouts and refunds are paid from the sandbox wallet.
 //
 // Needs PAWAPAY_API_TOKEN (a sandbox token), or PAWAPAY_SANDBOX_ENV naming a file that holds it. The token is
 // never printed. Build the SDK first: npm run build in sdks/node. Run: node checks/sandbox/pawapay.mjs
@@ -6,7 +7,8 @@
 // Callbacks too, with PAWAPAY_CALLBACK_URL: the public URL set as the deposit callback URL in pawaPay's
 // dashboard (a tunnel such as `cloudflared tunnel --url http://localhost:8787`), forwarding to a server this
 // script starts on PAWAPAY_CALLBACK_PORT (8787). It then checks every final deposit gets a callback the SDK reads,
-// with a good signature when signed callbacks are on, and that resendDepositCallback sends one again.
+// with a good signature when signed callbacks are on, and that resendDepositCallback sends one again. Payout and
+// refund callbacks are not checked here: they have their own URLs in the dashboard.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -186,6 +188,80 @@ await check("amount over the limit -> REJECTED AMOUNT_OUT_OF_BOUNDS", async () =
   const err = await p.deposit({ amount: "100000000", phone: "242063456789" }).catch((e) => e);
   expect(err instanceof PawapayError && !err.outcomeUnknown && err.code === "AMOUNT_OUT_OF_BOUNDS", `got ${err}`);
   return `${err.status} ${err.code}`;
+});
+
+await check("wallet balance for COG in XAF", async () => {
+  const b = await p.walletBalances({ country: "COG" });
+  expect(b.length > 0 && b.every((x) => x.country === "COG"), `got ${JSON.stringify(b)}`);
+  expect(b.some((x) => x.currency === "XAF"), `no XAF wallet in ${JSON.stringify(b)}`);
+  return b.map((x) => `${x.balance} ${x.currency} provider=${JSON.stringify(x.provider)}`).join("; ");
+});
+
+const PAYOUT_CASES = [
+  ["242063456789", "COMPLETED", undefined],
+  ["242053456789", "COMPLETED", undefined],
+  ["242063456089", "FAILED", "RECIPIENT_NOT_FOUND"],
+  ["242053456119", "FAILED", "UNSPECIFIED_FAILURE"],
+];
+const payouts = [];
+await Promise.all(PAYOUT_CASES.map(([phone, want, code]) => check(`payout ${phone} -> ${want}${code ? ` ${code}` : ""}`, async () => {
+  const { payoutId } = await p.payout({ amount: AMOUNT, phone, clientReferenceId: "mbongo-check" });
+  const o = await p.waitForPayout(payoutId, { timeoutMs: 120_000, intervalMs: 3_000 });
+  expect(o.status === want, `got ${o.status} ${o.failureReason?.failureCode ?? ""}`);
+  if (code) expect(o.failureReason?.failureCode === code, `got ${o.failureReason?.failureCode}`);
+  expect(o.clientReferenceId === "mbongo-check", `clientReferenceId came back as ${o.clientReferenceId}`);
+  payouts.push(o);
+  return payoutId;
+})));
+
+await check("NOT_FOUND for an unknown payoutId and refundId", async () => {
+  const o = await p.getPayout(randomUUID());
+  const r = await p.getRefund(randomUUID());
+  expect(o.status === "NOT_FOUND" && r.status === "NOT_FOUND", `got ${o.status} ${r.status}`);
+});
+
+await check("same payoutId twice -> DUPLICATE_IGNORED", async () => {
+  const payoutId = randomUUID();
+  await p.payout({ payoutId, amount: AMOUNT, phone: "242063456789" });
+  const err = await p.payout({ payoutId, amount: AMOUNT, phone: "242063456789" }).catch((e) => e);
+  expect(err instanceof PawapayDuplicateError, `got ${err}`);
+});
+
+await check("bulk payout answers each item, in order", async () => {
+  const r = await p.payouts([{ amount: AMOUNT, phone: "242063456789" },
+    { amount: AMOUNT, phone: "242063456789", customerMessage: "ab" }]);
+  expect(r.length === 2 && r[0].status === "ACCEPTED" && r[1].status === "REJECTED",
+    `got ${JSON.stringify(r.map((x) => x.status))}`);
+  return `${r[0].status}, ${r[1].status} ${r[1].failureReason?.failureCode}`;
+});
+
+await check("payout: resend callback of a final one, fail-enqueued refused", async () => {
+  const o = payouts.find((x) => x.status === "COMPLETED");
+  expect(o, "no completed payout");
+  await p.resendPayoutCallback(o.payoutId);
+  const err = await p.failEnqueuedPayout(o.payoutId).catch((e) => e);
+  expect(err instanceof PawapayError && err.code === "INVALID_STATE", `got ${err}`);
+  return `${err.status} ${err.code}`;
+});
+
+await check("refund part of a completed deposit, then more than is left -> INVALID_AMOUNT", async () => {
+  const d = finals.find((x) => x.status === "COMPLETED");
+  expect(d, "no completed deposit");
+  const part = String(Math.max(1, Math.floor(Number(d.amount) / 2)));
+  const { refundId } = await p.refund({ depositId: d.depositId, amount: part, clientReferenceId: "mbongo-check" });
+  const r = await p.waitForRefund(refundId, { timeoutMs: 120_000, intervalMs: 3_000 });
+  expect(r.status === "COMPLETED", `got ${r.status} ${r.failureReason?.failureCode ?? ""}`);
+  await p.resendRefundCallback(refundId);
+  const failed = await p.failEnqueuedRefund(refundId).catch((e) => e);
+  expect(failed instanceof PawapayError && failed.code === "INVALID_STATE", `fail-enqueued gave ${failed}`);
+  const err = await p.refund({ depositId: d.depositId, amount: d.amount }).catch((e) => e);
+  expect(err instanceof PawapayError && !err.outcomeUnknown && err.code === "INVALID_AMOUNT", `got ${err}`);
+  return `${part} of ${d.amount}: ${r.status}; then ${err.code}`;
+});
+
+await check("refund of an unknown deposit -> DEPOSIT_NOT_FOUND", async () => {
+  const err = await p.refund({ depositId: randomUUID(), amount: AMOUNT }).catch((e) => e);
+  expect(err instanceof PawapayError && err.code === "DEPOSIT_NOT_FOUND", `got ${err}`);
 });
 
 await check("bad token -> 401/403", async () => {

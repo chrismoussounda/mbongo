@@ -129,8 +129,10 @@ export class PawapayError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly body: unknown;
+  readonly id: string | undefined;
+  readonly ids: string[];
 
-  constructor(answer: Answer, what: string) {
+  constructor(answer: Answer, what: string, ids: string | string[] = []) {
     const reason = field(answer.body, "failureReason");
     const code = stringOf(field(reason, "failureCode"));
     const message = stringOf(field(reason, "failureMessage")) ?? answer.text.slice(0, 200);
@@ -139,11 +141,13 @@ export class PawapayError extends Error {
     this.status = answer.status;
     this.code = code;
     this.body = answer.body;
+    this.ids = typeof ids === "string" ? [ids] : ids;
+    this.id = this.ids[0];
   }
 
   /**
-   * True when the deposit may exist: a 5xx (pawaPay's UNKNOWN_ERROR) or an answer with no status to read. Ask
-   * its status, or send it again with the same depositId (pawaPay ignores a duplicate); never under a new one.
+   * True when the deposit, payout or refund may exist: a 5xx (pawaPay's UNKNOWN_ERROR) or an answer with no
+   * status to read. Ask its status, or send it again with the same id (pawaPay ignores a duplicate); never a new one.
    */
   get outcomeUnknown(): boolean {
     return this.status >= 500 || this.code === "UNKNOWN_ERROR"
@@ -151,22 +155,28 @@ export class PawapayError extends Error {
   }
 }
 
-/** pawaPay already has a deposit with this depositId (DUPLICATE_IGNORED): it was not sent twice. Ask its status. */
+/** pawaPay already has a deposit, payout or refund with this id (DUPLICATE_IGNORED): it was not sent twice. Ask its status. */
 export class PawapayDuplicateError extends PawapayError {
-  constructor(answer: Answer, what: string) {
-    super(answer, what);
+  constructor(answer: Answer, what: string, id: string) {
+    super(answer, what, id);
     this.name = "PawapayDuplicateError";
   }
 }
 
-/** No answer came back (timeout or network error). The deposit may exist: ask its status, or send it again with the same depositId. */
+/**
+ * No answer came back (timeout or network error). The deposit, payout or refund may exist: ask its status, or
+ * send it again with the same id. A bulk payout lists every payoutId it sent in `ids`.
+ */
 export class PawapayNoAnswerError extends Error {
-  readonly depositId: string;
+  readonly id: string;
+  readonly ids: string[];
 
-  constructor(depositId: string, cause: unknown) {
-    super(`no answer from pawaPay for ${depositId}; ask its status or send it again with the same depositId`, { cause });
+  constructor(ids: string | string[], cause: unknown) {
+    const list = typeof ids === "string" ? [ids] : ids;
+    super(`no answer from pawaPay for ${list.join(", ")}; ask its status or send it again with the same id`, { cause });
     this.name = "PawapayNoAnswerError";
-    this.depositId = depositId;
+    this.id = list[0] ?? "";
+    this.ids = list;
   }
 
   get outcomeUnknown(): boolean {

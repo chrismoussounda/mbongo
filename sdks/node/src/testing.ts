@@ -3,7 +3,7 @@ export type { Answer, Fetch } from "./http.js";
 
 /** Mbongo's own API (docs/openapi.json): keys, wallets, the payer's answer, faults and the report. Mock mode only. */
 
-export type Operator = "mtn" | "airtel";
+export type Operator = "mtn" | "airtel" | "pawapay";
 
 export type Fault =
   | "answer_lost" | "error_after_money" | "slow" | "rate_limited" | "maintenance" | "token_revoked" | "stuck"
@@ -16,6 +16,16 @@ export interface MbongoOptions {
   token: string;
   fetch?: Fetch;
   timeoutMs?: number;
+}
+
+export interface PawapayAccount {
+  id: string;
+  token: string;
+  name: string;
+  callbackUrl: string;
+  signedCallbacks: boolean;
+  autoApprove: boolean;
+  off: boolean;
 }
 
 export interface FaultRuleInput {
@@ -168,8 +178,26 @@ export class Mbongo {
         "Airtel refuse"),
   };
 
+  readonly pawapay = {
+    /** A merchant account: its `token` is the API token {@link Pawapay} takes. Admin token only. */
+    createAccount: (input: { name: string; callbackUrl?: string; signedCallbacks?: boolean; autoApprove?: boolean }) =>
+      this.call<PawapayAccount>("POST", "/_mbongo/pawapay/accounts", 201, "pawaPay account", input),
+    /** Admin token only. */
+    updateAccount: (account: string, input: { signedCallbacks?: boolean; autoApprove?: boolean; off?: boolean }) =>
+      this.call<PawapayAccount>("PATCH", `/_mbongo/pawapay/accounts/${enc(account)}`, 200, "pawaPay account", input),
+    fund: (account: string, provider: string, amount: number | string) =>
+      this.call<{ provider: string; balance: string; currency: string }>("POST", `/_mbongo/pawapay/${enc(account)}/fund`,
+        200, "pawaPay fund", { provider, amount: String(amount) }),
+    approve: (account: string, depositId: string) =>
+      this.call<void>("POST", `/_mbongo/pawapay/${enc(account)}/deposits/${enc(depositId)}/approve`, 204,
+        "pawaPay approve"),
+    refuse: (account: string, depositId: string) =>
+      this.call<void>("POST", `/_mbongo/pawapay/${enc(account)}/deposits/${enc(depositId)}/refuse`, 204,
+        "pawaPay refuse"),
+  };
+
   /** Opens a payer's wallet, with its phone. Admin token only. */
-  createCustomer(input: { operator: Operator; phone: string; currency: "XAF" | "XOF" | "EUR";
+  createCustomer(input: { operator: "mtn" | "airtel"; phone: string; currency: "XAF" | "XOF" | "EUR";
     balance?: number | string; sameDeviceAs?: string }) {
     return this.call<{ operator: Operator; phone: string; currency: string; balance: string; sameDeviceAs?: string }>(
       "POST", "/_mbongo/customers", 201, "customer",
@@ -204,7 +232,7 @@ export class Mbongo {
   };
 
   /** A link to one number's payment prompts, for /_mbongo/embed.js on your page. */
-  phoneLink(input: { operator: Operator; number: string; origin: string }) {
+  phoneLink(input: { operator: "mtn" | "airtel"; number: string; origin: string }) {
     return this.call<{ url: string; origin: string; expiresAt: string }>("POST", "/_mbongo/phone-links", 201,
       "phone link", input);
   }
