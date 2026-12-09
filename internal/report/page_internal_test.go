@@ -45,6 +45,13 @@ func TestTheIndexListsClients(t *testing.T) {
 		"clean", "What this report cannot see", "POST /_mbongo/report/runs")
 }
 
+func TestTheIndexNamesPawapay(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "pawapay", Operation: "deposit", Reference: "d1", Order: "o-1", Phone: "242061234567", Amount: "1000"})
+	_, body, _ := s.page("/_mbongo/report/")
+	has(t, body, `href="/_mbongo/report/pawapay/u1?run=1"`, "pawaPay")
+}
+
 func TestAClientPageShowsFindingsAndTraffic(t *testing.T) {
 	s := newScript(t)
 	s.call(Call{Operation: "requesttopay", Reference: "r1", Order: "o-1", Outcome: "lost", Path: "/collection/v1_0/requesttopay", Method: "POST"})
