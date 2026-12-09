@@ -83,8 +83,9 @@ currency, clientReferenceId?, customerMessage?, metadata?}` (docs). Its checks r
 `INVALID_CURRENCY`, `INVALID_PAYER_FORMAT` and `INVALID_PHONE_NUMBER` as for deposits (too short: sandbox), `INVALID_AMOUNT`,
 `AMOUNT_OUT_OF_BOUNDS` (the deposit limits, assumed), `DUPLICATE_METADATA_FIELD`, then
 `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet at that provider holds less than the amount (docs). A bulk
-call of more than 20 payouts is refused whole with 400 `INVALID_PARAMETER` (assumed: the docs advise 20 at
-most), as is a body that is not a list (`INVALID_INPUT`). When one payout of a bulk call hits an error
+call takes any number of payouts, each run as above (sandbox: 21 went through one by one). A body that is
+not a list is 400 `INVALID_INPUT` with a new `payoutId`, and an empty list is 500 `UNKNOWN_ERROR` with no id
+(sandbox). When one payout of a bulk call hits an error
 inside Mbongo, its result is `{payoutId, failureReason: {failureCode: "UNKNOWN_ERROR", …}}` with no
 status, as pawaPay's 500 answers, and the others still run (assumed).
 

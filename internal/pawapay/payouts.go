@@ -39,9 +39,6 @@ func kindOfPath(path string) kind {
 
 func (k kind) ref(id string) *ref { return &ref{k.idKey, id} }
 
-// maxBulk is the most payouts one bulk call takes: pawaPay says more than 20 may be refused.
-const maxBulk = 20
-
 // providerPattern is the shape of a pawaPay provider code; one Mbongo doesn't run is another country's.
 var providerPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
@@ -572,17 +569,17 @@ func (s *Service) initiateHandler(k kind) func(http.ResponseWriter, *http.Reques
 }
 
 // bulk runs each payout of the list as POST /v2/payouts would and answers with one result each,
-// in the order given; a request that is not a list is refused whole.
+// in the order given, however many there are; a request that is not a list is refused whole and an
+// empty list gets the sandbox's 500.
 func (s *Service) bulk(w http.ResponseWriter, r *http.Request, a Account) {
 	raw, err := readBody(w, r)
 	var items []json.RawMessage
 	if err != nil || json.Unmarshal(raw, &items) != nil || items == nil {
-		writeJSON(w, http.StatusBadRequest, answer{Status: "REJECTED", FailureReason: &failureReason{"INVALID_INPUT", messageBadJSON}})
+		writeJSON(w, http.StatusBadRequest, badRequest("INVALID_INPUT", messageBadJSON).answer(payoutKind.ref(newUUID())))
 		return
 	}
-	if len(items) > maxBulk {
-		writeJSON(w, http.StatusBadRequest, answer{Status: "REJECTED", FailureReason: &failureReason{"INVALID_PARAMETER",
-			fmt.Sprintf("A bulk request can hold at most %d payouts.", maxBulk)}})
+	if len(items) == 0 {
+		writeJSON(w, http.StatusInternalServerError, answer{FailureReason: &failureReason{"UNKNOWN_ERROR", messageUnknown}})
 		return
 	}
 	out := make([]answer, 0, len(items))

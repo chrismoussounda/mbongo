@@ -319,8 +319,13 @@ func TestBulkPayouts(t *testing.T) {
 	if st, _ := e.outflowState("/v2/payouts/" + ok); st != "COMPLETED" {
 		t.Fatalf("status %s", st)
 	}
-	if status, _ := e.call("POST", "/v2/payouts/bulk", e.account.Token, payoutBody(ok, "242063456789", "MTN_MOMO_COG", "1")); status != 400 {
-		t.Fatalf("an object, not a list: %d", status)
+	if status, out := e.call("POST", "/v2/payouts/bulk", e.account.Token, payoutBody(ok, "242063456789", "MTN_MOMO_COG", "1")); status != 400 ||
+		out.(map[string]any)["payoutId"] == nil {
+		t.Fatalf("an object, not a list: %d %v", status, out)
+	}
+	if status, out := e.call("POST", "/v2/payouts/bulk", e.account.Token, []any{}); status != 500 ||
+		failure(out.(map[string]any)) != "UNKNOWN_ERROR" || out.(map[string]any)["payoutId"] != nil {
+		t.Fatalf("empty list: %d %v", status, out)
 	}
 	if status, _ := e.call("POST", "/v2/payouts/bulk", e.account.Token, "null"); status != 400 {
 		t.Fatalf("null: %d", status)
@@ -346,8 +351,8 @@ func TestBulkPayouts(t *testing.T) {
 	for i := range many {
 		many[i] = payoutBody(fmt.Sprintf("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0d%02d", i), "242063456789", "MTN_MOMO_COG", "1")
 	}
-	if status, _ := e.call("POST", "/v2/payouts/bulk", e.account.Token, many); status != 400 {
-		t.Fatalf("21 payouts: %d", status)
+	if status, out := e.call("POST", "/v2/payouts/bulk", e.account.Token, many); status != 200 || len(out.([]any)) != 21 {
+		t.Fatalf("21 payouts: %d %v", status, out)
 	}
 }
 
