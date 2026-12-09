@@ -59,7 +59,7 @@ jobs:
       - name: Publish, unless the version is already on npm
         # Trusted publishing only. npm's trusted publisher entries expire: on a 403 or 404, recreate it on npmjs.com.
         run: |
-          if npm view "mbongo@$(node -p 'require("./package.json").version')" version | grep -q .; then
+          if npm view "mbongo@$(node -p 'require("./package.json").version')" version 2>/dev/null | grep -q .; then
             echo "already on npm"
           else
             npm publish --access public
