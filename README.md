@@ -8,7 +8,7 @@ mocks are too polite: they accept any token, answer "pending" for payments that 
 lose a callback.
 
 Mbongo ("money" in Lingala) is a fake MTN MoMo and Airtel Money operator for Congo-Brazzaville, with a fake
-pawaPay in front of both for deposits. You
+pawaPay in front of both for deposits, payouts and refunds. You
 point your app at it instead of the real API, and it answers the same way, then fails the way real
 operators fail: lost answers, late or repeated callbacks, payments stuck in progress, tokens that expire
 early. At the end, it tells you what your app got wrong.
@@ -40,7 +40,7 @@ How it was built, and how close it is to the real operators: [docs/how-it-was-bu
 
 The latest release runs at [mbongo.chrismoussounda.com](https://mbongo.chrismoussounda.com). To point
 your own app at it, [get a key](https://mbongo.chrismoussounda.com/_mbongo/account/): sign in with
-GitHub and your workspace gives you MTN subscription keys and API users, Airtel apps, a token for your
+GitHub and your workspace gives you MTN subscription keys and API users, Airtel apps, pawaPay accounts, a token for your
 tests, fault rules, phones and a report for each of your clients. It is free, with a few limits; see
 [docs/portal.md](docs/portal.md). The demo's admin token is not public: for anything past those limits,
 run Mbongo yourself as below.
@@ -140,8 +140,10 @@ Encrypt the PIN with the key from `GET /v1/rsa/encryption-keys`, as with Airtel.
 ## Use it in place of pawaPay
 
 Point your pawaPay client at Mbongo instead of `api.sandbox.pawapay.io`. Create an account, as in pawaPay's
-dashboard; the answer has the API token. Deposits from MTN and Airtel Congo wallets work, with their
-callbacks (signed, with `signedCallbacks`), resend, active-conf, predict-provider and the public key:
+dashboard; the answer has the API token. Deposits, payouts and refunds with MTN and Airtel Congo wallets
+work, with their callbacks (signed, with `signedCallbacks`), resend, fail-enqueued, active-conf, wallet balances,
+predict-provider and the public key. Payouts are paid from the account's one wallet: deposits fill it, less
+pawaPay's 4% fee, payouts and refunds take 1% on top, and `POST /_mbongo/pawapay/<id>/fund` tops it up:
 
 ```sh
 curl -X POST localhost:8080/_mbongo/pawapay/accounts -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN"   -d '{"name":"Acme","callbackUrl":"https://acme.example/pawapay","signedCallbacks":true}'

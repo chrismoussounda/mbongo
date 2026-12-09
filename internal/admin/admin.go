@@ -16,6 +16,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
@@ -42,6 +43,7 @@ type handler struct {
 	books   *bank.Bank
 	mtn     *mtn.Service
 	airtel  *airtel.Service
+	pawapay *pawapay.Service
 	faults  *faults.Injector
 	journal *report.Recorder
 	logger  *slog.Logger
@@ -50,11 +52,11 @@ type handler struct {
 // Routes does nothing without a token or owners, so the admin API is off unless asked for; the
 // routes that make clients and customers need the admin token itself. owners may be nil.
 func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m *mtn.Service, a *airtel.Service,
-	f *faults.Injector, d Devices, journal *report.Recorder, logger *slog.Logger) {
+	p *pawapay.Service, f *faults.Injector, d Devices, journal *report.Recorder, logger *slog.Logger) {
 	if token == "" && owners == nil {
 		return
 	}
-	h := &handler{token: token, owners: owners, books: books, mtn: m, airtel: a, faults: f, devices: d, journal: journal, logger: logger}
+	h := &handler{token: token, owners: owners, books: books, mtn: m, airtel: a, pawapay: p, faults: f, devices: d, journal: journal, logger: logger}
 	if token != "" {
 		mux.HandleFunc("POST /_mbongo/mtn/subscriptions", h.guard(h.subscription))
 		mux.HandleFunc("POST /_mbongo/mtn/api-users", h.guard(h.apiUser))
@@ -75,6 +77,9 @@ func Routes(mux *http.ServeMux, token string, owners Owners, books *bank.Bank, m
 	mux.HandleFunc("GET /_mbongo/report", h.scoped(h.report))
 	mux.HandleFunc("GET /_mbongo/report/runs", h.scoped(h.runs))
 	mux.HandleFunc("POST /_mbongo/report/runs", h.scoped(h.newRun))
+	if p != nil {
+		pawapayRoutes(mux, h)
+	}
 }
 
 func (h *handler) guard(next http.HandlerFunc) http.HandlerFunc {

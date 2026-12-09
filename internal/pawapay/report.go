@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
 
-// describe tells the journal which deposit a call was about and what its answer said.
+// describe tells the journal which payment a call was about and what its answer said.
 func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 	r := e.Request
 	token, _ := bearer(r)
@@ -34,6 +35,24 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 		}
 	case r.PathValue("id") != "":
 		c.Reference = r.PathValue("id")
+	case r.URL.Path == "/v2/payouts", r.URL.Path == "/v2/refunds":
+		describeOutflow(&c, e.Body, e.Status, answer.Status)
+	case r.URL.Path == "/v2/payouts/bulk":
+		var items []json.RawMessage
+		_ = json.Unmarshal(e.Body, &items)
+		var answers []struct {
+			Status string `json:"status"`
+		}
+		_ = json.Unmarshal(e.Answer, &answers)
+		for i, raw := range items {
+			item := report.Call{Operation: payoutKind.name}
+			status := ""
+			if i < len(answers) {
+				status = answers[i].Status
+			}
+			describeOutflow(&item, raw, e.Status, status)
+			c.Items = append(c.Items, item)
+		}
 	case r.URL.Path == "/v2/deposits":
 		var in struct {
 			DepositID         string          `json:"depositId"`
@@ -48,22 +67,47 @@ func (s *Service) describe(ctx context.Context, e report.Exchange) report.Call {
 		amount, _ := amountText(in.Amount)
 		c.Reference, c.Order, c.Amount, c.Currency = in.DepositID, in.ClientReferenceID, amount, in.Currency
 		c.Phone = in.Payer.AccountDetails.PhoneNumber
-		if e.Status == http.StatusOK {
-			switch answer.Status {
-			case "ACCEPTED":
-				c.Outcome = report.Pending
-			case "REJECTED":
-				c.Outcome = report.Refused
-			}
-		}
+		c.Outcome = initiated(e.Status, answer.Status)
 	}
 	return c
 }
 
-// seenAs maps pawaPay's statuses to the journal's; IN_RECONCILIATION is still pending for the merchant.
+func describeOutflow(c *report.Call, body []byte, httpStatus int, status string) {
+	var in struct {
+		PayoutID          string          `json:"payoutId"`
+		RefundID          string          `json:"refundId"`
+		DepositID         string          `json:"depositId"`
+		Amount            json.RawMessage `json:"amount"`
+		Currency          string          `json:"currency"`
+		ClientReferenceID string          `json:"clientReferenceId"`
+		Recipient         payer           `json:"recipient"`
+	}
+	if json.Unmarshal(body, &in) != nil {
+		return
+	}
+	amount, _ := amountText(in.Amount)
+	c.Reference, c.Order, c.Amount, c.Currency = in.PayoutID+in.RefundID, in.ClientReferenceID, amount, in.Currency
+	c.RefundOf, c.Phone = in.DepositID, in.Recipient.AccountDetails.PhoneNumber
+	c.Outcome = initiated(httpStatus, status)
+}
+
+func initiated(httpStatus int, status string) string {
+	if httpStatus != http.StatusOK {
+		return ""
+	}
+	switch status {
+	case "ACCEPTED":
+		return report.Pending
+	case "REJECTED":
+		return report.Refused
+	}
+	return ""
+}
+
+// seenAs maps pawaPay's statuses to the journal's; ENQUEUED and IN_RECONCILIATION are still pending for the merchant.
 func seenAs(status string) string {
 	switch status {
-	case "ACCEPTED", "PROCESSING", "IN_RECONCILIATION":
+	case "ACCEPTED", "ENQUEUED", "PROCESSING", "IN_RECONCILIATION":
 		return report.Pending
 	case "COMPLETED":
 		return report.Successful
@@ -73,7 +117,22 @@ func seenAs(status string) string {
 	return ""
 }
 
-func (s *Service) Outcome(ctx context.Context, accountID, id, _ string) (string, error) {
+func (s *Service) Outcome(ctx context.Context, accountID, id, operation string) (string, error) {
+	if operation == payoutKind.name || operation == refundKind.name {
+		k := payoutKind
+		if operation == refundKind.name {
+			k = refundKind
+		}
+		p, err := s.store.payout(ctx, k, accountID, id)
+		if errors.Is(err, ErrNotFound) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		status, _, err := s.payoutState(ctx, p)
+		return seenAs(status), err
+	}
 	d, err := s.store.deposit(ctx, accountID, id)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
@@ -85,9 +144,15 @@ func (s *Service) Outcome(ctx context.Context, accountID, id, _ string) (string,
 	return seenAs(status), err
 }
 
-// RefundTarget finds nothing: Mbongo's pawaPay has no refunds yet.
-func (s *Service) RefundTarget(context.Context, string, string) (report.Target, bool, error) {
-	return report.Target{}, false, nil
+func (s *Service) RefundTarget(ctx context.Context, accountID, depositID string) (report.Target, bool, error) {
+	d, err := s.store.deposit(ctx, accountID, depositID)
+	if errors.Is(err, ErrNotFound) {
+		return report.Target{}, false, nil
+	}
+	if err != nil {
+		return report.Target{}, false, err
+	}
+	return report.Target{Reference: d.ID, Operation: depositKind.name, Amount: strconv.FormatInt(d.Amount, 10), Currency: d.Currency}, true, nil
 }
 
 func (s *Service) ClientName(ctx context.Context, accountID string) (string, error) {

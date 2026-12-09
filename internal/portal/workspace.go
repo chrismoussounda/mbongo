@@ -15,6 +15,7 @@ import (
 	"github.com/chrismoussounda/mbongo/internal/i18n"
 	"github.com/chrismoussounda/mbongo/internal/money"
 	"github.com/chrismoussounda/mbongo/internal/mtn"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/ui"
 )
 
@@ -33,6 +34,15 @@ type app struct {
 	Balance string
 }
 
+type pawaAccount struct {
+	pawapay.Account
+	Wallets []pawaWallet
+}
+
+type pawaWallet struct {
+	Provider, Label, Balance string
+}
+
 type workspace struct {
 	Login, Base string
 	Failed      bool
@@ -42,6 +52,7 @@ type workspace struct {
 	Problem      i18n.Phrase
 	MTN          []subscription
 	Airtel       []app
+	PawaPay      []pawaAccount
 	Clients      []option
 	Rules        []rule
 	Reports      []clientReport
@@ -52,6 +63,7 @@ func (p *Portal) workspaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /_mbongo/account/mtn/subscriptions", p.signedIn(p.subscribe))
 	mux.HandleFunc("POST /_mbongo/account/mtn/api-users", p.signedIn(p.addAPIUser))
 	mux.HandleFunc("POST /_mbongo/account/airtel/apps", p.signedIn(p.addApp))
+	mux.HandleFunc("POST /_mbongo/account/pawapay/accounts", p.signedIn(p.addPawapayAccount))
 	mux.HandleFunc("POST /_mbongo/account/token", p.signedIn(p.newToken))
 	mux.HandleFunc("POST /_mbongo/account/fund", p.signedIn(p.fund))
 	mux.HandleFunc("POST /_mbongo/account/auto-approve", p.signedIn(p.autoApprove))
@@ -137,6 +149,20 @@ func (p *Portal) workspace(ctx context.Context, u User) (workspace, error) {
 				return ws, err
 			}
 			ws.Airtel = append(ws.Airtel, app{a, balance(wallet)})
+		case "pawapay":
+			a, err := p.pawapay.Account(ctx, c.ref)
+			if err != nil {
+				return ws, err
+			}
+			wallets, err := p.pawapay.Balances(ctx, c.ref)
+			if err != nil {
+				return ws, err
+			}
+			pa := pawaAccount{Account: a}
+			for _, w := range wallets {
+				pa.Wallets = append(pa.Wallets, pawaWallet{pawapay.ProviderCode(w.Operator), operatorName(string(w.Operator)), balance(w)})
+			}
+			ws.PawaPay = append(ws.PawaPay, pa)
 		}
 	}
 	ws.Clients = clientOptions(ws)
@@ -219,6 +245,32 @@ func (p *Portal) addApp(w http.ResponseWriter, r *http.Request, u User) {
 	p.own(w, r, u, "airtel", "", app.ClientID)
 }
 
+func (p *Portal) addPawapayAccount(w http.ResponseWriter, r *http.Request, u User) {
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	callback := strings.TrimSpace(r.PostFormValue("callbackUrl"))
+	if name == "" {
+		p.formError(w, r, u, i18n.P("Give the account a name."))
+		return
+	}
+	if callback != "" {
+		if c, err := url.Parse(callback); err != nil || (c.Scheme != "https" && c.Scheme != "http") || !validHost(c.Hostname()) {
+			p.formError(w, r, u, i18n.P("Give a full callback URL, such as https://app.example.com/pawapay/callback."))
+			return
+		}
+	}
+	if !p.limited(w, r, u) {
+		return
+	}
+	defer p.creating.Unlock()
+	a, err := p.pawapay.CreateAccount(r.Context(), pawapay.Account{Name: name, CallbackURL: callback,
+		SignedCallbacks: r.PostFormValue("signedCallbacks") == "on"})
+	if err != nil {
+		p.internal(w, err)
+		return
+	}
+	p.own(w, r, u, "pawapay", "", a.ID)
+}
+
 func (p *Portal) newToken(w http.ResponseWriter, r *http.Request, u User) {
 	token := "mbongo_" + random()
 	if _, err := p.db.ExecContext(r.Context(), `INSERT INTO portal_tokens (user_id, hash, created_at) VALUES (?, ?, ?)
@@ -266,10 +318,32 @@ func (p *Portal) fund(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	account, add := p.airtel.Account, p.airtel.Fund
-	if operator == "mtn" {
+	switch operator {
+	case "mtn":
 		account, add = p.mtn.Account, p.mtn.Fund
+	case "pawapay":
+		provider := r.PostFormValue("provider")
+		account = func(ctx context.Context, id string) (bank.Account, error) {
+			wallets, err := p.pawapay.Balances(ctx, id)
+			for _, w := range wallets {
+				if pawapay.ProviderCode(w.Operator) == provider {
+					return w, err
+				}
+			}
+			if err == nil {
+				err = pawapay.ErrNoProvider
+			}
+			return bank.Account{}, err
+		}
+		add = func(ctx context.Context, id string, amount int64) (bank.Account, error) {
+			return p.pawapay.Fund(ctx, id, provider, amount)
+		}
 	}
 	a, err := account(r.Context(), client)
+	if errors.Is(err, pawapay.ErrNoProvider) {
+		p.formError(w, r, u, i18n.P("Choose the MTN or Airtel wallet."))
+		return
+	}
 	if err != nil {
 		p.internal(w, err)
 		return
@@ -294,8 +368,11 @@ func (p *Portal) autoApprove(w http.ResponseWriter, r *http.Request, u User) {
 	}
 	on := r.PostFormValue("on") == "true"
 	set := p.airtel.SetAutoApprove
-	if operator == "mtn" {
+	switch operator {
+	case "mtn":
 		set = p.mtn.SetAutoApprove
+	case "pawapay":
+		set = p.pawapay.SetAutoApprove
 	}
 	if err := set(r.Context(), client, on); err != nil {
 		p.internal(w, err)
@@ -363,10 +440,23 @@ func back(w http.ResponseWriter, r *http.Request, section string) {
 }
 
 func sectionOf(operator string) string {
-	if operator == "mtn" {
+	switch operator {
+	case "mtn":
 		return "mtn"
+	case "pawapay":
+		return "pawapay"
 	}
 	return "airtel"
+}
+
+func operatorName(operator string) string {
+	switch operator {
+	case "mtn":
+		return "MTN"
+	case "pawapay":
+		return "pawaPay"
+	}
+	return "Airtel"
 }
 
 func (p *Portal) showWorkspace(w http.ResponseWriter, r *http.Request, u User, status int, problem i18n.Phrase) {

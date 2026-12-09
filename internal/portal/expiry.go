@@ -51,16 +51,22 @@ func (p *Portal) Expire(ctx context.Context) error {
 			if c.off || !c.lastToken.Before(cutoff) {
 				continue
 			}
-			setOff := p.airtel.SetOff
-			if c.operator == "mtn" {
-				setOff = p.mtn.SetOff
-			}
-			if err := setOff(ctx, c.id, true); err != nil {
+			if err := p.setOff(c.operator)(ctx, c.id, true); err != nil {
 				failed = append(failed, err)
 			}
 		}
 	}
 	return errors.Join(failed...)
+}
+
+func (p *Portal) setOff(operator string) func(context.Context, string, bool) error {
+	switch operator {
+	case "mtn":
+		return p.mtn.SetOff
+	case "pawapay":
+		return p.pawapay.SetOff
+	}
+	return p.airtel.SetOff
 }
 
 func (p *Portal) turnOn(w http.ResponseWriter, r *http.Request, u User) {
@@ -69,11 +75,7 @@ func (p *Portal) turnOn(w http.ResponseWriter, r *http.Request, u User) {
 		p.formError(w, r, u, i18n.P("That wallet is not in your workspace."))
 		return
 	}
-	setOff := p.airtel.SetOff
-	if operator == "mtn" {
-		setOff = p.mtn.SetOff
-	}
-	if err := setOff(r.Context(), client, false); err != nil {
+	if err := p.setOff(operator)(r.Context(), client, false); err != nil {
 		p.internal(w, err)
 		return
 	}

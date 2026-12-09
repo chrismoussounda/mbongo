@@ -11,7 +11,11 @@ import (
 )
 
 func (h *handler) ledgers() map[string]report.Ledger {
-	return map[string]report.Ledger{"mtn": h.mtn, "airtel": h.airtel}
+	ledgers := map[string]report.Ledger{"mtn": h.mtn, "airtel": h.airtel}
+	if h.pawapay != nil {
+		ledgers["pawapay"] = h.pawapay
+	}
+	return ledgers
 }
 
 func (h *handler) scope(w http.ResponseWriter, r *http.Request, c caller, s report.Scope) (report.Scope, bool) {
@@ -69,7 +73,7 @@ func (h *handler) newRun(w http.ResponseWriter, r *http.Request, c caller) {
 		return
 	}
 	if s.Client != "" && !h.exists(r, s.Operator, s.Client) {
-		h.refuse(w, "unknown client: an MTN API user or an Airtel client id")
+		h.refuse(w, unknownClient)
 		return
 	}
 	run, err := h.journal.NewRun(r.Context(), s)

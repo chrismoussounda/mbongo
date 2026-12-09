@@ -115,11 +115,14 @@ func TestUnknownFaultAndClearAll(t *testing.T) {
 
 func TestPhoneIsFoundWhereEachOperatorPutsIt(t *testing.T) {
 	for body, want := range map[string]string{
-		`{"payer":{"partyIdType":"MSISDN","partyId":"46733123453"}}`:  "46733123453",
-		`{"payee":{"partyIdType":"MSISDN","partyId":"242061234567"}}`: "242061234567",
-		`{"payee":{"msisdn":"055000001"}}`:                            "055000001",
-		`{"subscriber":{"msisdn":"055000002"}}`:                       "055000002",
-		`not json`:                                                    "",
+		`{"payer":{"partyIdType":"MSISDN","partyId":"46733123453"}}`:           "46733123453",
+		`{"payee":{"partyIdType":"MSISDN","partyId":"242061234567"}}`:          "242061234567",
+		`{"payee":{"msisdn":"055000001"}}`:                                     "055000001",
+		`{"subscriber":{"msisdn":"055000002"}}`:                                "055000002",
+		`{"recipient":{"accountDetails":{"phoneNumber":"242053456789"}}}`:      "242053456789",
+		`[{"recipient":{"accountDetails":{"phoneNumber":"242063456789"}}},{}]`: "242063456789",
+		`[]`:       "",
+		`not json`: "",
 	} {
 		if got := faults.Phone([]byte(body)); got != want {
 			t.Errorf("%s: %q", body, got)

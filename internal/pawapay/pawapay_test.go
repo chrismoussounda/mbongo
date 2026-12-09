@@ -313,7 +313,7 @@ func TestPayerApprovesOnPhone(t *testing.T) {
 	}
 	phone := e.svc.Phone(bank.MTN)
 	prompts, err := phone.Prompts(e.ctx, "242061234567")
-	if err != nil || len(prompts) != 1 || prompts[0].Payee != "Acme Shop" {
+	if err != nil || len(prompts) != 1 || prompts[0].Payee != "PAWAPAY" || prompts[0].Message != "Acme Shop" {
 		t.Fatalf("prompts %+v %v", prompts, err)
 	}
 	if err := phone.Answer(e.ctx, prompts[0].ID, true); err != nil {
@@ -330,7 +330,7 @@ func TestPayerApprovesOnPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, b := range balances {
-		if want := map[bank.Operator]int64{bank.MTN: 1000, bank.Airtel: 0}[b.Operator]; b.Balance != want {
+		if want := map[bank.Operator]int64{bank.MTN: 960, bank.Airtel: 0}[b.Operator]; b.Balance != want {
 			t.Errorf("%s wallet %d, want %d", b.Operator, b.Balance, want)
 		}
 	}
@@ -662,5 +662,46 @@ func TestResendWithoutCallbackURLShowsInTheReport(t *testing.T) {
 	if err := e.books.DB().QueryRowContext(e.ctx, `SELECT COUNT(*) FROM report_callbacks
 		WHERE reference = ? AND error = 'the account has no callback URL'`, id).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d failed callbacks recorded, %v", n, err)
+	}
+}
+
+func TestTokenUseIsKeptToTheHour(t *testing.T) {
+	e := setup(t, acme())
+	used := func() time.Time {
+		a, err := e.svc.Account(e.ctx, e.account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.LastUsed
+	}
+	if !used().Equal(start) {
+		t.Fatalf("new account %v", used())
+	}
+	e.clock.Advance(30 * time.Minute)
+	e.call("GET", "/v2/active-conf", e.account.Token, nil)
+	if !used().Equal(start) {
+		t.Errorf("within the hour %v", used())
+	}
+	e.clock.Advance(31 * time.Minute)
+	e.call("GET", "/v2/active-conf", e.account.Token, nil)
+	if !used().Equal(start.Add(61 * time.Minute)) {
+		t.Errorf("after the hour %v", used())
+	}
+}
+
+func TestAccountsFromBeforeLastUseStartFromMbongosClock(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.books.DB().ExecContext(e.ctx, "UPDATE pawapay_accounts SET last_used_at = 0"); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(40 * 24 * time.Hour)
+	svc, err := pawapay.New(e.ctx, e.books, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func(context.Context, string, http.Header, []byte) (int, error) { return http.StatusOK, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := svc.Account(e.ctx, e.account.ID)
+	if err != nil || !a.LastUsed.Equal(e.clock.Now()) {
+		t.Fatalf("last used %v, want %v (%v)", a.LastUsed, e.clock.Now(), err)
 	}
 }

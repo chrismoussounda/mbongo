@@ -15,7 +15,7 @@
   "tags": [
     { "name": "mtn", "description": "MTN MoMo subscriptions, API users and wallets" },
     { "name": "airtel", "description": "Airtel Money apps and wallets" },
-    { "name": "pawapay", "description": "pawaPay merchant accounts and the payer's answer" },
+    { "name": "pawapay", "description": "pawaPay merchant accounts, their wallets and the payer's answer" },
     { "name": "customers", "description": "Payers' wallets and phones" },
     { "name": "faults", "description": "Failures on demand; see docs/faults.md" },
     { "name": "report", "description": "What an integration got wrong; see docs/report.md" },
@@ -292,12 +292,54 @@
         }
       }
     },
+    "/_mbongo/pawapay/{account}/fund": {
+      "post": {
+        "tags": ["pawapay"],
+        "operationId": "fundPawapayAccount",
+        "summary": "Top up the account's wallet at one provider, which payouts and refunds are paid from, in XAF",
+        "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["provider", "amount"],
+                "properties": {
+                  "provider": { "type": "string", "enum": ["MTN_MOMO_COG", "AIRTEL_COG"] },
+                  "amount": { "type": "string", "example": "500000" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The wallet's new balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": "string" },
+                    "balance": { "type": "string" },
+                    "currency": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
     "/_mbongo/pawapay/{account}/deposits/{id}/approve": {
       "post": {
         "tags": ["pawapay"],
         "operationId": "approvePawapayDeposit",
         "summary": "The payer says yes",
-        "security": [{ "adminToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
         "responses": {
           "204": { "description": "Approved" },
@@ -312,7 +354,6 @@
         "tags": ["pawapay"],
         "operationId": "refusePawapayDeposit",
         "summary": "The payer says no",
-        "security": [{ "adminToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/PawapayAccount" }, { "$ref": "#/components/parameters/PawapayDeposit" }],
         "responses": {
           "204": { "description": "Refused" },
@@ -473,7 +514,7 @@
       "PawapayDeposit": { "name": "id", "in": "path", "required": true, "description": "The deposit's depositId.", "schema": { "type": "string" } },
       "AirtelId": { "name": "id", "in": "path", "required": true, "description": "The payment's transaction.id.", "schema": { "type": "string" } },
       "ScopeOperator": { "name": "operator", "in": "query", "schema": { "$ref": "#/components/schemas/Operator" } },
-      "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user or an Airtel client id; needs operator.", "schema": { "type": "string" } }
+      "ScopeClient": { "name": "client", "in": "query", "description": "An MTN API user, an Airtel client id or a pawaPay account id; needs operator.", "schema": { "type": "string" } }
     },
     "requestBodies": {
       "Amount": {
@@ -524,11 +565,13 @@
         "type": "string",
         "description": "Empty or left out matches every operation. Each operator takes its own list.",
         "enum": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder",
-          "keys", "collection", "cashout", "cashin", "disbursement", "user", "resend", "activeconf", "predict", "callback"],
+          "keys", "collection", "cashout", "cashin", "disbursement", "user", "resend", "payout", "bulkpayout", "payoutstatus",
+          "payoutresend", "payoutcancel", "refundstatus", "refundresend", "refundcancel", "activeconf", "predict", "callback"],
         "x-mbongo-operations": {
           "mtn": ["apiuser", "token", "requesttopay", "transfer", "deposit", "refund", "status", "balance", "accountholder", "callback"],
           "airtel": ["token", "keys", "collection", "refund", "status", "cashout", "cashin", "disbursement", "balance", "user", "callback"],
-          "pawapay": ["deposit", "status", "resend", "activeconf", "predict", "keys", "callback"]
+          "pawapay": ["deposit", "status", "resend", "payout", "bulkpayout", "payoutstatus", "payoutresend", "payoutcancel",
+            "refund", "refundstatus", "refundresend", "refundcancel", "activeconf", "balance", "predict", "keys", "callback"]
         }
       },
       "NewFaultRule": {
@@ -536,7 +579,7 @@
         "required": ["operator", "fault"],
         "properties": {
           "operator": { "$ref": "#/components/schemas/Operator" },
-          "client": { "type": "string", "description": "An MTN API user or an Airtel client id; other clients are not touched." },
+          "client": { "type": "string", "description": "An MTN API user, an Airtel client id or a pawaPay account id; other clients are not touched." },
           "operation": { "$ref": "#/components/schemas/Operation" },
           "phone": { "type": "string", "description": "Only calls for this number." },
           "fault": { "$ref": "#/components/schemas/Fault" },
@@ -562,7 +605,7 @@
         "type": "object",
         "properties": {
           "operator": { "$ref": "#/components/schemas/Operator" },
-          "client": { "type": "string", "description": "An MTN API user or an Airtel client id." }
+          "client": { "type": "string", "description": "An MTN API user, an Airtel client id or a pawaPay account id." }
         }
       },
       "Run": {

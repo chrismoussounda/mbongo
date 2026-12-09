@@ -59,7 +59,7 @@
       const sync = () => {
         const operator = from.value.split(" ")[0];
         for (const el of form.querySelectorAll("[data-operator]")) {
-          const off = el.dataset.operator !== operator;
+          const off = !el.dataset.operator.split(" ").includes(operator);
           el.hidden = off;
           el.disabled = off;
         }

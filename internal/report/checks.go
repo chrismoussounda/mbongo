@@ -64,14 +64,17 @@ type ClientReport struct {
 
 var (
 	collections = map[string]bool{"requesttopay": true, "collection": true, "cashout": true}
-	payouts     = map[string]bool{"transfer": true, "deposit": true, "cashin": true, "disbursement": true}
+	payouts     = map[string]bool{"transfer": true, "deposit": true, "cashin": true, "disbursement": true, "payout": true}
+	// statuses are the calls that ask for one payment's status: pawaPay has one per kind of payment.
+	statuses = map[string]bool{"status": true, "payoutstatus": true, "refundstatus": true}
 )
 
 func creates(op string) bool { return collections[op] || payouts[op] || op == "refund" }
 
-func direction(op string) string {
+// direction tells collections from payouts; pawaPay's deposit is a collection, MTN's a payout.
+func direction(operator, op string) string {
 	switch {
-	case collections[op]:
+	case operator == "pawapay" && op == "deposit", collections[op]:
 		return "collection"
 	case payouts[op]:
 		return "payout"
@@ -126,8 +129,11 @@ func delivered(cb Callback) bool {
 }
 
 // family keeps apart the payments an operator numbers separately: Airtel's disbursements
-// and refunds have ids of their own.
+// and refunds have ids of their own, as pawaPay's deposits, payouts and refunds do.
 func family(operator string, c Call) string {
+	if operator == "pawapay" {
+		return pawapayFamilies[c.Operation]
+	}
 	if operator != "airtel" {
 		return ""
 	}
@@ -142,6 +148,9 @@ func family(operator string, c Call) string {
 }
 
 const disbursementPath = "/standard/v1/disbursements/"
+
+var pawapayFamilies = map[string]string{"deposit": "deposit", "status": "deposit", "payout": "payout",
+	"payoutstatus": "payout", "refund": "refund", "refundstatus": "refund"}
 
 type traffic struct {
 	operator, client string
@@ -220,7 +229,7 @@ func (rec *Recorder) Build(ctx context.Context, run int64, ledgers map[string]Le
 
 func (t *traffic) sort(ctx context.Context, ledger Ledger) error {
 	for _, c := range t.calls {
-		if c.Reference == "" || (!creates(c.Operation) && c.Operation != "status") {
+		if c.Reference == "" || (!creates(c.Operation) && !statuses[c.Operation]) {
 			continue
 		}
 		k := keyOf(t.operator, c)

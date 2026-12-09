@@ -330,6 +330,120 @@ func TestRequestWithSavesNothingWhenTheExtraStepFails(t *testing.T) {
 	}
 }
 
+func TestRefuseWithKeepsTheTransactionPendingWhenTheExtraStepFails(t *testing.T) {
+	f := setup(t)
+	f.customer("242061234567", 10_000)
+	f.merchant("acme", 0)
+	tx, _ := f.request(bank.Collection, "ref-1", 100)
+	boom := errors.New("boom")
+	if _, err := f.bank.RefuseWith(f.ctx, tx.ID, bank.ReasonRefused, func(*sql.Tx) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	if got, err := f.bank.Transaction(f.ctx, tx.ID); err != nil || got.Status != bank.Pending {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if _, err := f.bank.RefuseWith(f.ctx, tx.ID, bank.ReasonRefused, func(*sql.Tx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.bank.Transaction(f.ctx, tx.ID); got.Status != bank.Failed {
+		t.Fatalf("status %s", got.Status)
+	}
+	f.check()
+}
+
+func TestOperatorKeepsTheFeeOfACollection(t *testing.T) {
+	f := setup(t)
+	c := f.customer("242061234567", 1_000)
+	m := f.merchant("acme", 0)
+	req := bank.Request{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567",
+		Amount: 1_000, Currency: "XAF", PartnerRef: "ref-1", Fee: 40}
+	tx, err := f.bank.Request(f.ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.bank.Approve(f.ctx, tx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.balance(c) != 0 || f.balance(m) != 960 {
+		t.Fatalf("customer %d, merchant %d", f.balance(c), f.balance(m))
+	}
+	f.check()
+	for _, bad := range []bank.Request{
+		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r2", Fee: 11},
+		{Kind: bank.Collection, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r3", Fee: -1},
+		{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme", Phone: "242061234567", Amount: 10, Currency: "XAF", PartnerRef: "r4", Fee: -1},
+	} {
+		if _, err := f.bank.Request(f.ctx, bad); !errors.Is(err, bank.ErrInvalid) {
+			t.Errorf("fee %d on %s: %v", bad.Fee, bad.Kind, err)
+		}
+	}
+}
+
+func TestOperatorKeepsTheFeeOfAPayoutOnTopOfIt(t *testing.T) {
+	f := setup(t)
+	c := f.customer("242061234567", 0)
+	m := f.merchant("acme", 1_010)
+	payout := func(ref string) bank.Transaction {
+		tx, err := f.bank.Request(f.ctx, bank.Request{Kind: bank.Payout, Operator: bank.MTN, Merchant: "acme",
+			Phone: "242061234567", Amount: 1_000, Currency: "XAF", PartnerRef: ref, Fee: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.bank.Approve(f.ctx, tx.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := payout("ref-1"); got.Status != bank.Successful || f.balance(c) != 1_000 || f.balance(m) != 0 {
+		t.Fatalf("%s: customer %d, merchant %d", got.Status, f.balance(c), f.balance(m))
+	}
+	if _, err := f.bank.Fund(f.ctx, m.ID, 1_009); err != nil {
+		t.Fatal(err)
+	}
+	if got := payout("ref-2"); got.Status != bank.Failed || got.Reason != bank.ReasonNotEnoughFunds || f.balance(m) != 1_009 {
+		t.Fatalf("%s %s: merchant %d", got.Status, got.Reason, f.balance(m))
+	}
+	f.check()
+}
+
+func TestTransferInTheCallersTransaction(t *testing.T) {
+	f := setup(t)
+	m := f.merchant("acme", 1_000)
+	a, err := f.bank.OpenMerchant(f.ctx, bank.Airtel, "acme", "XAF", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transfer := func(from, to, amount int64) error {
+		tx, err := f.bank.DB().BeginTx(f.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := f.bank.Transfer(f.ctx, tx, from, to, amount); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if err := transfer(m.ID, a.ID, 400); err != nil || f.balance(m) != 600 || f.balance(a) != 400 {
+		t.Fatalf("%v: %d %d", err, f.balance(m), f.balance(a))
+	}
+	f.check()
+	for name, c := range map[string]struct {
+		from, to, amount int64
+		want             error
+	}{
+		"more than held": {m.ID, a.ID, 601, bank.ErrInvalid},
+		"nothing":        {m.ID, a.ID, 0, bank.ErrInvalid},
+		"to itself":      {m.ID, m.ID, 1, bank.ErrInvalid},
+		"no account":     {m.ID, 999, 1, bank.ErrNotFound},
+	} {
+		if err := transfer(c.from, c.to, c.amount); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestFundTopsUpFromTheMint(t *testing.T) {
 	f := setup(t)
 	m := f.merchant("acme", 1_000)

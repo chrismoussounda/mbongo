@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,6 +68,8 @@ type Account struct {
 	SignedCallbacks bool   `json:"signed_callbacks"`
 	AutoApprove     bool   `json:"auto_approve"`
 	Off             bool   `json:"off,omitempty"`
+	// LastUsed is when the token last worked, kept to the hour, so the demo can switch off idle accounts.
+	LastUsed time.Time `json:"-"`
 }
 
 // Sender delivers a callback and returns the HTTP status the receiver answered.
@@ -128,17 +131,28 @@ func (s *Service) WithReport(rec *report.Recorder) *Service {
 	return s
 }
 
-// Routes registers pawaPay's paths. Each one can be made to fail by a rule naming its operation:
-// deposit, status, resend, activeconf, predict or keys.
+// Routes registers pawaPay's paths. Each one can be made to fail by a rule naming its operation,
+// as faults.Operations lists them.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h func(http.ResponseWriter, *http.Request, Account)) {
+		_, path, _ := strings.Cut(pattern, " ")
 		mux.Handle(pattern, s.journal.Wrap("pawapay", operation, s.describe,
-			s.faults.Wrap("pawapay", operation, answers{}, s.caller, s.authorized(h))))
+			s.faults.Wrap("pawapay", operation, answers{kindOfPath(path)}, s.caller, s.authorized(h))))
 	}
 	handle("POST /v2/deposits", "deposit", s.initiate)
 	handle("GET /v2/deposits/{id}", "status", s.status)
 	handle("POST /v2/deposits/resend-callback/{id}", "resend", s.resend)
+	handle("POST /v2/payouts", "payout", s.initiateHandler(payoutKind))
+	handle("POST /v2/payouts/bulk", "bulkpayout", s.bulk)
+	handle("GET /v2/payouts/{id}", "payoutstatus", s.payoutStatus(payoutKind))
+	handle("POST /v2/payouts/resend-callback/{id}", "payoutresend", s.payoutResend(payoutKind))
+	handle("POST /v2/payouts/fail-enqueued/{id}", "payoutcancel", s.failEnqueued(payoutKind))
+	handle("POST /v2/refunds", "refund", s.initiateHandler(refundKind))
+	handle("GET /v2/refunds/{id}", "refundstatus", s.payoutStatus(refundKind))
+	handle("POST /v2/refunds/resend-callback/{id}", "refundresend", s.payoutResend(refundKind))
+	handle("POST /v2/refunds/fail-enqueued/{id}", "refundcancel", s.failEnqueued(refundKind))
 	handle("GET /v2/active-conf", "activeconf", s.activeConf)
+	handle("GET /v2/wallet-balances", "balance", s.walletBalances)
 	handle("POST /v2/predict-provider", "predict", s.predict)
 	handle("GET /v2/public-key/http", "keys", s.publicKeys)
 }
@@ -171,9 +185,13 @@ func (s *Service) update(ctx context.Context, id, column string, on bool) error 
 	return nil
 }
 
-// SetOff stops the token working, as revoking it in the dashboard does.
+// SetOff stops the token working, as revoking it in the dashboard does. Turning it back on counts
+// as a use, so an idle account is not switched off again at once.
 func (s *Service) SetOff(ctx context.Context, id string, off bool) error {
-	return s.update(ctx, id, "off", off)
+	if err := s.update(ctx, id, "off", off); err != nil || off {
+		return err
+	}
+	return s.store.touch(ctx, id)
 }
 
 func (s *Service) SetAutoApprove(ctx context.Context, id string, on bool) error {
@@ -182,6 +200,32 @@ func (s *Service) SetAutoApprove(ctx context.Context, id string, on bool) error 
 
 func (s *Service) SetSignedCallbacks(ctx context.Context, id string, on bool) error {
 	return s.update(ctx, id, "signed_callbacks", on)
+}
+
+// Numbers takes the phones from deposits, payouts and refunds alike.
+func (s *Service) Numbers(ctx context.Context, accountID string) ([]Number, error) {
+	rows, err := s.store.db.QueryContext(ctx, `SELECT provider, phone FROM pawapay_deposits WHERE account_id = ?
+		UNION SELECT provider, phone FROM pawapay_payouts WHERE account_id = ? ORDER BY 1, 2`, accountID, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Number
+	for rows.Next() {
+		var code, phone string
+		if err := rows.Scan(&code, &phone); err != nil {
+			return nil, err
+		}
+		if p, ok := providerByCode(code); ok {
+			out = append(out, Number{p.operator, walletName(p, phone)})
+		}
+	}
+	return out, rows.Err()
+}
+
+type Number struct {
+	Operator bank.Operator
+	Phone    string
 }
 
 // Balances are the account's collection wallets, one per operator.
@@ -195,6 +239,15 @@ func (s *Service) Balances(ctx context.Context, id string) ([]bank.Account, erro
 		list = append(list, a)
 	}
 	return list, nil
+}
+
+func ProviderCode(op bank.Operator) string {
+	for _, p := range providers {
+		if p.operator == op {
+			return p.code
+		}
+	}
+	return ""
 }
 
 func merchantName(accountID string) string { return "pawapay:" + accountID }
@@ -231,15 +284,16 @@ func (s *Service) decide(ctx context.Context, accountID, depositID string, f fun
 	return nil
 }
 
-// settled sends the callback of a deposit whose payer never answered: pawaPay calls back on every
-// final status. Other outcomes are sent where they are decided.
+// settled sends the callback of a deposit whose payer never answered, or of a payout that never
+// ran: pawaPay calls back on every final status. Other outcomes are sent where they are decided.
 func (s *Service) settled(ctx context.Context, t bank.Transaction) {
 	if t.Status != bank.Expired {
 		return
 	}
-	d, err := s.store.depositWhere(ctx, "transaction_id = ?", t.ID)
-	if err == nil {
+	if d, err := s.store.depositWhere(ctx, "transaction_id = ?", t.ID); err == nil {
 		s.notify(d)
+	} else if p, err := s.store.payoutWhere(ctx, "transaction_id = ?", t.ID); err == nil {
+		s.announce(s.payoutNotice(p))
 	}
 }
 
@@ -254,13 +308,16 @@ type Phone struct {
 
 func (s *Service) Phone(op bank.Operator) Phone { return Phone{s, op} }
 
-// reconcilingForever marks a sandbox test deposit that stays IN_RECONCILIATION: nobody can answer it.
+// reconcilingForever marks a sandbox test deposit or payout that stays IN_RECONCILIATION: nobody can answer it.
 const reconcilingForever = "9999"
 
-const waiting = `SELECT d.transaction_id, a.name, d.customer_message
+// displayedName is who a payer sees on the PIN prompt: pawaPay, which collects through its own
+// account at each operator (docs and sandbox), not the merchant.
+const displayedName = "PAWAPAY"
+
+const waiting = `SELECT d.transaction_id, '` + displayedName + `', d.customer_message
 	FROM pawapay_deposits d
 	JOIN transactions t ON t.id = d.transaction_id
-	JOIN pawapay_accounts a ON a.id = d.account_id
 	JOIN accounts c ON c.id = t.customer_id
 	WHERE t.status = 'pending' AND t.expires_at > ? AND t.operator = ?
 	AND d.reconciling_until <> '` + reconcilingForever + `'`
@@ -294,10 +351,12 @@ func (p Phone) Answer(ctx context.Context, transactionID string, approve bool) e
 	return err
 }
 
-// Describe shows the name pawaPay displays to the payer, and the operator's own transaction id.
+// Describe shows the name pawaPay displays to the payer or recipient, and the operator's own transaction id.
 func (p Phone) Describe(ctx context.Context, t bank.Transaction) (counterparty, ref string, err error) {
 	err = p.s.store.db.QueryRowContext(ctx, `SELECT a.name, d.provider_tx_id FROM pawapay_deposits d
-		JOIN pawapay_accounts a ON a.id = d.account_id WHERE d.transaction_id = ?`, t.ID).Scan(&counterparty, &ref)
+		JOIN pawapay_accounts a ON a.id = d.account_id WHERE d.transaction_id = ?
+		UNION ALL SELECT a.name, o.provider_tx_id FROM pawapay_payouts o
+		JOIN pawapay_accounts a ON a.id = o.account_id WHERE o.transaction_id = ?`, t.ID, t.ID).Scan(&counterparty, &ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", bank.ErrNotFound
 	}

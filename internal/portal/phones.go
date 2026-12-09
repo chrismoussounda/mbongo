@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
+	"github.com/chrismoussounda/mbongo/internal/pawapay"
 	"github.com/chrismoussounda/mbongo/internal/phone"
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
@@ -41,6 +42,14 @@ func (p *Portal) clients(ctx context.Context, u User) ([]ownClient, error) {
 	}
 	var out []ownClient
 	for _, c := range refs {
+		if c.operator == "pawapay" {
+			a, err := p.pawapay.Account(ctx, c.id)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, ownClient{c.operator, c.id, a.Off, a.LastUsed})
+			continue
+		}
 		if c.operator != "mtn" {
 			a, err := p.airtel.App(ctx, c.id)
 			if err != nil {
@@ -68,23 +77,36 @@ func (p *Portal) phones(ctx context.Context, u User) ([]phoneLink, error) {
 	seen := map[string]bool{}
 	var links []phoneLink
 	for _, c := range clients {
-		numbers := p.airtel.Numbers
-		name := "Airtel"
-		if c.operator == "mtn" {
-			numbers, name = p.mtn.Numbers, "MTN"
-		}
-		used, err := numbers(ctx, c.id)
+		used, err := p.numbers(ctx, c)
 		if err != nil {
 			return nil, err
 		}
 		for _, n := range used {
-			if key := c.operator + " " + n; !seen[key] {
+			op := string(n.Operator)
+			if key := op + " " + n.Phone; !seen[key] {
 				seen[key] = true
-				links = append(links, phoneLink{name, n, "/_mbongo/phone/" + c.operator + "/" + url.PathEscape(n), c.operator})
+				links = append(links, phoneLink{operatorName(op), n.Phone, "/_mbongo/phone/" + op + "/" + url.PathEscape(n.Phone), op})
 			}
 		}
 	}
 	return links, nil
+}
+
+// numbers are the phones a client's payments went to; a pawaPay account's reach both operators.
+func (p *Portal) numbers(ctx context.Context, c ownClient) ([]pawapay.Number, error) {
+	if c.operator == "pawapay" {
+		return p.pawapay.Numbers(ctx, c.id)
+	}
+	list := p.airtel.Numbers
+	if c.operator == "mtn" {
+		list = p.mtn.Numbers
+	}
+	used, err := list(ctx, c.id)
+	var out []pawapay.Number
+	for _, n := range used {
+		out = append(out, pawapay.Number{Operator: bank.Operator(c.operator), Phone: n})
+	}
+	return out, err
 }
 
 func (p *Portal) Merchants(ctx context.Context, workspace int64) (map[int64]bool, error) {
@@ -94,15 +116,25 @@ func (p *Portal) Merchants(ctx context.Context, workspace int64) (map[int64]bool
 	}
 	mine := map[int64]bool{}
 	for _, c := range clients {
-		account := p.airtel.Account
-		if c.operator == "mtn" {
-			account = p.mtn.Account
+		var wallets []bank.Account
+		switch c.operator {
+		case "pawapay":
+			wallets, err = p.pawapay.Balances(ctx, c.id)
+		case "mtn":
+			var a bank.Account
+			a, err = p.mtn.Account(ctx, c.id)
+			wallets = []bank.Account{a}
+		default:
+			var a bank.Account
+			a, err = p.airtel.Account(ctx, c.id)
+			wallets = []bank.Account{a}
 		}
-		a, err := account(ctx, c.id)
 		if err != nil {
 			return nil, err
 		}
-		mine[a.ID] = true
+		for _, a := range wallets {
+			mine[a.ID] = true
+		}
 	}
 	return mine, nil
 }

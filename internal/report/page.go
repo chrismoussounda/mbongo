@@ -39,7 +39,7 @@ var groupTitles = []struct{ Group, Title string }{
 	{Hygiene, "API hygiene"},
 }
 
-var operatorNames = map[string]string{"mtn": "MTN MoMo", "airtel": "Airtel Money"}
+var operatorNames = map[string]string{"mtn": "MTN MoMo", "airtel": "Airtel Money", "pawapay": "pawaPay"}
 
 type runLink struct {
 	ID      int64

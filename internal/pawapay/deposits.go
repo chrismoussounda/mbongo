@@ -175,10 +175,10 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 	}
 
 	if prior, err := s.store.deposit(r.Context(), a.ID, in.DepositID); err == nil {
-		writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "DUPLICATE_IGNORED", Created: prior.CreatedAt.UTC().Format(timeLayout)})
+		writeJSON(w, http.StatusOK, answer{ID: id, Status: "DUPLICATE_IGNORED", Created: prior.CreatedAt.UTC().Format(timeLayout)})
 		return
 	} else if !errors.Is(err, ErrNotFound) {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 
@@ -226,14 +226,14 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 		if prior, err := s.store.deposit(r.Context(), a.ID, in.DepositID); err == nil {
 			d.CreatedAt = prior.CreatedAt
 		}
-		writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "DUPLICATE_IGNORED", Created: d.CreatedAt.UTC().Format(timeLayout)})
+		writeJSON(w, http.StatusOK, answer{ID: id, Status: "DUPLICATE_IGNORED", Created: d.CreatedAt.UTC().Format(timeLayout)})
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, answer{DepositID: id, Status: "ACCEPTED", Created: d.CreatedAt.UTC().Format(timeLayout),
+	writeJSON(w, http.StatusOK, answer{ID: id, Status: "ACCEPTED", Created: d.CreatedAt.UTC().Format(timeLayout),
 		NextStep: "FINAL_STATUS"})
 }
 
@@ -319,6 +319,10 @@ func flatMetadata(items []map[string]any) (string, string, error) {
 	return b.String(), "", nil
 }
 
+// depositFee is what pawaPay keeps of a deposit: the sandbox credited 960 of 1000. Mbongo's XAF has
+// no decimals, so the merchant keeps the fraction pawaPay would take.
+func depositFee(amount int64) int64 { return amount * 4 / 100 }
+
 // walletName is the payer's wallet as Mbongo's MTN and Airtel keep it: MTN with 242, Airtel without.
 func walletName(prov provider, phone string) string {
 	if prov.operator == bank.Airtel {
@@ -357,7 +361,8 @@ func (s *Service) start(ctx context.Context, d deposit, prov provider, a Account
 		return d, err
 	}
 	t, err := s.books.RequestWith(ctx, bank.Request{Kind: bank.Collection, Operator: prov.operator, Merchant: merchantName(a.ID),
-		Phone: wallet, Amount: d.Amount, Currency: currency, PartnerRef: d.ID, ExternalID: d.ClientReferenceID, Window: window},
+		Phone: wallet, Amount: d.Amount, Currency: currency, PartnerRef: d.ID, ExternalID: d.ClientReferenceID, Window: window,
+		Fee: depositFee(d.Amount)},
 		func(tx *sql.Tx, t bank.Transaction) error {
 			d.TransactionID = sql.NullString{String: t.ID, Valid: true}
 			return insertDeposit(ctx, tx, d)
@@ -483,12 +488,12 @@ func (s *Service) status(w http.ResponseWriter, r *http.Request, a Account) {
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	data, err := s.data(r.Context(), d)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -506,20 +511,20 @@ func (s *Service) resend(w http.ResponseWriter, r *http.Request, a Account) {
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	status, _, err := s.state(r.Context(), d)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	if status != "COMPLETED" && status != "FAILED" {
 		reject(w, http.StatusOK, idOf(id), "INVALID_STATE", "Cannot resend callback as the payment is not in a final state.")
 		return
 	}
-	s.sends.Go(func() { s.deliver(d, 1, "", true) })
-	writeJSON(w, http.StatusOK, answer{DepositID: idOf(id), Status: "ACCEPTED"})
+	s.sends.Go(func() { s.deliver(s.depositNotice(d), 1, "", true) })
+	writeJSON(w, http.StatusOK, answer{ID: idOf(id), Status: "ACCEPTED"})
 }
 
 // testWallet opens a sandbox test number's wallet well funded, or tops up one that exists, so its

@@ -112,7 +112,7 @@ func (s *script) ends(ref, outcome string) { s.ledger.outcomes[ref] = outcome }
 
 func (s *script) report() ClientReport {
 	s.t.Helper()
-	reports, err := s.rec.Build(context.Background(), 1, map[string]Ledger{"mtn": s.ledger, "airtel": s.ledger})
+	reports, err := s.rec.Build(context.Background(), 1, map[string]Ledger{"mtn": s.ledger, "airtel": s.ledger, "pawapay": s.ledger})
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -176,6 +176,27 @@ func TestAnOrderPaidTwice(t *testing.T) {
 	f := s.expect("order_paid_twice", Error, "r2")
 	if len(f.Calls) != 2 {
 		t.Fatalf("%+v", f)
+	}
+}
+
+func TestPawapayDepositAndPayoutForOneOrderAreTwoDirections(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "pawapay", Operation: "deposit", Reference: "d1", Order: "o-1", Phone: "242061234567", Amount: "1000"})
+	s.call(Call{Operator: "pawapay", Operation: "payout", Reference: "p1", Order: "o-1", Phone: "242061234567", Amount: "1000"})
+	s.ends("d1", Successful)
+	s.ends("p1", Successful)
+	s.none("order_paid_twice")
+	s.call(Call{Operator: "pawapay", Operation: "payout", Reference: "p2", Order: "o-1", Phone: "242061234567", Amount: "1000"})
+	s.ends("p2", Successful)
+	s.expect("order_paid_twice", Error, "p2")
+}
+
+func TestPawapayKindsHaveTheirOwnIDs(t *testing.T) {
+	for op, want := range map[string]string{"deposit": "deposit", "status": "deposit", "payout": "payout",
+		"payoutstatus": "payout", "refund": "refund", "refundstatus": "refund"} {
+		if got := family("pawapay", Call{Operation: op}); got != want {
+			t.Errorf("%s: %q, want %q", op, got, want)
+		}
 	}
 }
 
@@ -466,6 +487,15 @@ func TestARefundOfARefund(t *testing.T) {
 	s.call(Call{Operation: "refund", Reference: "f2", RefundOf: "f1", Amount: "1000", Status: 404})
 	s.expect("refund_of_refund", Error, "f2")
 	s.none("over_refund")
+}
+
+func TestARefundOfAPawapayDepositIsFine(t *testing.T) {
+	s := newScript(t)
+	s.call(Call{Operator: "pawapay", Operation: "deposit", Reference: "d1", Phone: "242061234567", Amount: "5000"})
+	s.ends("d1", Successful)
+	s.ledger.targets["d1"] = Target{Reference: "d1", Operation: "deposit", Amount: "5000", Currency: "XAF"}
+	s.call(Call{Operator: "pawapay", Operation: "refund", Reference: "f1", RefundOf: "d1", Amount: "5000"})
+	s.none("refund_of_payout")
 }
 
 func TestARefundOfAPayout(t *testing.T) {

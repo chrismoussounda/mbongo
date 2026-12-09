@@ -103,6 +103,9 @@ type Request struct {
 	ExternalID string
 	// Zero means five minutes.
 	Window time.Duration
+	// Fee is what the operator keeps of an approved transaction: out of what a collection brings the
+	// merchant, or on top of what a payout costs them.
+	Fee int64
 }
 
 // Prompt is a collection waiting for the payer's yes on their phone.
@@ -133,6 +136,8 @@ const phoneSchema = `
 CREATE INDEX transactions_customer ON transactions (customer_id, created_at);
 `
 
+const feeSchema = `ALTER TABLE transactions ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0);`
+
 func Open(ctx context.Context, path string, c clock.Clock) (*Bank, error) {
 	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
@@ -141,7 +146,7 @@ func Open(ctx context.Context, path string, c clock.Clock) (*Bank, error) {
 	// One connection serialises every write, which is all a fake operator needs.
 	db.SetMaxOpenConns(1)
 	b := &Bank{db: db, clock: c, watchers: map[chan struct{}]struct{}{}}
-	if err := migrate.Run(ctx, db, "bank", []string{schema, phoneSchema}); err != nil {
+	if err := migrate.Run(ctx, db, "bank", []string{schema, phoneSchema, feeSchema}); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -333,6 +338,35 @@ func (b *Bank) Fund(ctx context.Context, id, amount int64) (Account, error) {
 	return a, err
 }
 
+// Transfer moves money between two accounts of one currency inside the caller's database
+// transaction, as one payment provider moving its own funds between the wallets it holds.
+func (b *Bank) Transfer(ctx context.Context, tx *sql.Tx, from, to, amount int64) error {
+	if amount <= 0 || from == to {
+		return ErrInvalid
+	}
+	var fromCur, toCur string
+	var available int64
+	if err := tx.QueryRowContext(ctx, "SELECT currency, balance FROM accounts WHERE id = ?", from).Scan(&fromCur, &available); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT currency FROM accounts WHERE id = ?", to).Scan(&toCur); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	switch {
+	case fromCur != toCur:
+		return ErrCurrency
+	case available < amount:
+		return ErrInvalid
+	}
+	return b.move(ctx, tx, "", from, to, amount)
+}
+
 // The mint's balance is minus all the money in circulation.
 func (b *Bank) mint(ctx context.Context, tx *sql.Tx, op Operator, currency string) (int64, error) {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (operator, kind, name, currency, balance)
@@ -424,7 +458,8 @@ func (b *Bank) Request(ctx context.Context, r Request) (Transaction, error) {
 // RequestWith also runs also in the same database transaction, so an operator's own
 // record of the request is saved with it or not at all.
 func (b *Bank) RequestWith(ctx context.Context, r Request, also func(*sql.Tx, Transaction) error) (Transaction, error) {
-	if r.Amount <= 0 || r.PartnerRef == "" || (r.Kind != Collection && r.Kind != Payout) {
+	if r.Amount <= 0 || r.PartnerRef == "" || (r.Kind != Collection && r.Kind != Payout) ||
+		r.Fee < 0 || (r.Fee > r.Amount && r.Kind == Collection) {
 		return Transaction{}, ErrInvalid
 	}
 	if !money.Known(r.Currency) {
@@ -465,10 +500,10 @@ func (b *Bank) RequestWith(ctx context.Context, r Request, also func(*sql.Tx, Tr
 			return ErrCurrency
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO transactions (id, operator, kind, merchant_id,
-			customer_id, amount, currency, partner_ref, external_id, status, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			customer_id, amount, currency, partner_ref, external_id, status, created_at, expires_at, fee)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			t.ID, t.Operator, t.Kind, t.MerchantID, t.CustomerID, t.Amount, t.Currency,
-			t.PartnerRef, t.ExternalID, t.Status, stamp(t.CreatedAt), stamp(t.ExpiresAt))
+			t.PartnerRef, t.ExternalID, t.Status, stamp(t.CreatedAt), stamp(t.ExpiresAt), r.Fee)
 		if isUnique(err) {
 			return ErrDuplicate
 		}
@@ -491,15 +526,31 @@ func (b *Bank) Approve(ctx context.Context, id string) (Transaction, error) {
 		if t.Kind == Payout {
 			from, to = to, from
 		}
-		var available int64
+		var available, fee int64
 		if err := tx.QueryRowContext(ctx, "SELECT balance FROM accounts WHERE id = ?", from).Scan(&available); err != nil {
 			return err
 		}
-		if available < t.Amount {
+		if err := tx.QueryRowContext(ctx, "SELECT fee FROM transactions WHERE id = ?", t.ID).Scan(&fee); err != nil {
+			return err
+		}
+		need := t.Amount
+		if t.Kind == Payout {
+			need += fee
+		}
+		if available < need {
 			return b.decide(ctx, tx, &t, Failed, ReasonNotEnoughFunds)
 		}
 		if err := b.move(ctx, tx, t.ID, from, to, t.Amount); err != nil {
 			return err
+		}
+		if fee > 0 {
+			mint, err := b.mint(ctx, tx, t.Operator, t.Currency)
+			if err != nil {
+				return err
+			}
+			if err := b.move(ctx, tx, t.ID, t.MerchantID, mint, fee); err != nil {
+				return err
+			}
 		}
 		return b.decide(ctx, tx, &t, Successful, "")
 	})
@@ -507,9 +558,18 @@ func (b *Bank) Approve(ctx context.Context, id string) (Transaction, error) {
 }
 
 func (b *Bank) Refuse(ctx context.Context, id string, reason Reason) (Transaction, error) {
+	return b.RefuseWith(ctx, id, reason, nil)
+}
+
+// RefuseWith refuses as Refuse does and runs also inside the same database transaction, so the
+// caller's own record of why is kept only if the refusal is.
+func (b *Bank) RefuseWith(ctx context.Context, id string, reason Reason, also func(*sql.Tx) error) (Transaction, error) {
 	var t Transaction
 	err := b.decideTx(ctx, id, &t, func(tx *sql.Tx) error {
-		return b.decide(ctx, tx, &t, Failed, reason)
+		if err := b.decide(ctx, tx, &t, Failed, reason); err != nil || also == nil {
+			return err
+		}
+		return also(tx)
 	})
 	return t, err
 }

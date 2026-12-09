@@ -48,6 +48,9 @@ type Call struct {
 	Fault     string    `json:"fault,omitempty"`
 	At        time.Time `json:"at"`
 	Millis    int64     `json:"ms"`
+	// Items are the payments one call starts, as in pawaPay's bulk payouts: each is journaled as a
+	// call of its own, with the operation and payment fields describe gave it.
+	Items []Call `json:"-"`
 }
 
 // HTTPStatus 0 means the callback never got an answer.
@@ -197,6 +200,13 @@ func (rec *Recorder) Wrap(operator, operation string, describe Describe, next ht
 			// The client's answer is already out; a journal error must not change it.
 			if err := rec.addCall(ctx, c); err != nil {
 				rec.logger.Error("report: call not recorded", "err", err, "path", c.Path)
+			}
+			for _, item := range c.Items {
+				item.Operator, item.Client, item.Token, item.Method, item.Path = c.Operator, c.Client, c.Token, c.Method, c.Path
+				item.Status, item.Fault, item.At, item.Millis = c.Status, c.Fault, c.At, c.Millis
+				if err := rec.addCall(ctx, item); err != nil {
+					rec.logger.Error("report: call not recorded", "err", err, "path", c.Path)
+				}
 			}
 			if err != nil {
 				panic(err)
