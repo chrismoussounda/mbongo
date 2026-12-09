@@ -71,8 +71,8 @@ deposit's id and, on a new deposit, `status: "REJECTED"` (sandbox; the docs' tab
 | --- | --- | --- |
 | `POST /v2/payouts` | `{payoutId, status: "ACCEPTED", created}`; `DUPLICATE_IGNORED` with the first `created` for a payoutId already used | docs |
 | `GET /v2/payouts/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}` | docs |
-| `POST /v2/payouts/resend-callback/{id}` | `ACCEPTED`; `REJECTED` `NOT_FOUND` or `INVALID_STATE` (not final) | docs |
-| `POST /v2/payouts/fail-enqueued/{id}` | `ACCEPTED`, and the payout fails `MANUALLY_CANCELLED` with a callback; `REJECTED` `NOT_FOUND`, or `INVALID_STATE` when it is not `ENQUEUED` | docs (the guide shows GET, the reference POST: Mbongo takes POST) |
+| `POST /v2/payouts/resend-callback/{id}` | `ACCEPTED`; `REJECTED` `NOT_FOUND` `Payment with this ID was not found.` or `INVALID_STATE` `Cannot resend callback as the payment is not in a final state.` | sandbox |
+| `POST /v2/payouts/fail-enqueued/{id}` | `ACCEPTED`, and the payout fails `MANUALLY_CANCELLED` with a callback; `REJECTED` `NOT_FOUND` (as for resend), or `INVALID_STATE` `Payout is not enqueued. Only enqueued payouts can be cancelled.` | sandbox (the guide shows GET, the reference POST: Mbongo takes POST) |
 | `POST /v2/payouts/bulk` | a list of payout requests; answers a list with one result per payout, in the same order, each as `POST /v2/payouts` would answer it | docs |
 
 A payout is `{payoutId, recipient: {type: "MMO", accountDetails: {phoneNumber, provider}}, amount,
@@ -89,7 +89,7 @@ status, as pawaPay's 500 answers, and the others still run (assumed).
 
 A payout runs at once; nobody approves it (assumed). Any other well-formed number gets a wallet and is
 paid (assumed). The sandbox's payout test numbers settle at once (docs): `242063456` (MTN) or `242053456`
-(Airtel) followed by `789` `COMPLETED`, `089` `FAILED` `RECIPIENT_NOT_FOUND`, `119` `FAILED`
+(Airtel) followed by `789` `COMPLETED`, `089` `FAILED` `RECIPIENT_NOT_FOUND` (`The customer does not have an account with the provider.`, sandbox), `119` `FAILED`
 `UNSPECIFIED_FAILURE`, and `129` stays `IN_RECONCILIATION` for good and never calls back (sandbox).
 
 ## Refunds
@@ -98,8 +98,8 @@ paid (assumed). The sandbox's payout test numbers settle at once (docs): `242063
 | --- | --- | --- |
 | `POST /v2/refunds` | `{refundId, status: "ACCEPTED", created}`; `DUPLICATE_IGNORED` for a refundId already used | docs |
 | `GET /v2/refunds/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}`; `data.recipient` is the deposit's payer | docs |
-| `POST /v2/refunds/resend-callback/{id}` | as for payouts | docs |
-| `POST /v2/refunds/fail-enqueued/{id}` | as for payouts | docs |
+| `POST /v2/refunds/resend-callback/{id}` | as for payouts | sandbox |
+| `POST /v2/refunds/fail-enqueued/{id}` | as for payouts, `Refund is not enqueued. Only enqueued refunds can be cancelled.` | sandbox |
 
 A refund is `{refundId, depositId, amount, currency, clientReferenceId?, metadata?}`; `amount` and
 `currency` are required, as the reference says (the guide's examples leave the amount out). It pays the

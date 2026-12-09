@@ -58,7 +58,7 @@ func payoutOutcome(phone string) (string, bool) {
 }
 
 var payoutFailureMessages = map[string]string{
-	"RECIPIENT_NOT_FOUND":         "Recipient not found",
+	"RECIPIENT_NOT_FOUND":         "The customer does not have an account with the provider.",
 	"PAWAPAY_WALLET_OUT_OF_FUNDS": "Your pawaPay wallet does not have enough funds for this payment.",
 	"MANUALLY_CANCELLED":          "The payment was cancelled while it was enqueued.",
 }
@@ -619,7 +619,7 @@ func (s *Service) findOutflow(w http.ResponseWriter, r *http.Request, a Account,
 	id := r.PathValue("id")
 	p, err := s.store.payout(r.Context(), k, a.ID, id)
 	if errors.Is(err, ErrNotFound) {
-		writeJSON(w, http.StatusOK, refused("NOT_FOUND", k.label+" with ID "+id+" not found").answer(k.ref(id)))
+		writeJSON(w, http.StatusOK, refused("NOT_FOUND", "Payment with this ID was not found.").answer(k.ref(id)))
 		return p, "", false
 	}
 	if err != nil {
@@ -641,7 +641,7 @@ func (s *Service) payoutResend(k kind) func(http.ResponseWriter, *http.Request, 
 			return
 		}
 		if status != "COMPLETED" && status != "FAILED" {
-			writeJSON(w, http.StatusOK, refused("INVALID_STATE", k.label+" with ID "+p.ID+" has not finished processing").answer(k.ref(p.ID)))
+			writeJSON(w, http.StatusOK, refused("INVALID_STATE", "Cannot resend callback as the payment is not in a final state.").answer(k.ref(p.ID)))
 			return
 		}
 		s.sends.Go(func() { s.deliver(s.payoutNotice(p), 1, "", true) })
@@ -651,19 +651,14 @@ func (s *Service) payoutResend(k kind) func(http.ResponseWriter, *http.Request, 
 
 // failEnqueued cancels a payout or refund still ENQUEUED: it fails MANUALLY_CANCELLED and calls back.
 func (s *Service) failEnqueued(k kind) func(http.ResponseWriter, *http.Request, Account) {
-	notEnqueued := func(id string) string {
-		if k == refundKind {
-			return "Refund is not enqueued. Only enqueued refunds can be cancelled."
-		}
-		return "Payout with ID " + id + " is not enqueued"
-	}
+	notEnqueued := k.label + " is not enqueued. Only enqueued " + k.plural + " can be cancelled."
 	return func(w http.ResponseWriter, r *http.Request, a Account) {
 		p, status, ok := s.findOutflow(w, r, a, k)
 		if !ok {
 			return
 		}
 		if status != "ENQUEUED" {
-			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued(p.ID)).answer(k.ref(p.ID)))
+			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued).answer(k.ref(p.ID)))
 			return
 		}
 		if err := s.store.setPayoutFailure(r.Context(), p, "MANUALLY_CANCELLED"); err != nil {
@@ -673,7 +668,7 @@ func (s *Service) failEnqueued(k kind) func(http.ResponseWriter, *http.Request, 
 		p.FailureCode = "MANUALLY_CANCELLED"
 		_, err := s.books.Refuse(r.Context(), p.TransactionID.String, bank.ReasonRefused)
 		if errors.Is(err, bank.ErrDecided) {
-			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued(p.ID)).answer(k.ref(p.ID)))
+			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued).answer(k.ref(p.ID)))
 			return
 		}
 		if err != nil {

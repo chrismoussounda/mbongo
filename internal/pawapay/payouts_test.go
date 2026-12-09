@@ -219,7 +219,9 @@ func TestStuckPayoutIsEnqueuedUntilCancelled(t *testing.T) {
 	if st, _ := e.outflowState("/v2/payouts/" + id); st != "ENQUEUED" {
 		t.Fatalf("status %s", st)
 	}
-	if _, out := e.send("/v2/payouts/resend-callback/"+id, nil); failure(out) != "INVALID_STATE" {
+	_, out := e.send("/v2/payouts/resend-callback/"+id, nil)
+	if reason, _ := out["failureReason"].(map[string]any); failure(out) != "INVALID_STATE" ||
+		reason["failureMessage"] != "Cannot resend callback as the payment is not in a final state." {
 		t.Fatalf("resend of an enqueued payout %v", out)
 	}
 	if _, out := e.send("/v2/payouts/fail-enqueued/"+id, nil); out["status"] != "ACCEPTED" || out["payoutId"] != id {
@@ -231,9 +233,9 @@ func TestStuckPayoutIsEnqueuedUntilCancelled(t *testing.T) {
 	if cbs := e.sent(); len(cbs) != 1 || cbs[0].body["status"] != "FAILED" {
 		t.Fatalf("callbacks %+v", cbs)
 	}
-	_, out := e.send("/v2/payouts/fail-enqueued/"+id, nil)
+	_, out = e.send("/v2/payouts/fail-enqueued/"+id, nil)
 	reason, _ := out["failureReason"].(map[string]any)
-	if failure(out) != "INVALID_STATE" || reason["failureMessage"] != "Payout with ID "+id+" is not enqueued" {
+	if failure(out) != "INVALID_STATE" || reason["failureMessage"] != "Payout is not enqueued. Only enqueued payouts can be cancelled." {
 		t.Fatalf("second cancel %v", out)
 	}
 	// The amount held for the cancelled payout is free again.
@@ -248,7 +250,7 @@ func TestPayoutResendAndNotFound(t *testing.T) {
 	missing := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b99"
 	_, out := e.send("/v2/payouts/resend-callback/"+missing, nil)
 	reason, _ := out["failureReason"].(map[string]any)
-	if failure(out) != "NOT_FOUND" || reason["failureMessage"] != "Payout with ID "+missing+" not found" {
+	if failure(out) != "NOT_FOUND" || reason["failureMessage"] != "Payment with this ID was not found." {
 		t.Fatalf("resend unknown %v", out)
 	}
 	if _, out := e.call("GET", "/v2/payouts/"+missing, e.account.Token, nil); out.(map[string]any)["status"] != "NOT_FOUND" {
