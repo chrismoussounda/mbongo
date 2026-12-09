@@ -3,7 +3,7 @@
 The `mbongo` Python package. Versions follow [Semantic Versioning](https://semver.org), on their own: the
 Mbongo server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.2.0 (2026-12-09)
 
 - `Pawapay` and `AsyncPawapay` for pawaPay's merchant API v2: deposits (`deposit`, `get_deposit`,
   `wait_for_deposit`, `resend_deposit_callback`), payouts (`payout`, bulk `payouts`, `get_payout`,

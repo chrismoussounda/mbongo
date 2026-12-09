@@ -3,7 +3,7 @@
 The `mbongo` npm package. Versions follow [Semantic Versioning](https://semver.org), on their own: the Mbongo
 server has its own [changelog](https://github.com/chrismoussounda/mbongo/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.2.0 (2026-12-09)
 
 - `Pawapay` for pawaPay's merchant API v2: deposits (`deposit`, `getDeposit`, `waitForDeposit`,
   `resendDepositCallback`), payouts (`payout`, bulk `payouts`, `getPayout`, `waitForPayout`,
