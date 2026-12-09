@@ -202,6 +202,8 @@ func TestPayoutChecks(t *testing.T) {
 			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_ZMB"}}
 		}), 200, "INVALID_PHONE_NUMBER"},
 		{"decimals", with(func(b map[string]any) { b["amount"] = "10.5" }), 200, "INVALID_AMOUNT"},
+		{"zero decimals", with(func(b map[string]any) { b["amount"] = "100.00" }), 200, "INVALID_AMOUNT"},
+		{"no decimals after the point", with(func(b map[string]any) { b["amount"] = "100." }), 400, "INVALID_PARAMETER"},
 		{"too much", with(func(b map[string]any) { b["amount"] = "1000001" }), 200, "AMOUNT_OUT_OF_BOUNDS"},
 		{"dollars", with(func(b map[string]any) { b["currency"] = "USD" }), 200, "INVALID_CURRENCY"},
 		{"short phone", with(func(b map[string]any) {

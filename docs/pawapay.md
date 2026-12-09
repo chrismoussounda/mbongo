@@ -65,7 +65,11 @@ Checks on a new deposit run in the sandbox's order: body shape (400: `INVALID_IN
 `UNSUPPORTED_PARAMETER`, `MISSING_PARAMETER`, `INVALID_PARAMETER`), then the duplicate check, then the
 payment's own refusals (200 `REJECTED`: `INVALID_AMOUNT`, `INVALID_CURRENCY`, `INVALID_PAYER_FORMAT`,
 `INVALID_PHONE_NUMBER`, `AMOUNT_OUT_OF_BOUNDS`, `DUPLICATE_METADATA_FIELD`) (sandbox). The amount is a
-string or a number (sandbox). `metadata` comes back as one flat object, without `isPII` (sandbox).
+string or a number (sandbox). An amount that is not a decimal (`"100."`, `"1e2"`, `"+5"`) is 400
+`INVALID_PARAMETER`; a negative or zero one `Amount should be greater than 0!`, a leading zero `Leading
+zeroes not allowed!`, more than 18 digits `Amount must be less than 1000000000000000000!`, any decimals,
+`"100.00"` too, `The provider '<P>' only supports up to '0' decimal places in amount.`, in that order
+(sandbox). `metadata` comes back as one flat object, without `isPII` (sandbox).
 Without `customerMessage` the account's name is shown (sandbox). A phone number and provider that do not
 match are accepted, as the sandbox does.
 
