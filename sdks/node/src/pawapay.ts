@@ -219,10 +219,22 @@ const SKEW_S = 5;
 
 /** The number as pawaPay wants it: digits only, with the country code. A 9-digit Congo number gets 242. */
 export function pawapayNumber(phone: string): string {
-  let digits = phone.replace(/\D/g, "");
-  if (digits === "") throw new Error(`phone has no digits: ${JSON.stringify(phone)}`);
-  if (digits.startsWith("00")) digits = digits.slice(2);
+  const digits = digitsOf(phone);
   return digits.length === 9 && digits.startsWith("0") ? `242${digits}` : digits;
+}
+
+function digitsOf(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits === "") throw new Error(`phone has no digits: ${JSON.stringify(phone)}`);
+  return digits.startsWith("00") ? digits.slice(2) : digits;
+}
+
+function account(phone: string, given: PawapayProvider | undefined) {
+  // A 9-digit number starting with 0 is local in other pawaPay countries too: 242 only for Congo.
+  const phoneNumber = given === undefined || given.endsWith("_COG") ? pawapayNumber(phone) : digitsOf(phone);
+  const provider = given ?? congoProvider(phoneNumber);
+  if (!provider) throw new Error(`no provider given, and ${phoneNumber} is not an MTN or Airtel Congo number`);
+  return { type: "MMO", accountDetails: { phoneNumber, provider } };
 }
 
 /** MTN_MOMO_COG for 06, AIRTEL_COG for 04 and 05; undefined for any other number. */
@@ -291,14 +303,11 @@ export class Pawapay {
    */
   async deposit(input: PawapayDepositInput): Promise<{ depositId: string; created?: string }> {
     const depositId = input.depositId ?? randomUUID();
-    const phoneNumber = pawapayNumber(input.phone);
-    const provider = input.provider ?? congoProvider(phoneNumber);
-    if (!provider) throw new Error(`no provider given, and ${phoneNumber} is not an MTN or Airtel Congo number`);
     const body: Record<string, unknown> = {
       depositId,
       amount: amountOf(input.amount),
       currency: input.currency ?? this.currency,
-      payer: { type: "MMO", accountDetails: { phoneNumber, provider } },
+      payer: account(input.phone, input.provider),
     };
     if (input.clientReferenceId !== undefined) body["clientReferenceId"] = input.clientReferenceId;
     if (input.customerMessage !== undefined) body["customerMessage"] = input.customerMessage;
@@ -431,14 +440,11 @@ export class Pawapay {
   }
 
   private payoutBody(input: PawapayPayoutInput, payoutId: string): Record<string, unknown> {
-    const phoneNumber = pawapayNumber(input.phone);
-    const provider = input.provider ?? congoProvider(phoneNumber);
-    if (!provider) throw new Error(`no provider given, and ${phoneNumber} is not an MTN or Airtel Congo number`);
     const body: Record<string, unknown> = {
       payoutId,
       amount: amountOf(input.amount),
       currency: input.currency ?? this.currency,
-      recipient: { type: "MMO", accountDetails: { phoneNumber, provider } },
+      recipient: account(input.phone, input.provider),
     };
     if (input.clientReferenceId !== undefined) body["clientReferenceId"] = input.clientReferenceId;
     if (input.customerMessage !== undefined) body["customerMessage"] = input.customerMessage;

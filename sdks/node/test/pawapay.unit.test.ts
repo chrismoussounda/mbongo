@@ -91,6 +91,18 @@ describe("deposit", () => {
     expect(JSON.parse(f.seen[0]!.body!).payer.accountDetails.provider).toBe("AIRTEL_COG");
   });
 
+  it("puts 242 in front only for a Congo provider", async () => {
+    const f = fake([json(200, { status: "ACCEPTED" }), json(200, { status: "ACCEPTED" }),
+      json(200, { status: "ACCEPTED" })]);
+    const p = client(f);
+    await p.payout({ amount: 1, phone: "076123456", provider: "ORANGE_SLE" });
+    await p.deposit({ amount: 1, phone: "+232 76 123 456", provider: "ORANGE_SLE" });
+    await p.deposit({ amount: 1, phone: "051234567", provider: "AIRTEL_COG" });
+    expect(JSON.parse(f.seen[0]!.body!).recipient.accountDetails.phoneNumber).toBe("076123456");
+    expect(JSON.parse(f.seen[1]!.body!).payer.accountDetails.phoneNumber).toBe("23276123456");
+    expect(JSON.parse(f.seen[2]!.body!).payer.accountDetails.phoneNumber).toBe("242051234567");
+  });
+
   it("refuses a number it cannot place, and a bad amount, before calling", async () => {
     const f = fake([]);
     await expect(client(f).deposit({ amount: 1, phone: "260763456789" })).rejects.toThrow(/no provider/);
