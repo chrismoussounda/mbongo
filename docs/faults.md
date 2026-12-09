@@ -20,7 +20,7 @@ curl -X DELETE localhost:8080/_mbongo/rules -H "Authorization: Bearer $MBONGO_AD
 | `operator` | `mtn`, `airtel` or `pawapay` (required) |
 | `client` | an MTN API user, an Airtel client id or a pawaPay account id; empty matches every client |
 | `operation` | which call; empty matches every call of that operator |
-| `phone` | the customer's number as the request sends it; empty matches any. Calls that send no number (token, status, balance) only match rules without a phone |
+| `phone` | the customer's number as the request sends it; empty matches any. Calls that send no number (token, status, balance, pawaPay refunds) only match rules without a phone; a pawaPay bulk payout matches by its first payout's number, and the rule then applies to the whole call |
 | `fault` | one of the faults below (required) |
 | `times` | how many requests it applies to; 1 by default, 0 until cleared |
 | `delaySeconds` | for `slow`, `callback_late` and `ambiguous` |
