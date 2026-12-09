@@ -546,8 +546,12 @@ func (s *Service) payoutState(ctx context.Context, p payout) (string, string, er
 	case bank.Successful:
 		return "COMPLETED", "", nil
 	case bank.Pending:
-		if p.Enqueued {
+		switch {
+		case p.Enqueued:
 			return "ENQUEUED", "", nil
+		case p.ReconcilingUntil != "":
+			// As with deposits: once IN_RECONCILIATION, a payout stays there until it is final.
+			return "IN_RECONCILIATION", "", nil
 		}
 		return "PROCESSING", "", nil
 	}
