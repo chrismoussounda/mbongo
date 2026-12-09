@@ -428,6 +428,7 @@ var errOutOfFunds = errors.New("pawapay: wallet out of funds")
 // sandbox does with one its wallet can't pay: it is ACCEPTED, then FAILED.
 func (s *Service) failAtOnce(ctx context.Context, p payout, code string) (payout, error) {
 	p.TransactionID, p.FailureCode = sql.NullString{}, code
+	p.ReconcilingUntil, p.Enqueued = "", false
 	if err := insertPayout(ctx, s.store.db, p); err != nil {
 		return p, err
 	}

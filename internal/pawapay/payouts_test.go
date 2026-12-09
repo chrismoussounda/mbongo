@@ -303,6 +303,23 @@ func TestAmbiguousPayout(t *testing.T) {
 	}
 }
 
+func TestAmbiguousPayoutToNoWalletFailsAtOnce(t *testing.T) {
+	e := setup(t, acme())
+	e.fund("MTN_MOMO_COG", 1000)
+	if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: "payout", Fault: faults.Ambiguous,
+		Delay: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	id := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b11"
+	e.send("/v2/payouts", payoutBody(id, "242069999999", "MTN_MOMO_COG", "100"))
+	if st, code := e.outflowState("/v2/payouts/" + id); st != "FAILED" || code != "RECIPIENT_NOT_FOUND" {
+		t.Fatalf("%s %s", st, code)
+	}
+	if cbs := e.sent(); len(cbs) != 1 || cbs[0].body["status"] != "FAILED" {
+		t.Fatalf("callbacks %+v", cbs)
+	}
+}
+
 func TestBulkPayouts(t *testing.T) {
 	e := setup(t, acme())
 	e.fund("MTN_MOMO_COG", 1000)
