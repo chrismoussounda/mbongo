@@ -34,7 +34,9 @@ through its own account at the operator (docs, sandbox); the deposit's `customer
 The two merchant wallets are the halves of one pawaPay wallet for Congo, as the sandbox has one wallet per
 country: `GET /v2/wallet-balances` shows their sum, and a payout or refund through one provider takes what
 its half lacks from the other (sandbox). A deposit fills the wallet less pawaPay's fee of 4% (sandbox: 1000
-gave 960; Mbongo rounds the fee down, as XAF has no decimals here). The admin API tops the wallet up, as a
+gave 960). The wallet keeps hundredths of a franc, as the sandbox's does: a fee of 4.20 on 105 leaves
+`"100.8"`, and `wallet-balances` writes a whole balance without decimals (`"14019"`, sandbox). Mbongo's bank
+has no decimals, so the MTN and Airtel merchant wallets round the fee down. The admin API tops the wallet up, as a
 merchant funds their pawaPay wallet; `provider` says which half holds the money, and the answer shows that
 half:
 
@@ -46,7 +48,7 @@ curl -X POST localhost:8080/_mbongo/pawapay/<id>/fund -H "Authorization: Bearer 
 
 An accepted payout or refund sets its amount aside at once; a failed one gives it back (docs). A completed
 one also takes pawaPay's fee of 1% from the wallet, on top of its amount (docs; the rate from the sandbox,
-which took 2525 for 2500 paid out; rounded down). A wallet that holds the amount but not the fee fails the
+which took 2525 for 2500 paid out, and 98.98 for 98). A wallet that holds the amount but not the fee fails the
 payout `PAWAPAY_WALLET_OUT_OF_FUNDS`.
 
 ## Calls

@@ -564,6 +564,48 @@ func TestWalletBalancesLessRunningPayouts(t *testing.T) {
 	}
 }
 
+// TestWalletKeepsHundredths follows the sandbox's wallet: 4% of 105 is 4.20 and 1% of 98 is 0.98,
+// and a payout whose amount and fee the hundredths no longer cover fails though the bank's whole
+// francs would pay it.
+func TestWalletKeepsHundredths(t *testing.T) {
+	e := setup(t, acme())
+	balance := func() string {
+		t.Helper()
+		_, out := e.call("GET", "/v2/wallet-balances", e.account.Token, nil)
+		return out.(map[string]any)["balances"].([]any)[0].(map[string]any)["balance"].(string)
+	}
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c01", "242063456789", "MTN_MOMO_COG", "105")
+	if got := balance(); got != "100.8" {
+		t.Fatalf("after the deposit %q", got)
+	}
+	pay := func(id, amount string) {
+		t.Helper()
+		if _, out := e.send("/v2/payouts", payoutBody(id, "242063456789", "MTN_MOMO_COG", amount)); out["status"] != "ACCEPTED" {
+			t.Fatalf("payout %s %v", amount, out)
+		}
+		e.sent()
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c05", "100")
+	if st, code := e.outflowState("/v2/payouts/7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c05"); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("100 and its fee of 100.8: %s %s", st, code)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c02", "98")
+	if got := balance(); got != "1.82" {
+		t.Fatalf("after the payout %q", got)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c03", "2")
+	if st, code := e.outflowState("/v2/payouts/7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c03"); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("2 of 1.82: %s %s", st, code)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c04", "1")
+	if got := balance(); got != "0.81" {
+		t.Fatalf("after 1 paid out %q", got)
+	}
+	if got := e.balance(bank.MTN, bank.MerchantAccount, "pawapay:"+e.account.ID); got != 2 {
+		t.Fatalf("bank wallet has %d", got)
+	}
+}
+
 func TestActiveConfListsPayoutsAndRefunds(t *testing.T) {
 	e := setup(t, acme())
 	types := func(query string) []string {
