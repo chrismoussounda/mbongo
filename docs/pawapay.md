@@ -106,19 +106,19 @@ paid (assumed). The sandbox's payout test numbers settle at once (docs): `242063
 A refund is `{refundId, depositId, amount, currency, clientReferenceId?, metadata?}`; `amount` and
 `currency` are required, as the reference says (the guide's examples leave the amount out). It pays the
 deposit's payer back from the wallet the deposit went into. After the body checks (as for payouts), it is
-`REJECTED` with (docs, guide):
+`REJECTED` with (sandbox, unless marked):
 
-- `NOT_FOUND` `Deposit with ID … not found.` when the account has no such deposit;
-- `INVALID_STATE` when the deposit is not `COMPLETED`;
-- `INVALID_CURRENCY` when the currency is not the deposit's;
-- `REFUND_IN_PROGRESS` while another refund of the deposit is still running;
-- `DEPOSIT_ALREADY_REFUNDED` once the refunds that went through add up to the deposit;
-- `AMOUNT_TOO_LARGE` when the amount is more than what is left to refund;
-- `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet holds less than the amount.
+- `DEPOSIT_NOT_FOUND` `No deposit found for requested id: …` when the account has no such deposit;
+- `DEPOSIT_NOT_COMPLETED` `Requested deposit status must be COMPLETED` when the deposit is not `COMPLETED`;
+- `INVALID_CURRENCY` when the currency is not the deposit's (docs);
+- `REFUND_IN_PROGRESS` while another refund of the deposit is still running (guide; message assumed);
+- `INVALID_STATE` `Requested deposit has been already refunded` once the refunds that went through add up
+  to the deposit;
+- `INVALID_AMOUNT` `The requested refund amount '500' is more than the refundable part of the original
+  deposit '400'` when the amount is more than what is left to refund;
+- `PAWAPAY_WALLET_OUT_OF_FUNDS` when the wallet holds less than the amount (docs).
 
-Partial refunds are taken while their total stays within the deposit (docs). The guide names
-`REFUND_IN_PROGRESS`, `DEPOSIT_ALREADY_REFUNDED` and `AMOUNT_TOO_LARGE`, which the reference's enum lacks;
-their messages are Mbongo's own (assumed). The docs give no refund test numbers.
+Partial refunds are taken while their total stays within the deposit (sandbox). The docs give no refund test numbers.
 
 ## Statuses
 

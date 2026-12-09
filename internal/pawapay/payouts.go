@@ -301,7 +301,7 @@ func checkOutflowAmount(amount string, prov provider) (int64, *refusal) {
 func (s *Service) refundable(ctx context.Context, a Account, in outflowRequest) (deposit, provider, *refusal, error) {
 	d, err := s.store.deposit(ctx, a.ID, in.DepositID)
 	if errors.Is(err, ErrNotFound) {
-		return d, provider{}, refused("NOT_FOUND", "Deposit with ID "+in.DepositID+" not found."), nil
+		return d, provider{}, refused("DEPOSIT_NOT_FOUND", "No deposit found for requested id: "+in.DepositID), nil
 	}
 	if err != nil {
 		return d, provider{}, nil, err
@@ -313,7 +313,7 @@ func (s *Service) refundable(ctx context.Context, a Account, in outflowRequest) 
 	}
 	switch {
 	case status != "COMPLETED":
-		return d, prov, refused("INVALID_STATE", "Deposit with ID "+d.ID+" has not finished processing."), nil
+		return d, prov, refused("DEPOSIT_NOT_COMPLETED", "Requested deposit status must be COMPLETED"), nil
 	case in.Currency != d.Currency:
 		return d, prov, refused("INVALID_CURRENCY", "The currency '"+in.Currency+"' is not supported with provider '"+prov.code+
 			"'. Please consult API docs for supported currencies."), nil
@@ -373,10 +373,10 @@ func (s *Service) checkRefunds(ctx context.Context, q querier, p payout, deposit
 	case running:
 		return refused("REFUND_IN_PROGRESS", "Another refund of deposit with ID "+p.DepositID+" is still being processed.")
 	case refunded >= deposited:
-		return refused("DEPOSIT_ALREADY_REFUNDED", "Deposit with ID "+p.DepositID+" has already been refunded in full.")
+		return refused("INVALID_STATE", "Requested deposit has been already refunded")
 	case refunded+p.Amount > deposited:
-		return refused("AMOUNT_TOO_LARGE", fmt.Sprintf("The amount is more than the %d left to refund on deposit with ID %s.",
-			deposited-refunded, p.DepositID))
+		return refused("INVALID_AMOUNT", fmt.Sprintf("The requested refund amount '%d' is more than the refundable part of the original deposit '%d'",
+			p.Amount, deposited-refunded))
 	}
 	return nil
 }

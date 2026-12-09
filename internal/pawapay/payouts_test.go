@@ -392,13 +392,14 @@ func TestRefundsUpToTheDeposit(t *testing.T) {
 	if got := e.balance(bank.MTN, bank.CustomerAccount, "242063456789"); got != payerBefore+400 {
 		t.Fatalf("payer has %d, had %d", got, payerBefore)
 	}
-	if _, out := e.send("/v2/refunds", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e03", dep, "700")); failure(out) != "AMOUNT_TOO_LARGE" {
+	if _, out := e.send("/v2/refunds", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e03", dep, "700")); failure(out) != "INVALID_AMOUNT" ||
+		out["failureReason"].(map[string]any)["failureMessage"] != "The requested refund amount '700' is more than the refundable part of the original deposit '600'" {
 		t.Fatalf("over refund %v", out)
 	}
 	if _, out := e.send("/v2/refunds", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e04", dep, "600")); out["status"] != "ACCEPTED" {
 		t.Fatalf("rest %v", out)
 	}
-	if _, out := e.send("/v2/refunds", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e05", dep, "1")); failure(out) != "DEPOSIT_ALREADY_REFUNDED" {
+	if _, out := e.send("/v2/refunds", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e05", dep, "1")); failure(out) != "INVALID_STATE" {
 		t.Fatalf("after full refund %v", out)
 	}
 	cbs := e.sent()
@@ -429,8 +430,8 @@ func TestRefundChecks(t *testing.T) {
 		{"no deposit id", map[string]any{"refundId": "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f10", "amount": "1", "currency": "XAF"}, 400, "MISSING_PARAMETER"},
 		{"recipient is a payout field", map[string]any{"refundId": "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f10", "depositId": done,
 			"amount": "1", "currency": "XAF", "recipient": map[string]any{}}, 400, "UNSUPPORTED_PARAMETER"},
-		{"unknown deposit", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f11", unknown, "1"), 200, "NOT_FOUND"},
-		{"deposit still waiting", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f12", waiting, "1"), 200, "INVALID_STATE"},
+		{"unknown deposit", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f11", unknown, "1"), 200, "DEPOSIT_NOT_FOUND"},
+		{"deposit still waiting", refundBody("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f12", waiting, "1"), 200, "DEPOSIT_NOT_COMPLETED"},
 		{"other currency", map[string]any{"refundId": "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0f13", "depositId": done,
 			"amount": "1", "currency": "EUR"}, 200, "INVALID_CURRENCY"},
 	} {
