@@ -330,6 +330,27 @@ func TestRequestWithSavesNothingWhenTheExtraStepFails(t *testing.T) {
 	}
 }
 
+func TestRefuseWithKeepsTheTransactionPendingWhenTheExtraStepFails(t *testing.T) {
+	f := setup(t)
+	f.customer("242061234567", 10_000)
+	f.merchant("acme", 0)
+	tx, _ := f.request(bank.Collection, "ref-1", 100)
+	boom := errors.New("boom")
+	if _, err := f.bank.RefuseWith(f.ctx, tx.ID, bank.ReasonRefused, func(*sql.Tx) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	if got, err := f.bank.Transaction(f.ctx, tx.ID); err != nil || got.Status != bank.Pending {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if _, err := f.bank.RefuseWith(f.ctx, tx.ID, bank.ReasonRefused, func(*sql.Tx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.bank.Transaction(f.ctx, tx.ID); got.Status != bank.Failed {
+		t.Fatalf("status %s", got.Status)
+	}
+	f.check()
+}
+
 func TestOperatorKeepsTheFeeOfACollection(t *testing.T) {
 	f := setup(t)
 	c := f.customer("242061234567", 1_000)

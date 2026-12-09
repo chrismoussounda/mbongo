@@ -554,9 +554,18 @@ func (b *Bank) Approve(ctx context.Context, id string) (Transaction, error) {
 }
 
 func (b *Bank) Refuse(ctx context.Context, id string, reason Reason) (Transaction, error) {
+	return b.RefuseWith(ctx, id, reason, nil)
+}
+
+// RefuseWith refuses as Refuse does and runs also inside the same database transaction, so the
+// caller's own record of why is kept only if the refusal is.
+func (b *Bank) RefuseWith(ctx context.Context, id string, reason Reason, also func(*sql.Tx) error) (Transaction, error) {
 	var t Transaction
 	err := b.decideTx(ctx, id, &t, func(tx *sql.Tx) error {
-		return b.decide(ctx, tx, &t, Failed, reason)
+		if err := b.decide(ctx, tx, &t, Failed, reason); err != nil || also == nil {
+			return err
+		}
+		return also(tx)
 	})
 	return t, err
 }
