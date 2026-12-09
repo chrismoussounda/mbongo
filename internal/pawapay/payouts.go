@@ -514,9 +514,11 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 	case p.Enqueued, test && outcome == "IN_RECONCILIATION":
 		return p, nil
 	case test && outcome != "COMPLETED":
-		if err = s.store.setPayoutFailure(ctx, p, outcome); err == nil {
+		_, err = s.books.RefuseWith(ctx, t.ID, bank.ReasonRefused, func(tx *sql.Tx) error {
+			return setPayoutFailure(ctx, tx, p, outcome)
+		})
+		if err == nil {
 			p.FailureCode = outcome
-			_, err = s.books.Refuse(ctx, t.ID, bank.ReasonRefused)
 		}
 	default:
 		_, err = s.books.Approve(ctx, t.ID)
@@ -731,12 +733,10 @@ func (s *Service) failEnqueued(k kind) func(http.ResponseWriter, *http.Request, 
 			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued).answer(k.ref(p.ID)))
 			return
 		}
-		if err := s.store.setPayoutFailure(r.Context(), p, "MANUALLY_CANCELLED"); err != nil {
-			s.internal(w, r, err)
-			return
-		}
+		_, err := s.books.RefuseWith(r.Context(), p.TransactionID.String, bank.ReasonRefused, func(tx *sql.Tx) error {
+			return setPayoutFailure(r.Context(), tx, p, "MANUALLY_CANCELLED")
+		})
 		p.FailureCode = "MANUALLY_CANCELLED"
-		_, err := s.books.Refuse(r.Context(), p.TransactionID.String, bank.ReasonRefused)
 		if errors.Is(err, bank.ErrDecided) {
 			writeJSON(w, http.StatusOK, refused("INVALID_STATE", notEnqueued).answer(k.ref(p.ID)))
 			return

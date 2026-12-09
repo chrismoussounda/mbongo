@@ -295,8 +295,8 @@ func (s *store) markPayoutNotified(ctx context.Context, p payout) (bool, error) 
 	return n == 1, err
 }
 
-func (s *store) setPayoutFailure(ctx context.Context, p payout, code string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE pawapay_payouts SET failure_code = ? WHERE account_id = ? AND kind = ? AND payout_id = ?",
+func setPayoutFailure(ctx context.Context, tx *sql.Tx, p payout, code string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE pawapay_payouts SET failure_code = ? WHERE account_id = ? AND kind = ? AND payout_id = ?",
 		code, p.AccountID, p.Kind.name, p.ID)
 	return err
 }
