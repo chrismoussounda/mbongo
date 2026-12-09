@@ -337,6 +337,35 @@ func (b *Bank) Fund(ctx context.Context, id, amount int64) (Account, error) {
 	return a, err
 }
 
+// Transfer moves money between two accounts of one currency inside the caller's database
+// transaction, as one payment provider moving its own funds between the wallets it holds.
+func (b *Bank) Transfer(ctx context.Context, tx *sql.Tx, from, to, amount int64) error {
+	if amount <= 0 || from == to {
+		return ErrInvalid
+	}
+	var fromCur, toCur string
+	var available int64
+	if err := tx.QueryRowContext(ctx, "SELECT currency, balance FROM accounts WHERE id = ?", from).Scan(&fromCur, &available); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT currency FROM accounts WHERE id = ?", to).Scan(&toCur); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	switch {
+	case fromCur != toCur:
+		return ErrCurrency
+	case available < amount:
+		return ErrInvalid
+	}
+	return b.move(ctx, tx, "", from, to, amount)
+}
+
 // The mint's balance is minus all the money in circulation.
 func (b *Bank) mint(ctx context.Context, tx *sql.Tx, op Operator, currency string) (int64, error) {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (operator, kind, name, currency, balance)

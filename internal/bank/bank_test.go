@@ -358,6 +358,43 @@ func TestOperatorKeepsTheFeeOfACollection(t *testing.T) {
 	}
 }
 
+func TestTransferInTheCallersTransaction(t *testing.T) {
+	f := setup(t)
+	m := f.merchant("acme", 1_000)
+	a, err := f.bank.OpenMerchant(f.ctx, bank.Airtel, "acme", "XAF", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transfer := func(from, to, amount int64) error {
+		tx, err := f.bank.DB().BeginTx(f.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := f.bank.Transfer(f.ctx, tx, from, to, amount); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if err := transfer(m.ID, a.ID, 400); err != nil || f.balance(m) != 600 || f.balance(a) != 400 {
+		t.Fatalf("%v: %d %d", err, f.balance(m), f.balance(a))
+	}
+	f.check()
+	for name, c := range map[string]struct {
+		from, to, amount int64
+		want             error
+	}{
+		"more than held": {m.ID, a.ID, 601, bank.ErrInvalid},
+		"nothing":        {m.ID, a.ID, 0, bank.ErrInvalid},
+		"to itself":      {m.ID, m.ID, 1, bank.ErrInvalid},
+		"no account":     {m.ID, 999, 1, bank.ErrNotFound},
+	} {
+		if err := transfer(c.from, c.to, c.amount); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestFundTopsUpFromTheMint(t *testing.T) {
 	f := setup(t)
 	m := f.merchant("acme", 1_000)
