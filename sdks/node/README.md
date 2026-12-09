@@ -251,7 +251,8 @@ if (d.status === "COMPLETED") {
 
 - `deposit({ amount, phone, provider?, currency?, depositId?, clientReferenceId?, customerMessage?, metadata?,
   preAuthorisationCode? })`: resolves once pawaPay has `ACCEPTED` it. `amount` is a plain positive amount
-  (`1500`, `"1500"`; no sign, no exponent, at most 3 decimals). `phone` gets `242` in front when it is a
+  (`1500`, `"1500"`; no sign, no exponent, at most 4 decimals; trailing zeros are dropped, so `"1500.00"` read
+  from a deposit is sent as `"1500"`). `phone` gets `242` in front when it is a
   9-digit Congo number. Without `provider`, `06` numbers go to `MTN_MOMO_COG` and `04`/`05` numbers to
   `AIRTEL_COG`; give it for any other number (`predictProvider` can find it). `customerMessage` is 4 to 22
   letters, digits and spaces.

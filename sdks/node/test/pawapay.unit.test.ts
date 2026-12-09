@@ -94,7 +94,7 @@ describe("deposit", () => {
   it("refuses a number it cannot place, and a bad amount, before calling", async () => {
     const f = fake([]);
     await expect(client(f).deposit({ amount: 1, phone: "260763456789" })).rejects.toThrow(/no provider/);
-    for (const amount of ["x", "1e3", "-5", "0", "0x10", "01", 0.1 + 0.2, -100, 1e21, ""]) {
+    for (const amount of ["x", "1e3", "-5", "0", "0.00", "100.", "1.23456", "0x10", "01", 0.1 + 0.2, -100, 1e21, ""]) {
       await expect(client(f).deposit({ amount, phone: "061234567" })).rejects.toThrow(/amount/);
     }
     expect(f.seen).toHaveLength(0);

@@ -143,13 +143,17 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
 
-// pawaPay's amount pattern: no sign, no exponent, no leading zero, at most 3 decimals.
-const AMOUNT = /^(0|[1-9][0-9]{0,17})(\.[0-9]{0,3}[1-9])?$/;
+// pawaPay's amount shape: no sign, no exponent, no leading zero, at most 4 decimals.
+const AMOUNT = /^(0|[1-9][0-9]{0,17})(\.[0-9]{1,4})?$/;
 
+/**
+ * Trailing zero decimals are dropped: pawaPay writes amounts as "1500.00" but refuses any decimal for an
+ * operator that has none (XAF), so an amount read from a deposit can be sent back as it is.
+ */
 function amountOf(v: number | string): string {
   const s = typeof v === "number" ? String(v) : v.trim();
   if (!AMOUNT.test(s) || Number(s) <= 0) throw new Error(`amount is not a plain positive amount: ${String(v)}`);
-  return s;
+  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
 }
 
 /**
