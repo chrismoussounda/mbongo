@@ -57,11 +57,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Publish, unless the version is already on npm
-        # npm tries trusted publishing first; NPM_TOKEN only publishes the first version, before the package can be linked.
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Trusted publishing only. npm's trusted publisher entries expire: on a 403 or 404, recreate it on npmjs.com.
         run: |
-          if npm view "mbongo@$(node -p 'require("./package.json").version')" version | grep -q .; then
+          if npm view "mbongo@$(node -p 'require("./package.json").version')" version 2>/dev/null | grep -q .; then
             echo "already on npm"
           else
             npm publish --access public
