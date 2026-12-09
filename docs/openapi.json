@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mbongo admin API",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "summary": "Mbongo's own API: keys, wallets, the payer's answer, fault rules and the report.",
     "description": "The MTN MoMo, Airtel Money and pawaPay routes Mbongo serves follow their own references and are not described here; see docs/mtn.md, docs/airtel.md and docs/pawapay.md. Amounts are strings in the currency's usual unit, such as \"5000\" for XAF or \"50.00\" for EUR. Errors answer {\"error\": \"<message>\"}.",
     "license": { "name": "MIT", "identifier": "MIT" }
