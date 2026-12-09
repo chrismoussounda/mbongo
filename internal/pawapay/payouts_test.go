@@ -202,6 +202,8 @@ func TestPayoutChecks(t *testing.T) {
 			b["recipient"] = map[string]any{"type": "MMO", "accountDetails": map[string]any{"phoneNumber": "242063456789", "provider": "MTN_MOMO_ZMB"}}
 		}), 200, "INVALID_PHONE_NUMBER"},
 		{"decimals", with(func(b map[string]any) { b["amount"] = "10.5" }), 200, "INVALID_AMOUNT"},
+		{"zero decimals", with(func(b map[string]any) { b["amount"] = "100.00" }), 200, "INVALID_AMOUNT"},
+		{"no decimals after the point", with(func(b map[string]any) { b["amount"] = "100." }), 400, "INVALID_PARAMETER"},
 		{"too much", with(func(b map[string]any) { b["amount"] = "1000001" }), 200, "AMOUNT_OUT_OF_BOUNDS"},
 		{"dollars", with(func(b map[string]any) { b["currency"] = "USD" }), 200, "INVALID_CURRENCY"},
 		{"short phone", with(func(b map[string]any) {
@@ -559,6 +561,48 @@ func TestWalletBalancesLessRunningPayouts(t *testing.T) {
 	}
 	if status, _ := e.call("GET", "/v2/wallet-balances", "", nil); status != http.StatusUnauthorized {
 		t.Fatalf("no token %d", status)
+	}
+}
+
+// TestWalletKeepsHundredths follows the sandbox's wallet: 4% of 105 is 4.20 and 1% of 98 is 0.98,
+// and a payout whose amount and fee the hundredths no longer cover fails though the bank's whole
+// francs would pay it.
+func TestWalletKeepsHundredths(t *testing.T) {
+	e := setup(t, acme())
+	balance := func() string {
+		t.Helper()
+		_, out := e.call("GET", "/v2/wallet-balances", e.account.Token, nil)
+		return out.(map[string]any)["balances"].([]any)[0].(map[string]any)["balance"].(string)
+	}
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c01", "242063456789", "MTN_MOMO_COG", "105")
+	if got := balance(); got != "100.8" {
+		t.Fatalf("after the deposit %q", got)
+	}
+	pay := func(id, amount string) {
+		t.Helper()
+		if _, out := e.send("/v2/payouts", payoutBody(id, "242063456789", "MTN_MOMO_COG", amount)); out["status"] != "ACCEPTED" {
+			t.Fatalf("payout %s %v", amount, out)
+		}
+		e.sent()
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c05", "100")
+	if st, code := e.outflowState("/v2/payouts/7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c05"); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("100 and its fee of 100.8: %s %s", st, code)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c02", "98")
+	if got := balance(); got != "1.82" {
+		t.Fatalf("after the payout %q", got)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c03", "2")
+	if st, code := e.outflowState("/v2/payouts/7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c03"); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("2 of 1.82: %s %s", st, code)
+	}
+	pay("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c04", "1")
+	if got := balance(); got != "0.81" {
+		t.Fatalf("after 1 paid out %q", got)
+	}
+	if got := e.balance(bank.MTN, bank.MerchantAccount, "pawapay:"+e.account.ID); got != 2 {
+		t.Fatalf("bank wallet has %d", got)
 	}
 }
 

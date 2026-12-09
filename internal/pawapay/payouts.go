@@ -238,7 +238,8 @@ func (s *Service) initiateOutflow(ctx context.Context, raw []byte, a Account, k 
 		if err != nil {
 			return 0, answer{}, err
 		}
-		if available < p.Amount {
+		// In hundredths pawaPay's 1% fee is the amount itself.
+		if available < p.Amount*100+p.Amount {
 			p.FailureCode = outOfFunds
 		}
 	}
@@ -346,8 +347,10 @@ func (s *Service) half(ctx context.Context, q querier, prov provider, accountID 
 // took 2525 for 2500 paid out. Rounded down, as depositFee is.
 func outflowFee(amount int64) int64 { return amount / 100 }
 
-// available is what the account's wallet holds, less what is set aside: one wallet for the country,
-// as the sandbox has, whatever provider the money came in or goes out through.
+// available is what the account's wallet holds in hundredths of a franc, less what is set aside: one
+// wallet for the country, as the sandbox has, whatever provider the money came in or goes out through.
+// The bank books whole francs and rounds pawaPay's fees down; the hundredths it left out are taken
+// here, so the wallet holds what the sandbox's does (a 4% fee on 105 is 4.20).
 func (s *Service) available(ctx context.Context, q querier, accountID string) (int64, error) {
 	var n int64
 	for _, p := range providers {
@@ -357,7 +360,25 @@ func (s *Service) available(ctx context.Context, q querier, accountID string) (i
 		}
 		n += h.balance - h.held
 	}
-	return n, nil
+	var cut int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE t.kind WHEN 'collection' THEN t.amount * 4 % 100 ELSE t.amount % 100 END), 0)
+		FROM transactions t JOIN accounts a ON a.id = t.merchant_id
+		WHERE a.kind = 'merchant' AND a.name = ? AND a.currency = ? AND t.status = 'successful'`,
+		merchantName(accountID), currency).Scan(&cut)
+	return n*100 - cut, err
+}
+
+// francs writes hundredths of a franc as the sandbox writes a balance: "14170.5", "14019".
+func francs(hundredths int64) string {
+	sign := ""
+	if hundredths < 0 {
+		sign, hundredths = "-", -hundredths
+	}
+	s := sign + strconv.FormatInt(hundredths/100, 10)
+	if c := hundredths % 100; c != 0 {
+		s += strings.TrimRight(fmt.Sprintf(".%02d", c), "0")
+	}
+	return s
 }
 
 // cover moves money to the provider's half of the wallet from the other's when the payouts running
@@ -495,7 +516,7 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 		if err != nil {
 			return err
 		}
-		if left < 0 {
+		if left < p.Amount {
 			return errOutOfFunds
 		}
 		if err := s.cover(ctx, tx, prov, a.ID); err != nil {

@@ -22,7 +22,7 @@ import (
 const timeLayout = "2006-01-02T15:04:05Z"
 
 var (
-	amountPattern   = regexp.MustCompile(`^([0]|([1-9][0-9]{0,17}))([.][0-9]{0,3}[1-9])?$`)
+	amountSyntax    = regexp.MustCompile(`^-?[0-9]*[.]?[0-9]+$`)
 	currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
 	digits          = regexp.MustCompile(`^[0-9]+$`)
 	preAuthPattern  = regexp.MustCompile(`^[a-zA-Z0-9]{1,36}$`)
@@ -243,36 +243,38 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-// amountText takes the amount as a JSON string or number, as the sandbox does.
+// amountText takes the amount as a JSON string or number, as the sandbox does. Only a decimal it
+// cannot read is a bad parameter ("100.", "1e2", "+5"); the rest is refused by checkAmount.
 func amountText(raw json.RawMessage) (string, bool) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s, len(s) >= 1 && len(s) <= 23
+		return s, len(s) <= 23 && amountSyntax.MatchString(s)
 	}
 	var n json.Number
 	if json.Unmarshal(raw, &n) == nil {
-		return n.String(), true
+		return n.String(), amountSyntax.MatchString(n.String())
 	}
 	return "", false
 }
 
-// checkAmount gives the sandbox's message for an amount it refuses, or the amount in whole francs.
+// checkAmount gives the sandbox's message for an amount it refuses, in the sandbox's order, or the
+// amount in whole francs.
 func checkAmount(s string, prov provider) (int64, string) {
+	whole, decimals, _ := strings.Cut(s, ".")
+	zero := strings.Trim(whole+decimals, "0") == ""
 	switch {
-	case strings.HasPrefix(s, "0") && len(s) > 1 && s[1] != '.':
+	case strings.HasPrefix(s, "-"):
+		return 0, "Amount should be greater than 0!"
+	case len(whole) > 1 && whole[0] == '0':
 		return 0, "Leading zeroes not allowed!"
-	case !amountPattern.MatchString(s):
-		return 0, "The amount is invalid."
-	case strings.Contains(s, "."):
+	case len(whole) > 18:
+		return 0, "Amount must be less than 1000000000000000000!"
+	case zero:
+		return 0, "Amount should be greater than 0!"
+	case decimals != "":
 		return 0, "The provider '" + prov.code + "' only supports up to '0' decimal places in amount."
 	}
-	v, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0, "The amount is invalid."
-	}
-	if v <= 0 {
-		return 0, "Amount should be greater than 0!"
-	}
+	v, _ := strconv.ParseInt(whole, 10, 64)
 	return v, ""
 }
 
@@ -319,8 +321,8 @@ func flatMetadata(items []map[string]any) (string, string, error) {
 	return b.String(), "", nil
 }
 
-// depositFee is what pawaPay keeps of a deposit: the sandbox credited 960 of 1000. Mbongo's XAF has
-// no decimals, so the merchant keeps the fraction pawaPay would take.
+// depositFee is what pawaPay keeps of a deposit: the sandbox credited 960 of 1000. Mbongo's bank has
+// no decimals, so it is rounded down there; available takes the hundredths left.
 func depositFee(amount int64) int64 { return amount * 4 / 100 }
 
 // walletName is the payer's wallet as Mbongo's MTN and Airtel keep it: MTN with 242, Airtel without.

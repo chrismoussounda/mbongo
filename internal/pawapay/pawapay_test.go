@@ -167,7 +167,7 @@ type recorded struct {
 	Body    any             `json:"body"`
 }
 
-// TestSandboxReplay sends the requests made to pawaPay's sandbox on 8 Dec 2026, in their order, and
+// TestSandboxReplay sends the requests made to pawaPay's sandbox on 8 and 9 Dec 2026, in their order, and
 // expects the same answers, times and Mbongo's own ids aside.
 func TestSandboxReplay(t *testing.T) {
 	raw, err := os.ReadFile("testdata/sandbox-answers.json")

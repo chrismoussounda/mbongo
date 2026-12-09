@@ -1343,5 +1343,343 @@
     "failureMessage": "The API token in the request is invalid."
    }
   }
+ },
+ {
+  "name": "amount 100.",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "e4217de7-56ad-4d2d-9921-d31c09dc013d",
+   "amount": "100.",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "e4217de7-56ad-4d2d-9921-d31c09dc013d",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'amount' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "amount 1.",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "0b546594-fbec-45d6-884c-9d55ff6ddb92",
+   "amount": "1.",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "0b546594-fbec-45d6-884c-9d55ff6ddb92",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'amount' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "amount 1e2",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "36a227ee-2a82-4b39-a174-7f7d1cbc2308",
+   "amount": "1e2",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "36a227ee-2a82-4b39-a174-7f7d1cbc2308",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'amount' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "amount +100",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "ddde042e-b5fd-427b-90c1-39fd54f45390",
+   "amount": "+100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 400,
+  "body": {
+   "depositId": "ddde042e-b5fd-427b-90c1-39fd54f45390",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_PARAMETER",
+    "failureMessage": "Value for parameter 'amount' is invalid. Please consult API documentation for validation rules."
+   }
+  }
+ },
+ {
+  "name": "amount 100.00",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "478ebebf-f56a-4032-8923-388f13964330",
+   "amount": "100.00",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "478ebebf-f56a-4032-8923-388f13964330",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "The provider 'MTN_MOMO_COG' only supports up to '0' decimal places in amount."
+   }
+  }
+ },
+ {
+  "name": "amount .5",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "2d3c225d-b08d-47ad-be94-b48e75849c4d",
+   "amount": ".5",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "2d3c225d-b08d-47ad-be94-b48e75849c4d",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "The provider 'MTN_MOMO_COG' only supports up to '0' decimal places in amount."
+   }
+  }
+ },
+ {
+  "name": "amount 100.0001",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "5234af84-7291-4493-8e74-4c82b5713c02",
+   "amount": "100.0001",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "5234af84-7291-4493-8e74-4c82b5713c02",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "The provider 'MTN_MOMO_COG' only supports up to '0' decimal places in amount."
+   }
+  }
+ },
+ {
+  "name": "amount -100",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "c10b6ac7-268c-4c27-9e01-6b945d80be92",
+   "amount": "-100",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "c10b6ac7-268c-4c27-9e01-6b945d80be92",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Amount should be greater than 0!"
+   }
+  }
+ },
+ {
+  "name": "amount -0",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "8a4fe27e-c2a7-4bec-a8da-171a9eeb8908",
+   "amount": "-0",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "8a4fe27e-c2a7-4bec-a8da-171a9eeb8908",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Amount should be greater than 0!"
+   }
+  }
+ },
+ {
+  "name": "amount 0.0",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "412b9228-a042-441c-a875-fa8c5ffff728",
+   "amount": "0.0",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "412b9228-a042-441c-a875-fa8c5ffff728",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Amount should be greater than 0!"
+   }
+  }
+ },
+ {
+  "name": "amount 00",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "14f3bcb6-dcbb-42b1-b660-e42fd05b572f",
+   "amount": "00",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "14f3bcb6-dcbb-42b1-b660-e42fd05b572f",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Leading zeroes not allowed!"
+   }
+  }
+ },
+ {
+  "name": "amount 0100.5",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "c8b98748-d68d-4aa1-b0f7-cdd76b709ee8",
+   "amount": "0100.5",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "c8b98748-d68d-4aa1-b0f7-cdd76b709ee8",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Leading zeroes not allowed!"
+   }
+  }
+ },
+ {
+  "name": "amount 1234567890123456789012",
+  "method": "POST",
+  "path": "/v2/deposits",
+  "request": {
+   "depositId": "f7851f30-3737-4929-9039-bb2c298bb06f",
+   "amount": "1234567890123456789012",
+   "currency": "XAF",
+   "payer": {
+    "type": "MMO",
+    "accountDetails": {
+     "phoneNumber": "242063456789",
+     "provider": "MTN_MOMO_COG"
+    }
+   }
+  },
+  "status": 200,
+  "body": {
+   "depositId": "f7851f30-3737-4929-9039-bb2c298bb06f",
+   "status": "REJECTED",
+   "failureReason": {
+    "failureCode": "INVALID_AMOUNT",
+    "failureMessage": "Amount must be less than 1000000000000000000!"
+   }
+  }
  }
 ]

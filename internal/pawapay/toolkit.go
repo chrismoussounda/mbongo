@@ -144,7 +144,7 @@ func (s *Service) walletBalances(w http.ResponseWriter, r *http.Request, a Accou
 			s.internal(w, r, err)
 			return
 		}
-		out = append(out, walletBalance{Country: country, Balance: strconv.FormatInt(n, 10), Currency: currency})
+		out = append(out, walletBalance{Country: country, Balance: francs(n), Currency: currency})
 	}
 	writeJSON(w, http.StatusOK, map[string][]walletBalance{"balances": out})
 }
