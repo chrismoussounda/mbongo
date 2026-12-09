@@ -43,8 +43,10 @@ curl -X POST localhost:8080/_mbongo/pawapay/<id>/fund -H "Authorization: Bearer 
 # {"provider":"MTN_MOMO_COG","balance":"…","currency":"XAF"}
 ```
 
-An accepted payout or refund sets its amount aside at once; a failed one gives it back (docs). pawaPay's
-fees are not taken (assumed).
+An accepted payout or refund sets its amount aside at once; a failed one gives it back (docs). A completed
+one also takes pawaPay's fee of 1% from the wallet, on top of its amount (docs; the rate from the sandbox,
+which took 2525 for 2500 paid out; rounded down). A wallet that holds the amount but not the fee fails the
+payout `PAWAPAY_WALLET_OUT_OF_FUNDS`.
 
 ## Calls
 

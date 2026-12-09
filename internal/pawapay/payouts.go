@@ -328,19 +328,23 @@ type querier interface {
 
 // half is the part of an account's one pawaPay wallet the bank keeps at one operator.
 type half struct {
-	id, balance, held int64
+	id, balance, held, fees int64
 }
 
 // half reads the wallet's part at the provider and the payouts and refunds still running from it:
-// pawaPay sets their amount aside when it accepts them.
+// pawaPay sets their amount aside when it accepts them, and takes their fee when they complete (docs).
 func (s *Service) half(ctx context.Context, q querier, prov provider, accountID string) (half, error) {
 	var h half
-	err := q.QueryRowContext(ctx, `SELECT a.id, a.balance, COALESCE((SELECT SUM(t.amount) FROM transactions t
-		WHERE t.merchant_id = a.id AND t.kind = 'payout' AND t.status = 'pending' AND t.expires_at > ?), 0)
-		FROM accounts a WHERE a.operator = ? AND a.kind = 'merchant' AND a.name = ? AND a.currency = ?`,
-		s.books.Clock().Now().UTC().Format(bank.TimeLayout), prov.operator, merchantName(accountID), currency).Scan(&h.id, &h.balance, &h.held)
+	err := q.QueryRowContext(ctx, `SELECT a.id, a.balance, COALESCE(SUM(t.amount), 0), COALESCE(SUM(t.fee), 0)
+		FROM accounts a LEFT JOIN transactions t ON t.merchant_id = a.id AND t.kind = 'payout' AND t.status = 'pending' AND t.expires_at > ?
+		WHERE a.operator = ? AND a.kind = 'merchant' AND a.name = ? AND a.currency = ? GROUP BY a.id`,
+		s.books.Clock().Now().UTC().Format(bank.TimeLayout), prov.operator, merchantName(accountID), currency).Scan(&h.id, &h.balance, &h.held, &h.fees)
 	return h, err
 }
+
+// outflowFee is what pawaPay keeps of a completed payout or refund, on top of its amount: the sandbox
+// took 2525 for 2500 paid out. Rounded down, as depositFee is.
+func outflowFee(amount int64) int64 { return amount / 100 }
 
 // available is what the account's wallet holds, less what is set aside: one wallet for the country,
 // as the sandbox has, whatever provider the money came in or goes out through.
@@ -357,10 +361,12 @@ func (s *Service) available(ctx context.Context, q querier, accountID string) (i
 }
 
 // cover moves money to the provider's half of the wallet from the other's when the payouts running
-// there need more than it holds, so the bank can pay them out at that operator.
+// there need more than it holds with their fees, so the bank can pay them out at that operator. It
+// takes nothing the other half's own running payouts need: a wallet short of a fee fails out of funds.
 func (s *Service) cover(ctx context.Context, tx *sql.Tx, prov provider, accountID string) error {
 	here, err := s.half(ctx, tx, prov, accountID)
-	if err != nil || here.balance >= here.held {
+	need := here.held + here.fees
+	if err != nil || here.balance >= need {
 		return err
 	}
 	for _, p := range providers {
@@ -371,7 +377,10 @@ func (s *Service) cover(ctx context.Context, tx *sql.Tx, prov provider, accountI
 		if err != nil {
 			return err
 		}
-		return s.books.Transfer(ctx, tx, there.id, here.id, here.held-here.balance)
+		if move := min(need-here.balance, there.balance-there.held-there.fees); move > 0 {
+			return s.books.Transfer(ctx, tx, there.id, here.id, move)
+		}
+		return nil
 	}
 	return nil
 }
@@ -480,7 +489,7 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 	}
 	t, err := s.books.RequestWith(ctx, bank.Request{Kind: bank.Payout, Operator: prov.operator, Merchant: merchantName(a.ID),
 		Phone: wallet, Amount: p.Amount, Currency: currency, PartnerRef: p.Kind.name + ":" + p.ID, ExternalID: p.ClientReferenceID,
-		Window: window}, func(tx *sql.Tx, t bank.Transaction) error {
+		Window: window, Fee: outflowFee(p.Amount)}, func(tx *sql.Tx, t bank.Transaction) error {
 		// Checked again here, with this payout already set aside, so two at once can't both pass.
 		left, err := s.available(ctx, tx, a.ID)
 		if err != nil {

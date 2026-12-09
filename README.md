@@ -143,7 +143,7 @@ Point your pawaPay client at Mbongo instead of `api.sandbox.pawapay.io`. Create 
 dashboard; the answer has the API token. Deposits, payouts and refunds with MTN and Airtel Congo wallets
 work, with their callbacks (signed, with `signedCallbacks`), resend, fail-enqueued, active-conf, wallet balances,
 predict-provider and the public key. Payouts are paid from the account's one wallet: deposits fill it, less
-pawaPay's 4% fee, and `POST /_mbongo/pawapay/<id>/fund` tops it up:
+pawaPay's 4% fee, payouts and refunds take 1% on top, and `POST /_mbongo/pawapay/<id>/fund` tops it up:
 
 ```sh
 curl -X POST localhost:8080/_mbongo/pawapay/accounts -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN"   -d '{"name":"Acme","callbackUrl":"https://acme.example/pawapay","signedCallbacks":true}'

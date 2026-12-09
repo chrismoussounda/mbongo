@@ -80,7 +80,7 @@ func TestPayoutCompletes(t *testing.T) {
 	if got := e.balance(bank.MTN, bank.CustomerAccount, "242061234567"); got != 1500 {
 		t.Fatalf("recipient has %d", got)
 	}
-	if got := e.balance(bank.MTN, bank.MerchantAccount, "pawapay:"+e.account.ID); got != 3500 {
+	if got := e.balance(bank.MTN, bank.MerchantAccount, "pawapay:"+e.account.ID); got != 3485 { // 1500 and its 1% fee
 		t.Fatalf("wallet has %d", got)
 	}
 	cbs := e.sent()
@@ -399,7 +399,7 @@ func TestRefundsUpToTheDeposit(t *testing.T) {
 	e := setup(t, acme())
 	dep := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e01"
 	e.deposit(dep, "242063456789", "MTN_MOMO_COG", "1000")
-	e.fund("MTN_MOMO_COG", 40) // the deposit's fee: a full refund pays back more than came in
+	e.fund("MTN_MOMO_COG", 50) // the deposit's fee and the refunds': a full refund pays back more than came in
 	payerBefore := e.balance(bank.MTN, bank.CustomerAccount, "242063456789")
 	first := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e02"
 	if _, out := e.send("/v2/refunds", refundBody(first, dep, "400")); out["status"] != "ACCEPTED" || out["refundId"] != first {
@@ -512,12 +512,30 @@ func TestPayoutDrawsOnTheOneWallet(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, b := range balances {
-		if want := map[bank.Operator]int64{bank.MTN: 700, bank.Airtel: 0}[b.Operator]; b.Balance != want {
+		if want := map[bank.Operator]int64{bank.MTN: 697, bank.Airtel: 0}[b.Operator]; b.Balance != want {
 			t.Errorf("%s half %d, want %d", b.Operator, b.Balance, want)
 		}
 	}
 	if err := e.books.Check(e.ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPayoutTheWalletCantPayTheFeeOfFails(t *testing.T) {
+	e := setup(t, acme())
+	e.fund("MTN_MOMO_COG", 100)
+	id := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b42"
+	if _, out := e.send("/v2/payouts", payoutBody(id, "242063456789", "MTN_MOMO_COG", "100")); out["status"] != "ACCEPTED" {
+		t.Fatalf("payout %v", out)
+	}
+	if st, code := e.outflowState("/v2/payouts/" + id); st != "FAILED" || code != "PAWAPAY_WALLET_OUT_OF_FUNDS" {
+		t.Fatalf("%s %s", st, code)
+	}
+	if got := e.balance(bank.MTN, bank.MerchantAccount, "pawapay:"+e.account.ID); got != 100 {
+		t.Fatalf("wallet has %d", got)
+	}
+	if cbs := e.sent(); len(cbs) != 1 || cbs[0].body["status"] != "FAILED" {
+		t.Fatalf("callbacks %+v", cbs)
 	}
 }
 
