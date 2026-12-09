@@ -46,7 +46,7 @@ var messagePattern = regexp.MustCompile(`^[a-zA-Z0-9 ]+$`)
 
 // The sandbox's payout test numbers, the same prefixes as its deposit ones.
 var payoutOutcomes = map[string]string{
-	"089": "RECIPIENT_NOT_FOUND", "119": "UNSPECIFIED_FAILURE", "129": "PROCESSING", "789": "COMPLETED",
+	"089": "RECIPIENT_NOT_FOUND", "119": "UNSPECIFIED_FAILURE", "129": "IN_RECONCILIATION", "789": "COMPLETED",
 }
 
 func payoutOutcome(phone string) (string, bool) {
@@ -398,8 +398,8 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 		if _, err := s.books.OpenCustomer(ctx, prov.operator, wallet, currency, 0); err != nil && !errors.Is(err, bank.ErrExists) {
 			return p, err
 		}
-		if outcome == "PROCESSING" {
-			window = forever
+		if outcome == "IN_RECONCILIATION" {
+			window, p.ReconcilingUntil = forever, reconcilingForever
 		}
 	} else if err := s.books.EnsureCustomer(ctx, prov.operator, wallet, currency); err != nil {
 		return p, err
@@ -445,7 +445,7 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 		return p, err
 	}
 	switch {
-	case p.Enqueued, test && outcome == "PROCESSING":
+	case p.Enqueued, test && outcome == "IN_RECONCILIATION":
 		return p, nil
 	case test && outcome != "COMPLETED":
 		if err = s.store.setPayoutFailure(ctx, p, outcome); err == nil {

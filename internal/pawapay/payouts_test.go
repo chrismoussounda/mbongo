@@ -141,7 +141,7 @@ func TestPayoutTestNumbers(t *testing.T) {
 		{"242063456789", "MTN_MOMO_COG", "COMPLETED", ""},
 		{"242053456089", "AIRTEL_COG", "FAILED", "RECIPIENT_NOT_FOUND"},
 		{"242063456119", "MTN_MOMO_COG", "FAILED", "UNSPECIFIED_FAILURE"},
-		{"242053456129", "AIRTEL_COG", "PROCESSING", ""},
+		{"242053456129", "AIRTEL_COG", "IN_RECONCILIATION", ""},
 	} {
 		id := fmt.Sprintf("7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0c%02d", i)
 		if _, out := e.send("/v2/payouts", payoutBody(id, c.phone, c.provider, "100")); out["status"] != "ACCEPTED" {
@@ -152,7 +152,7 @@ func TestPayoutTestNumbers(t *testing.T) {
 		}
 	}
 	if cbs := e.sent(); len(cbs) != 3 {
-		t.Fatalf("%d callbacks, want 3 (none for the one still processing)", len(cbs))
+		t.Fatalf("%d callbacks, want 3 (none for the one in reconciliation)", len(cbs))
 	}
 }
 

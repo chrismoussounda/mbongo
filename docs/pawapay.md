@@ -90,7 +90,7 @@ status, as pawaPay's 500 answers, and the others still run (assumed).
 A payout runs at once; nobody approves it (assumed). Any other well-formed number gets a wallet and is
 paid (assumed). The sandbox's payout test numbers settle at once (docs): `242063456` (MTN) or `242053456`
 (Airtel) followed by `789` `COMPLETED`, `089` `FAILED` `RECIPIENT_NOT_FOUND`, `119` `FAILED`
-`UNSPECIFIED_FAILURE`, and `129` stays `PROCESSING` for good.
+`UNSPECIFIED_FAILURE`, and `129` stays `IN_RECONCILIATION` for good and never calls back (sandbox).
 
 ## Refunds
 

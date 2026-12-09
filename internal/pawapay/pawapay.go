@@ -308,7 +308,7 @@ type Phone struct {
 
 func (s *Service) Phone(op bank.Operator) Phone { return Phone{s, op} }
 
-// reconcilingForever marks a sandbox test deposit that stays IN_RECONCILIATION: nobody can answer it.
+// reconcilingForever marks a sandbox test deposit or payout that stays IN_RECONCILIATION: nobody can answer it.
 const reconcilingForever = "9999"
 
 const waiting = `SELECT d.transaction_id, a.name, d.customer_message
