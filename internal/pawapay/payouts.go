@@ -234,7 +234,7 @@ func (s *Service) initiateOutflow(ctx context.Context, raw []byte, a Account, k 
 		}
 	}
 	if problem == nil {
-		available, err := s.available(ctx, s.store.db, prov, a.ID)
+		available, err := s.available(ctx, s.store.db, a.ID)
 		if err != nil {
 			return 0, answer{}, err
 		}
@@ -326,15 +326,54 @@ type querier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-// available is what the account's wallet at the provider holds, less the payouts and refunds still
-// running from it: pawaPay sets their amount aside when it accepts them.
-func (s *Service) available(ctx context.Context, q querier, prov provider, accountID string) (int64, error) {
-	var n int64
-	err := q.QueryRowContext(ctx, `SELECT a.balance - COALESCE((SELECT SUM(t.amount) FROM transactions t
+// half is the part of an account's one pawaPay wallet the bank keeps at one operator.
+type half struct {
+	id, balance, held int64
+}
+
+// half reads the wallet's part at the provider and the payouts and refunds still running from it:
+// pawaPay sets their amount aside when it accepts them.
+func (s *Service) half(ctx context.Context, q querier, prov provider, accountID string) (half, error) {
+	var h half
+	err := q.QueryRowContext(ctx, `SELECT a.id, a.balance, COALESCE((SELECT SUM(t.amount) FROM transactions t
 		WHERE t.merchant_id = a.id AND t.kind = 'payout' AND t.status = 'pending' AND t.expires_at > ?), 0)
 		FROM accounts a WHERE a.operator = ? AND a.kind = 'merchant' AND a.name = ? AND a.currency = ?`,
-		s.books.Clock().Now().UTC().Format(bank.TimeLayout), prov.operator, merchantName(accountID), currency).Scan(&n)
-	return n, err
+		s.books.Clock().Now().UTC().Format(bank.TimeLayout), prov.operator, merchantName(accountID), currency).Scan(&h.id, &h.balance, &h.held)
+	return h, err
+}
+
+// available is what the account's wallet holds, less what is set aside: one wallet for the country,
+// as the sandbox has, whatever provider the money came in or goes out through.
+func (s *Service) available(ctx context.Context, q querier, accountID string) (int64, error) {
+	var n int64
+	for _, p := range providers {
+		h, err := s.half(ctx, q, p, accountID)
+		if err != nil {
+			return 0, err
+		}
+		n += h.balance - h.held
+	}
+	return n, nil
+}
+
+// cover moves money to the provider's half of the wallet from the other's when the payouts running
+// there need more than it holds, so the bank can pay them out at that operator.
+func (s *Service) cover(ctx context.Context, tx *sql.Tx, prov provider, accountID string) error {
+	here, err := s.half(ctx, tx, prov, accountID)
+	if err != nil || here.balance >= here.held {
+		return err
+	}
+	for _, p := range providers {
+		if p.code == prov.code {
+			continue
+		}
+		there, err := s.half(ctx, tx, p, accountID)
+		if err != nil {
+			return err
+		}
+		return s.books.Transfer(ctx, tx, there.id, here.id, here.held-here.balance)
+	}
+	return nil
 }
 
 // checkRefunds runs again in the refund's own database transaction, so two refunds of one deposit
@@ -442,12 +481,15 @@ func (s *Service) startOutflow(ctx context.Context, p payout, prov provider, a A
 		Phone: wallet, Amount: p.Amount, Currency: currency, PartnerRef: p.Kind.name + ":" + p.ID, ExternalID: p.ClientReferenceID,
 		Window: window}, func(tx *sql.Tx, t bank.Transaction) error {
 		// Checked again here, with this payout already set aside, so two at once can't both pass.
-		left, err := s.available(ctx, tx, prov, a.ID)
+		left, err := s.available(ctx, tx, a.ID)
 		if err != nil {
 			return err
 		}
 		if left < 0 {
 			return errOutOfFunds
+		}
+		if err := s.cover(ctx, tx, prov, a.ID); err != nil {
+			return err
 		}
 		if p.Kind == refundKind {
 			if err := s.checkRefunds(ctx, tx, p, deposited); err != nil {

@@ -320,6 +320,10 @@ func flatMetadata(items []map[string]any) (string, string, error) {
 }
 
 // walletName is the payer's wallet as Mbongo's MTN and Airtel keep it: MTN with 242, Airtel without.
+// depositFee is what pawaPay keeps of a deposit: the sandbox credited 960 of 1000. Mbongo's XAF has
+// no decimals, so the merchant keeps the fraction pawaPay would take.
+func depositFee(amount int64) int64 { return amount * 4 / 100 }
+
 func walletName(prov provider, phone string) string {
 	if prov.operator == bank.Airtel {
 		return strings.TrimPrefix(phone, "242")
@@ -357,7 +361,8 @@ func (s *Service) start(ctx context.Context, d deposit, prov provider, a Account
 		return d, err
 	}
 	t, err := s.books.RequestWith(ctx, bank.Request{Kind: bank.Collection, Operator: prov.operator, Merchant: merchantName(a.ID),
-		Phone: wallet, Amount: d.Amount, Currency: currency, PartnerRef: d.ID, ExternalID: d.ClientReferenceID, Window: window},
+		Phone: wallet, Amount: d.Amount, Currency: currency, PartnerRef: d.ID, ExternalID: d.ClientReferenceID, Window: window,
+		Fee: depositFee(d.Amount)},
 		func(tx *sql.Tx, t bank.Transaction) error {
 			d.TransactionID = sql.NullString{String: t.ID, Valid: true}
 			return insertDeposit(ctx, tx, d)

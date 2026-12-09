@@ -30,8 +30,12 @@ wallet `pawapay:<id>` at MTN and at Airtel. A deposit takes the money from the p
 wallet, the same wallet Mbongo's MTN and Airtel APIs use, and the payer approves it on the same phone
 page, where the prompt shows the account's name (assumed).
 
-Payouts and refunds are paid from that merchant wallet, at the provider they go through: deposits fill
-it, and the admin API tops it up, as a merchant funds their pawaPay wallet:
+The two merchant wallets are the halves of one pawaPay wallet for Congo, as the sandbox has one wallet per
+country: `GET /v2/wallet-balances` shows their sum, and a payout or refund through one provider takes what
+its half lacks from the other (sandbox). A deposit fills the wallet less pawaPay's fee of 4% (sandbox: 1000
+gave 960; Mbongo rounds the fee down, as XAF has no decimals here). The admin API tops the wallet up, as a
+merchant funds their pawaPay wallet; `provider` says which half holds the money, and the answer shows that
+half:
 
 ```sh
 curl -X POST localhost:8080/_mbongo/pawapay/<id>/fund -H "Authorization: Bearer $MBONGO_ADMIN_TOKEN" \
@@ -50,7 +54,7 @@ fees are not taken (assumed).
 | `GET /v2/deposits/{id}` | `{data: {…}, status: "FOUND"}`, or `{status: "NOT_FOUND"}` (also for an id that is not a UUID) | sandbox |
 | `POST /v2/deposits/resend-callback/{id}` | `ACCEPTED`; `REJECTED` `NOT_FOUND` or `INVALID_STATE` (not final) | sandbox |
 | `GET /v2/active-conf?country=&operationType=` | Congo `DEPOSIT`, `PAYOUT` and `REFUND`: MTN 1–1,000,000, Airtel 10–1,500,000, no decimals; payouts and refunds carry only `minAmount`, `maxAmount`, `decimalsInAmount`, `status`, `callbackUrl` (the docs' example names the limits `minTransactionLimit`/`maxTransactionLimit`, the schema and the sandbox's deposits `minAmount`/`maxAmount`); another country or operation type gives an empty `countries` | sandbox (deposit limits), docs (shape), assumed (payout and refund limits, filters) |
-| `GET /v2/wallet-balances?country=` | `{balances: [{country: "COG", balance: "700", currency: "XAF", provider: "AIRTEL_COG"}, …]}`, one wallet per provider, less the payouts and refunds still running; another country gives an empty list | docs (shape), assumed (amount set aside, other country) |
+| `GET /v2/wallet-balances?country=` | `{balances: [{country: "COG", balance: "700", currency: "XAF", provider: ""}]}`, one wallet for the country, less the payouts and refunds still running; another country gives an empty list (the sandbox lists every country it runs) | sandbox (one wallet), assumed (amount set aside, other country) |
 | `POST /v2/predict-provider` | strips all but digits; `06…` is MTN, other Congo numbers Airtel; not `242` → 400 `INVALID_COUNTRY` | sandbox |
 | `GET /v2/public-key/http` | `[{id: "HTTP_EC_P256_KEY:1", key: "<PEM>"}]`, the key callbacks are signed with | sandbox |
 

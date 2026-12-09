@@ -15,7 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
   callbacks can be signed (RFC 9421); the payer approves on the same phone page; fault rules and the report
   take `pawapay`. See [docs/pawapay.md](docs/pawapay.md).
 - pawaPay payouts and refunds: `/v2/payouts` (with bulk), `/v2/refunds`, their status, resend-callback and
-  fail-enqueued routes, paid from the account's wallet at each provider; `POST /_mbongo/pawapay/{id}/fund`
+  fail-enqueued routes, paid from the account's one Congo wallet (deposits fill it less pawaPay's 4% fee); `POST /_mbongo/pawapay/{id}/fund`
   tops it up. The sandbox's payout test numbers settle at once; a `stuck` rule leaves a payout ENQUEUED.
 - pawaPay `GET /v2/wallet-balances` (fault operation `balance`), and active-conf lists `PAYOUT` and `REFUND`.
 - The demo's workspace holds pawaPay accounts: create one, see its token and its MTN and Airtel wallets, add

@@ -110,7 +110,7 @@ func TestPayoutCompletes(t *testing.T) {
 
 func TestPayoutNeedsFunds(t *testing.T) {
 	e := setup(t, acme())
-	e.fund("AIRTEL_COG", 1000)
+	e.fund("AIRTEL_COG", 99)
 	id := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b02"
 	status, out := e.send("/v2/payouts", payoutBody(id, "242053456789", "MTN_MOMO_COG", "100"))
 	if status != http.StatusOK || out["status"] != "ACCEPTED" {
@@ -382,6 +382,7 @@ func TestRefundsUpToTheDeposit(t *testing.T) {
 	e := setup(t, acme())
 	dep := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e01"
 	e.deposit(dep, "242063456789", "MTN_MOMO_COG", "1000")
+	e.fund("MTN_MOMO_COG", 40) // the deposit's fee: a full refund pays back more than came in
 	payerBefore := e.balance(bank.MTN, bank.CustomerAccount, "242063456789")
 	first := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0e02"
 	if _, out := e.send("/v2/refunds", refundBody(first, dep, "400")); out["status"] != "ACCEPTED" || out["refundId"] != first {
@@ -479,6 +480,30 @@ func TestPayoutDescribedOnThePhone(t *testing.T) {
 	}
 }
 
+func TestPayoutDrawsOnTheOneWallet(t *testing.T) {
+	e := setup(t, acme())
+	e.fund("MTN_MOMO_COG", 1000)
+	id := "7a1c2a52-5f8a-4a33-9a4c-1f0e6c1b0b41"
+	if _, out := e.send("/v2/payouts", payoutBody(id, "242053456789", "AIRTEL_COG", "300")); out["status"] != "ACCEPTED" {
+		t.Fatalf("payout %v", out)
+	}
+	if st, code := e.outflowState("/v2/payouts/" + id); st != "COMPLETED" {
+		t.Fatalf("%s %s", st, code)
+	}
+	balances, err := e.svc.Balances(e.ctx, e.account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range balances {
+		if want := map[bank.Operator]int64{bank.MTN: 700, bank.Airtel: 0}[b.Operator]; b.Balance != want {
+			t.Errorf("%s half %d, want %d", b.Operator, b.Balance, want)
+		}
+	}
+	if err := e.books.Check(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWalletBalancesLessRunningPayouts(t *testing.T) {
 	e := setup(t, acme())
 	e.fund("MTN_MOMO_COG", 1000)
@@ -487,12 +512,11 @@ func TestWalletBalancesLessRunningPayouts(t *testing.T) {
 		t.Fatalf("payout %v", out)
 	}
 	status, out := e.call("GET", "/v2/wallet-balances", e.account.Token, nil)
-	want := `{"balances":[{"balance":"50","country":"COG","currency":"XAF","provider":"AIRTEL_COG"},` +
-		`{"balance":"700","country":"COG","currency":"XAF","provider":"MTN_MOMO_COG"}]}`
+	want := `{"balances":[{"balance":"750","country":"COG","currency":"XAF","provider":""}]}`
 	if got, _ := json.Marshal(out); status != http.StatusOK || string(got) != want {
 		t.Fatalf("got %d %s", status, got)
 	}
-	if _, out := e.call("GET", "/v2/wallet-balances?country=COG", e.account.Token, nil); len(out.(map[string]any)["balances"].([]any)) != 2 {
+	if _, out := e.call("GET", "/v2/wallet-balances?country=COG", e.account.Token, nil); len(out.(map[string]any)["balances"].([]any)) != 1 {
 		t.Fatalf("COG %v", out)
 	}
 	if _, out := e.call("GET", "/v2/wallet-balances?country=ZMB", e.account.Token, nil); len(out.(map[string]any)["balances"].([]any)) != 0 {

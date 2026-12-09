@@ -330,7 +330,7 @@ func TestPayerApprovesOnPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, b := range balances {
-		if want := map[bank.Operator]int64{bank.MTN: 1000, bank.Airtel: 0}[b.Operator]; b.Balance != want {
+		if want := map[bank.Operator]int64{bank.MTN: 960, bank.Airtel: 0}[b.Operator]; b.Balance != want {
 			t.Errorf("%s wallet %d, want %d", b.Operator, b.Balance, want)
 		}
 	}

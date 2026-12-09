@@ -139,14 +139,12 @@ type walletBalance struct {
 func (s *Service) walletBalances(w http.ResponseWriter, r *http.Request, a Account) {
 	out := []walletBalance{}
 	if c := r.URL.Query().Get("country"); c == "" || c == country {
-		for _, p := range providers {
-			n, err := s.available(r.Context(), s.store.db, p, a.ID)
-			if err != nil {
-				s.internal(w, r, err)
-				return
-			}
-			out = append(out, walletBalance{Country: country, Balance: strconv.FormatInt(n, 10), Currency: currency, Provider: p.code})
+		n, err := s.available(r.Context(), s.store.db, a.ID)
+		if err != nil {
+			s.internal(w, r, err)
+			return
 		}
+		out = append(out, walletBalance{Country: country, Balance: strconv.FormatInt(n, 10), Currency: currency})
 	}
 	writeJSON(w, http.StatusOK, map[string][]walletBalance{"balances": out})
 }

@@ -74,7 +74,7 @@ func TestHoldsPawapayAccountsLikeTheOtherClients(t *testing.T) {
 	_ = res.Body.Close()
 
 	page = s.do(http.MethodGet, "/_mbongo/account/", alice, "").Body.String()
-	if !strings.Contains(page, `5100 XAF`) || !strings.Contains(page, `href="/_mbongo/phone/mtn/242063456789"`) ||
+	if !strings.Contains(page, `5096 XAF`) || !strings.Contains(page, `href="/_mbongo/phone/mtn/242063456789"`) ||
 		!strings.Contains(page, `/_mbongo/report/pawapay/`+id) {
 		t.Errorf("after a deposit:\n%s", page)
 	}
