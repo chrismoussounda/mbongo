@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
-## Unreleased
+## 0.14.0 (2026-12-09)
 
 - **Breaking:** MTN calls answer like MTN's sandbox on malformed input (see [docs/mtn.md](docs/mtn.md)). A
   reference or API user id must be a lower-case UUID: a payment or API user saved with an upper-case id before
