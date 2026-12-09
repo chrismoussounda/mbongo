@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -134,8 +135,9 @@ func (s *Service) WithReport(rec *report.Recorder) *Service {
 // as faults.Operations lists them.
 func (s *Service) Routes(mux *http.ServeMux) {
 	handle := func(pattern, operation string, h func(http.ResponseWriter, *http.Request, Account)) {
+		_, path, _ := strings.Cut(pattern, " ")
 		mux.Handle(pattern, s.journal.Wrap("pawapay", operation, s.describe,
-			s.faults.Wrap("pawapay", operation, answers{}, s.caller, s.authorized(h))))
+			s.faults.Wrap("pawapay", operation, answers{kindOfPath(path)}, s.caller, s.authorized(h))))
 	}
 	handle("POST /v2/deposits", "deposit", s.initiate)
 	handle("GET /v2/deposits/{id}", "status", s.status)

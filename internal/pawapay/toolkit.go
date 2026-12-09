@@ -142,7 +142,7 @@ func (s *Service) walletBalances(w http.ResponseWriter, r *http.Request, a Accou
 		for _, p := range providers {
 			n, err := s.available(r.Context(), s.store.db, p, a.ID)
 			if err != nil {
-				s.internal(w, err)
+				s.internal(w, r, err)
 				return
 			}
 			out = append(out, walletBalance{Country: country, Balance: strconv.FormatInt(n, 10), Currency: currency, Provider: p.code})
@@ -215,12 +215,12 @@ type publicKey struct {
 func (s *Service) publicKeys(w http.ResponseWriter, r *http.Request, _ Account) {
 	key, err := s.store.signingKey(r.Context())
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, []publicKey{{keyID, string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))}})

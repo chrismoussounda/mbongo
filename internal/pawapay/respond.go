@@ -92,23 +92,25 @@ func missing(w http.ResponseWriter, id *ref, param string) {
 	reject(w, http.StatusBadRequest, id, "MISSING_PARAMETER", missingMessage(param))
 }
 
-func (s *Service) internal(w http.ResponseWriter, err error) {
+func (s *Service) internal(w http.ResponseWriter, r *http.Request, err error) {
 	s.logger.Error("pawapay", "err", err)
-	answers{}.Internal(w)
+	answers{kindOfPath(r.URL.Path)}.Internal(w)
 }
 
 // answers are pawaPay's replies to the faults Mbongo fakes. pawaPay documents no body for 429 and
 // 503, so those carry its UNKNOWN_ERROR shape.
-type answers struct{}
+type answers struct{ kind kind }
 
-func unknown(w http.ResponseWriter, httpStatus int) {
-	writeJSON(w, httpStatus, answer{ID: idOf(newUUID()),
+func unknown(w http.ResponseWriter, httpStatus int, k kind) {
+	writeJSON(w, httpStatus, answer{ID: k.ref(newUUID()),
 		FailureReason: &failureReason{"UNKNOWN_ERROR", messageUnknown}})
 }
 
-func (answers) RateLimited(w http.ResponseWriter) { unknown(w, http.StatusTooManyRequests) }
-func (answers) Maintenance(w http.ResponseWriter) { unknown(w, http.StatusServiceUnavailable) }
-func (answers) Internal(w http.ResponseWriter)    { unknown(w, http.StatusInternalServerError) }
+func (a answers) RateLimited(w http.ResponseWriter) { unknown(w, http.StatusTooManyRequests, a.kind) }
+func (a answers) Maintenance(w http.ResponseWriter) {
+	unknown(w, http.StatusServiceUnavailable, a.kind)
+}
+func (a answers) Internal(w http.ResponseWriter) { unknown(w, http.StatusInternalServerError, a.kind) }
 func (answers) TokenRevoked(w http.ResponseWriter) {
 	unauthenticated(w, nil, "AUTHENTICATION_ERROR", messageBadToken)
 }
@@ -169,7 +171,7 @@ func (s *Service) authorized(next func(http.ResponseWriter, *http.Request, Accou
 		}
 		a, err := s.store.accountByToken(r.Context(), token)
 		if err != nil && !errors.Is(err, ErrNotFound) {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		if err != nil || a.Off || subtle.ConstantTimeCompare([]byte(a.Token), []byte(token)) != 1 {

@@ -122,7 +122,7 @@ func (in outflowRequest) id(k kind) string {
 func shape(raw []byte, k kind) (outflowRequest, *ref, *refusal) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil {
-		return outflowRequest{}, k.ref(newUUID()), badRequest("INVALID_INPUT", messageBadJSON)
+		return outflowRequest{}, nil, badRequest("INVALID_INPUT", messageBadJSON)
 	}
 	var in outflowRequest
 	_ = json.Unmarshal(raw, &in)
@@ -548,12 +548,12 @@ func (s *Service) initiateHandler(k kind) func(http.ResponseWriter, *http.Reques
 	return func(w http.ResponseWriter, r *http.Request, a Account) {
 		raw, err := readBody(w, r)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, badRequest("INVALID_INPUT", messageBadJSON).answer(k.ref(newUUID())))
+			writeJSON(w, http.StatusBadRequest, badRequest("INVALID_INPUT", messageBadJSON).answer(nil))
 			return
 		}
 		status, out, err := s.initiateOutflow(r.Context(), raw, a, k)
 		if err != nil {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		writeJSON(w, status, out)
@@ -599,12 +599,12 @@ func (s *Service) payoutStatus(k kind) func(http.ResponseWriter, *http.Request, 
 			return
 		}
 		if err != nil {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		data, err := s.payoutData(r.Context(), p)
 		if err != nil {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, struct {
@@ -623,12 +623,12 @@ func (s *Service) findOutflow(w http.ResponseWriter, r *http.Request, a Account,
 		return p, "", false
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return p, "", false
 	}
 	status, _, err := s.payoutState(r.Context(), p)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return p, "", false
 	}
 	return p, status, true
@@ -667,7 +667,7 @@ func (s *Service) failEnqueued(k kind) func(http.ResponseWriter, *http.Request, 
 			return
 		}
 		if err := s.store.setPayoutFailure(r.Context(), p, "MANUALLY_CANCELLED"); err != nil {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		p.FailureCode = "MANUALLY_CANCELLED"
@@ -677,7 +677,7 @@ func (s *Service) failEnqueued(k kind) func(http.ResponseWriter, *http.Request, 
 			return
 		}
 		if err != nil {
-			s.internal(w, err)
+			s.internal(w, r, err)
 			return
 		}
 		s.announce(s.payoutNotice(p))

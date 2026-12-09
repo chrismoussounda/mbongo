@@ -178,7 +178,7 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 		writeJSON(w, http.StatusOK, answer{ID: id, Status: "DUPLICATE_IGNORED", Created: prior.CreatedAt.UTC().Format(timeLayout)})
 		return
 	} else if !errors.Is(err, ErrNotFound) {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 
@@ -230,7 +230,7 @@ func (s *Service) initiate(w http.ResponseWriter, r *http.Request, a Account) {
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, answer{ID: id, Status: "ACCEPTED", Created: d.CreatedAt.UTC().Format(timeLayout),
@@ -483,12 +483,12 @@ func (s *Service) status(w http.ResponseWriter, r *http.Request, a Account) {
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	data, err := s.data(r.Context(), d)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -506,12 +506,12 @@ func (s *Service) resend(w http.ResponseWriter, r *http.Request, a Account) {
 		return
 	}
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	status, _, err := s.state(r.Context(), d)
 	if err != nil {
-		s.internal(w, err)
+		s.internal(w, r, err)
 		return
 	}
 	if status != "COMPLETED" && status != "FAILED" {

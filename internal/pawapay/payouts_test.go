@@ -202,7 +202,7 @@ func TestPayoutChecks(t *testing.T) {
 		}), 200, "INVALID_PHONE_NUMBER"},
 	} {
 		status, out := e.send("/v2/payouts", c.body)
-		if status != c.status || out["status"] != "REJECTED" || failure(out) != c.code || out["payoutId"] == nil {
+		if status != c.status || out["status"] != "REJECTED" || failure(out) != c.code || (out["payoutId"] == nil) != (c.code == "INVALID_INPUT") {
 			t.Errorf("%s: %d %v, want %d %s", c.name, status, out, c.status, c.code)
 		}
 	}
@@ -512,5 +512,20 @@ func TestActiveConfListsPayoutsAndRefunds(t *testing.T) {
 	}
 	if got := types("?operationType=REMITTANCE"); got != nil {
 		t.Fatalf("remittance %v", got)
+	}
+}
+
+func TestFaultAnswersNameThePayoutOrRefundID(t *testing.T) {
+	e := setup(t, acme())
+	for _, c := range []struct{ operation, path, key string }{
+		{"payout", "/v2/payouts", "payoutId"}, {"refund", "/v2/refunds", "refundId"},
+	} {
+		if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: c.operation, Fault: faults.Maintenance, Times: 1}); err != nil {
+			t.Fatal(err)
+		}
+		status, out := e.send(c.path, map[string]any{})
+		if status != http.StatusServiceUnavailable || out[c.key] == nil || out["depositId"] != nil {
+			t.Errorf("%s: %d %v", c.path, status, out)
+		}
 	}
 }
