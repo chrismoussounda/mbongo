@@ -134,7 +134,7 @@ type walletBalance struct {
 	Provider string `json:"provider"`
 }
 
-// walletBalances lists the account's wallet at each provider, less the payouts and refunds still
+// walletBalances shows the account's one wallet for Congo, less the payouts and refunds still
 // running from it, which pawaPay sets aside when it accepts them.
 func (s *Service) walletBalances(w http.ResponseWriter, r *http.Request, a Account) {
 	out := []walletBalance{}

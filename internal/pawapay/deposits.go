@@ -319,11 +319,11 @@ func flatMetadata(items []map[string]any) (string, string, error) {
 	return b.String(), "", nil
 }
 
-// walletName is the payer's wallet as Mbongo's MTN and Airtel keep it: MTN with 242, Airtel without.
 // depositFee is what pawaPay keeps of a deposit: the sandbox credited 960 of 1000. Mbongo's XAF has
 // no decimals, so the merchant keeps the fraction pawaPay would take.
 func depositFee(amount int64) int64 { return amount * 4 / 100 }
 
+// walletName is the payer's wallet as Mbongo's MTN and Airtel keep it: MTN with 242, Airtel without.
 func walletName(prov provider, phone string) string {
 	if prov.operator == bank.Airtel {
 		return strings.TrimPrefix(phone, "242")
