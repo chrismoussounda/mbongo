@@ -228,7 +228,7 @@ key and a hash, anyone can send a callback: confirm with `get_payment` before de
 ## pawaPay
 
 `Pawapay` calls pawaPay's merchant API v2: one API token for MTN and Airtel Congo (and pawaPay's other
-countries), deposits only for now.
+countries), for deposits, payouts and refunds.
 
 | mode | URL |
 | --- | --- |
@@ -262,7 +262,8 @@ elif d.status == "FAILED" and d.failure_reason:
 - `deposit(amount, phone, *, provider=None, currency=None, deposit_id=None, client_reference_id=None,
   customer_message=None, metadata=None, pre_authorisation_code=None)`: returns the `deposit_id` once pawaPay has
   `ACCEPTED` it. `amount` is a plain positive amount (`1500`, `"1500"`, `Decimal("1500.50")`; no sign, no
-  exponent, at most 3 decimals, no trailing zero: `"1500.50"` raises, `Decimal` is normalised). `phone` gets `242` in front when it is a 9-digit Congo number
+  exponent, at most 4 decimals; trailing zeros are dropped, so `"1500.00"` read from a deposit is sent as `"1500"`).
+  `phone` gets `242` in front when it is a 9-digit Congo number
   (`pawapay_number`). Without `provider`, `06` numbers go to `MTN_MOMO_COG` and `04`/`05` numbers to
   `AIRTEL_COG` (`congo_provider`); give it for any other number (`predict_provider` can find it).
   `customer_message` is 4 to 22 letters, digits and spaces. A bad amount or a number it can't place raises
@@ -275,10 +276,42 @@ elif d.status == "FAILED" and d.failure_reason:
 - `resend_deposit_callback(deposit_id)`, `predict_provider(phone)`, `active_conf(country=None,
   operation_type=None)`: the operators open on your account, with their limits, as pawaPay sends it (a `dict`).
 
+Payouts and refunds are paid from your pawaPay wallet: pawaPay sets the amount aside when it accepts one, and
+takes its fee once it completes.
+
+```python
+payout_id = str(uuid.uuid4())  # save it first, as for a deposit
+pawapay.payout(5000, "051234567", payout_id=payout_id, client_reference_id="withdrawal-7")
+o = pawapay.wait_for_payout(payout_id)  # COMPLETED, or FAILED with failure_reason
+
+refund_id = pawapay.refund(deposit_id, d.amount)  # all of it, or a part
+pawapay.wait_for_refund(refund_id)
+
+[cog] = pawapay.wallet_balances(country="COG")  # PawapayWalletBalance(country, balance, currency, provider=None)
+```
+
+- `payout(amount, phone, *, provider=None, currency=None, payout_id=None, client_reference_id=None,
+  customer_message=None, metadata=None)`: the same rules as `deposit`; returns the `payout_id`.
+  `get_payout(payout_id)`: `ACCEPTED`, `ENQUEUED` (the operator is closed for now), `PROCESSING`,
+  `IN_RECONCILIATION`, then `COMPLETED` or `FAILED` (`RECIPIENT_NOT_FOUND`, `PAWAPAY_WALLET_OUT_OF_FUNDS`,
+  `MANUALLY_CANCELLED`...); `phone_number` and `provider` are the recipient's. `wait_for_payout`,
+  `resend_payout_callback`, and `fail_enqueued_payout(payout_id)`, which ends an `ENQUEUED` payout as `FAILED` and
+  gives the money back.
+- `payouts([PawapayPayoutInput(amount, phone, ...), ...])` sends a list of payouts in one call and gives one
+  `PawapayBulkResult` each, in order: `ACCEPTED`, `REJECTED` with its `failure_reason`, or `DUPLICATE_IGNORED`. One
+  refused item does not stop the others. An empty list raises `ValueError`.
+- `refund(deposit_id, amount, *, currency=None, refund_id=None, client_reference_id=None, metadata=None)` pays a
+  `COMPLETED` deposit back to its payer and returns the `refund_id`; refunds of one deposit cannot add up to more
+  than it (`INVALID_AMOUNT`). `get_refund`, `wait_for_refund`, `resend_refund_callback`, `fail_enqueued_refund`, as
+  for payouts.
+- `wallet_balances(country=None)`: one wallet per country, less the payouts and refunds still running.
+
 Errors: `REJECTED` raises `PawapayError` with pawaPay's `code` (`INVALID_PHONE_NUMBER`, `AMOUNT_OUT_OF_BOUNDS`...).
 A reused `deposit_id` raises `PawapayDuplicateError`: nothing was sent twice. A lost answer raises
-`PawapayNoAnswerError`, and a 500 or 408 is a `PawapayError` whose `outcome_unknown` is true: the deposit may exist. Ask
-`get_deposit`, or send it again with the same `deposit_id`; pawaPay ignores the duplicate. Never use a new one.
+`PawapayNoAnswerError` (its `id`; `ids` for a bulk payout), and a 500 or 408 is a `PawapayError` whose
+`outcome_unknown` is true, with the same `id` and `ids`: the deposit, payout or refund may exist. Ask its status, or
+send it again with the same id; pawaPay ignores the duplicate. Never use a new one. The same goes for `payout_id` and
+`refund_id`.
 
 Callbacks: turn on signed callbacks in pawaPay's dashboard, then check each one with the body as received. It
 needs `pip install 'mbongo[pawapay]'`:
@@ -303,9 +336,14 @@ except ValueError:
 most once a minute. A good signature says pawaPay sent the callback, not that it is about your deposit: confirm
 with `get_deposit`.
 
+Payout and refund callbacks have their own URLs in pawaPay's dashboard: check them with
+`verify_callback(headers, body, callback_url=...)`, giving the URL that callback was sent to, read them with
+`parse_pawapay_payout_callback` and `parse_pawapay_refund_callback`, and confirm with `get_payout` or `get_refund`.
+
 Sandbox numbers (Congo): `242063456789` (MTN) and `242053456789` (Airtel) complete; `…039` fail with
 `PAYMENT_NOT_APPROVED`, `…049` `INSUFFICIENT_BALANCE`, `…069` `UNSPECIFIED_FAILURE`, `…129` stay
-`IN_RECONCILIATION`; MTN `242063456029` fails with `PAYER_NOT_FOUND`. Sandbox limits (XAF, no decimals): MTN 1 to
+`IN_RECONCILIATION`; MTN `242063456029` fails with `PAYER_NOT_FOUND`. Payouts to `…789` complete, `…089` fail
+with `RECIPIENT_NOT_FOUND`, `…119` with `UNSPECIFIED_FAILURE`, `…129` stay `IN_RECONCILIATION`. Sandbox limits (XAF, no decimals): MTN 1 to
 1,000,000, Airtel 10 to 1,500,000; above them pawaPay refuses with `AMOUNT_OUT_OF_BOUNDS`. A bad token answers 401
 `AUTHENTICATION_ERROR`. Mbongo answers these numbers the same way.
 

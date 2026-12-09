@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import random
 import threading
 import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
 
-from mbongo import Pawapay, PawapayDuplicateError, PawapayError, parse_pawapay_callback
-from mbongo.testing import Mbongo
+from mbongo import (
+    Pawapay,
+    PawapayDuplicateError,
+    PawapayError,
+    PawapayPayoutInput,
+    parse_pawapay_callback,
+    parse_pawapay_payout_callback,
+    parse_pawapay_refund_callback,
+)
+from mbongo.testing import Mbongo, MbongoAdminError
 
 FAST = {"interval": 0.1, "timeout": 5.0}
 
@@ -44,14 +55,15 @@ class Callbacks:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/pawapay/callback"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def find(self, deposit_id: str, timeout: float = 5.0) -> Received:
+    def find(self, id: str, timeout: float = 5.0) -> Received:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for r in self.received:
-                if parse_pawapay_callback(r.body).deposit_id == deposit_id:
+                body = json.loads(r.body)
+                if (body.get("refundId") or body.get("payoutId") or body.get("depositId")) == id:
                     return r
             time.sleep(0.05)
-        raise AssertionError(f"no callback for {deposit_id}")
+        raise AssertionError(f"no callback for {id}")
 
 
 @pytest.fixture(scope="module")
@@ -141,3 +153,89 @@ def test_predicts_the_provider_and_reads_the_active_configuration(make: Any) -> 
     conf = pawapay.active_conf(country="COG", operation_type="DEPOSIT")
     cog = next(c for c in conf["countries"] if c["country"] == "COG")
     assert sorted(p["provider"] for p in cog["providers"]) == ["AIRTEL_COG", "MTN_MOMO_COG"]
+
+
+def test_pays_out_from_the_funded_wallet_with_a_signed_callback_and_takes_the_fee_on_completion(
+    make: Any, mbongo: Mbongo, callbacks: Callbacks
+) -> None:
+    c = make()
+    mbongo.pawapay.fund(c.account_id, "MTN_MOMO_COG", 10_000)
+    [cog] = c.pawapay.wallet_balances(country="COG")
+    assert (cog.country, cog.currency) == ("COG", "XAF")
+    before = Decimal(cog.balance)
+
+    id = c.pawapay.payout(1000, "242063456789", client_reference_id="w-1")
+    o = c.pawapay.wait_for_payout(id, **FAST)
+    assert (o.payout_id, o.status, o.amount, o.client_reference_id, o.provider) == (
+        id,
+        "COMPLETED",
+        "1000.00",
+        "w-1",
+        "MTN_MOMO_COG",
+    )
+    assert Decimal(c.pawapay.wallet_balances()[0].balance) == before - 1010
+
+    cb = callbacks.find(id)
+    assert c.pawapay.verify_callback(cb.headers, cb.body) is True
+    assert parse_pawapay_payout_callback(cb.body).status == "COMPLETED"
+    c.pawapay.resend_payout_callback(id)
+
+
+def test_gives_a_payout_test_numbers_failure_and_sends_a_bulk_payout_item_by_item(make: Any, mbongo: Mbongo) -> None:
+    c = make(signed_callbacks=False)
+    mbongo.pawapay.fund(c.account_id, "MTN_MOMO_COG", 10_000)
+    results = c.pawapay.payouts(
+        [
+            PawapayPayoutInput(100, "242063456089"),
+            PawapayPayoutInput(100, "242063456789"),
+            PawapayPayoutInput(100, "242063456789", customer_message="no"),
+        ]
+    )
+    assert [r.status for r in results] == ["ACCEPTED", "ACCEPTED", "REJECTED"]
+    assert results[2].failure_reason and results[2].failure_reason.code == "INVALID_PARAMETER"
+    failed = c.pawapay.wait_for_payout(results[0].payout_id, **FAST)
+    assert failed.failure_reason and (failed.status, failed.failure_reason.code) == ("FAILED", "RECIPIENT_NOT_FOUND")
+    assert c.pawapay.wait_for_payout(results[1].payout_id, **FAST).status == "COMPLETED"
+    assert c.pawapay.get_payout(results[2].payout_id).status == "NOT_FOUND"
+
+
+def test_fails_a_payout_left_enqueued(make: Any, mbongo: Mbongo) -> None:
+    c = make(signed_callbacks=False)
+    mbongo.pawapay.fund(c.account_id, "AIRTEL_COG", 10_000)
+    rule = mbongo.faults.add("pawapay", "stuck", client=c.account_id, operation="payout")
+    try:
+        id = c.pawapay.payout(500, "242053456789")
+        assert c.pawapay.get_payout(id).status == "ENQUEUED"
+        c.pawapay.fail_enqueued_payout(id)
+        o = c.pawapay.wait_for_payout(id, **FAST)
+        assert o.failure_reason and (o.status, o.failure_reason.code) == ("FAILED", "MANUALLY_CANCELLED")
+        with pytest.raises(PawapayError) as e:
+            c.pawapay.fail_enqueued_payout(id)
+        assert e.value.code == "INVALID_STATE"
+    finally:
+        with contextlib.suppress(MbongoAdminError):
+            mbongo.faults.remove(rule.id)
+
+
+def test_refunds_part_of_a_completed_deposit_and_no_more_than_it(
+    make: Any, mbongo: Mbongo, callbacks: Callbacks
+) -> None:
+    c = make()
+    mbongo.pawapay.fund(c.account_id, "MTN_MOMO_COG", 10_000)
+    deposit_id = c.pawapay.deposit("1000", "242063456789")
+    assert c.pawapay.wait_for_deposit(deposit_id, **FAST).status == "COMPLETED"
+
+    id = c.pawapay.refund(deposit_id, 400, client_reference_id="r-1")
+    r = c.pawapay.wait_for_refund(id, **FAST)
+    assert (r.refund_id, r.status, r.amount) == (id, "COMPLETED", "400.00")
+    cb = callbacks.find(id)
+    assert c.pawapay.verify_callback(cb.headers, cb.body) is True
+    assert parse_pawapay_refund_callback(cb.body).refund_id == id
+    c.pawapay.resend_refund_callback(id)
+
+    with pytest.raises(PawapayError) as e:
+        c.pawapay.refund(deposit_id, 700)
+    assert e.value.code == "INVALID_AMOUNT"
+    with pytest.raises(PawapayError) as e:
+        c.pawapay.fail_enqueued_refund(id)
+    assert e.value.code == "INVALID_STATE"

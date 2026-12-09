@@ -9,10 +9,10 @@ import math
 import re
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any, Generic, Protocol, TypeVar, cast
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -34,8 +34,8 @@ Headers = Mapping[str, Any] | Iterable[tuple[str | bytes, str | bytes]]
 """A mapping of header names to values (a list of values for a repeated header), or (name, value) pairs, as str
 or bytes."""
 
-# pawaPay's amount pattern: no sign, no exponent, no leading zero, at most 3 decimals.
-_AMOUNT = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{0,3}[1-9])?")
+# pawaPay's amount shape: no sign, no exponent, no leading zero, at most 4 decimals.
+_AMOUNT = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{1,4})?")
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,86 @@ class PawapayDeposit:
 
 
 @dataclass(frozen=True)
+class PawapayPayout:
+    """A payout as pawaPay has it. ``status`` is ACCEPTED, ENQUEUED (the operator is closed for now;
+    ``fail_enqueued_payout`` can end it), PROCESSING or IN_RECONCILIATION (not final: ask again later), COMPLETED or
+    FAILED (final), or NOT_FOUND: pawaPay never got it, so send it again with the same payout_id. ``phone_number`` and
+    ``provider`` are the recipient's. ``raw`` is pawaPay's object as it came."""
+
+    payout_id: str
+    status: str
+    amount: str | None = None
+    currency: str | None = None
+    country: str | None = None
+    phone_number: str | None = None
+    provider: str | None = None
+    customer_message: str | None = None
+    client_reference_id: str | None = None
+    provider_transaction_id: str | None = None
+    created: str | None = None
+    failure_reason: PawapayFailureReason | None = None
+    """Only when FAILED: RECIPIENT_NOT_FOUND, PAWAPAY_WALLET_OUT_OF_FUNDS, MANUALLY_CANCELLED..."""
+    metadata: dict[str, Any] | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class PawapayRefund:
+    """A refund as pawaPay has it, with the statuses of a payout. It is paid to the deposit's payer, whose
+    ``phone_number`` and ``provider`` these are."""
+
+    refund_id: str
+    status: str
+    amount: str | None = None
+    currency: str | None = None
+    country: str | None = None
+    phone_number: str | None = None
+    provider: str | None = None
+    customer_message: str | None = None
+    client_reference_id: str | None = None
+    provider_transaction_id: str | None = None
+    created: str | None = None
+    failure_reason: PawapayFailureReason | None = None
+    metadata: dict[str, Any] | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class PawapayPayoutInput:
+    """One payout of a bulk ``payouts`` call; the same fields as ``payout``."""
+
+    amount: Amount
+    phone: str
+    provider: str | None = None
+    currency: str | None = None
+    payout_id: str | None = None
+    client_reference_id: str | None = None
+    customer_message: str | None = None
+    metadata: list[dict[str, str | bool]] | None = None
+
+
+@dataclass(frozen=True)
+class PawapayBulkResult:
+    """pawaPay's answer to one payout of a bulk call: ``status`` is ACCEPTED, REJECTED (with ``failure_reason``) or
+    DUPLICATE_IGNORED."""
+
+    payout_id: str
+    status: str
+    created: str | None = None
+    failure_reason: PawapayFailureReason | None = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class PawapayWalletBalance:
+    country: str
+    balance: str
+    currency: str
+    provider: str | None = None
+    """None for a country-wide wallet."""
+
+
+@dataclass(frozen=True)
 class PawapayPrediction:
     country: str
     provider: str
@@ -100,12 +180,15 @@ def config(mode: Mode, base_url: str | None, api_token: str, currency: str, call
 def pawapay_number(phone: str) -> str:
     """The number as pawaPay wants it: digits only, with the country code. A 9-digit Congo number gets 242. Raises
     ``ValueError`` when there are no digits."""
+    digits = _digits(phone)
+    return f"242{digits}" if len(digits) == 9 and digits.startswith("0") else digits
+
+
+def _digits(phone: str) -> str:
     digits = re.sub(r"\D", "", phone)
     if not digits:
         raise ValueError(f"phone has no digits: {phone!r}")
-    if digits.startswith("00"):
-        digits = digits[2:]
-    return f"242{digits}" if len(digits) == 9 and digits.startswith("0") else digits
+    return digits[2:] if digits.startswith("00") else digits
 
 
 def congo_provider(phone: str) -> str | None:
@@ -132,40 +215,93 @@ def amount_of(v: Amount) -> str:
         s = v.strip()
     if _AMOUNT.fullmatch(s) is None or Decimal(s) <= 0:
         raise ValueError(f"amount is not a plain positive amount: {v!r}")
-    return s
+    # pawaPay writes amounts as "1500.00" but refuses any decimal for an operator that has none (XAF): an amount
+    # read from a deposit can be sent back as it is.
+    return re.sub(r"\.?0+$", "", s) if "." in s else s
+
+
+def _reason(raw: Any) -> PawapayFailureReason | None:
+    reason = get(raw, "failureReason")
+    code = text_of(get(reason, "failureCode"))
+    return PawapayFailureReason(code, text_of(get(reason, "failureMessage"))) if code else None
+
+
+def _fields(raw: dict[str, Any], party: str) -> dict[str, Any]:
+    details = get(get(raw, party), "accountDetails")
+    metadata = get(raw, "metadata")
+    return {
+        "amount": text_of(get(raw, "amount")),
+        "currency": text_of(get(raw, "currency")),
+        "country": text_of(get(raw, "country")),
+        "phone_number": text_of(get(details, "phoneNumber")),
+        "provider": text_of(get(details, "provider")),
+        "customer_message": text_of(get(raw, "customerMessage")),
+        "client_reference_id": text_of(get(raw, "clientReferenceId")),
+        "provider_transaction_id": text_of(get(raw, "providerTransactionId")),
+        "created": text_of(get(raw, "created")),
+        "failure_reason": _reason(raw),
+        "metadata": metadata if isinstance(metadata, dict) else None,
+        "raw": raw,
+    }
 
 
 def deposit_of(raw: dict[str, Any], deposit_id: str, status: str) -> PawapayDeposit:
-    details = get(get(raw, "payer"), "accountDetails")
-    reason = get(raw, "failureReason")
-    code = text_of(get(reason, "failureCode"))
-    metadata = get(raw, "metadata")
-    return PawapayDeposit(
-        deposit_id=deposit_id,
-        status=status,
-        amount=text_of(get(raw, "amount")),
-        currency=text_of(get(raw, "currency")),
-        country=text_of(get(raw, "country")),
-        phone_number=text_of(get(details, "phoneNumber")),
-        provider=text_of(get(details, "provider")),
-        customer_message=text_of(get(raw, "customerMessage")),
-        client_reference_id=text_of(get(raw, "clientReferenceId")),
-        provider_transaction_id=text_of(get(raw, "providerTransactionId")),
-        created=text_of(get(raw, "created")),
-        failure_reason=PawapayFailureReason(code, text_of(get(reason, "failureMessage"))) if code else None,
-        metadata=metadata if isinstance(metadata, dict) else None,
-        raw=raw,
-    )
+    return PawapayDeposit(deposit_id, status, **_fields(raw, "payer"))
+
+
+def payout_of(raw: dict[str, Any], payout_id: str, status: str) -> PawapayPayout:
+    return PawapayPayout(payout_id, status, **_fields(raw, "recipient"))
+
+
+def refund_of(raw: dict[str, Any], refund_id: str, status: str) -> PawapayRefund:
+    return PawapayRefund(refund_id, status, **_fields(raw, "recipient"))
+
+
+class _HasStatus(Protocol):
+    @property
+    def status(self) -> str: ...
+
+
+S = TypeVar("S", bound=_HasStatus)
+
+
+@dataclass(frozen=True)
+class Kind(Generic[S]):
+    path: str
+    id_key: str
+    label: str
+    of: Callable[[dict[str, Any], str, str], S]
+
+
+DEPOSIT = Kind("deposits", "depositId", "deposit", deposit_of)
+PAYOUT = Kind("payouts", "payoutId", "payout", payout_of)
+REFUND = Kind("refunds", "refundId", "refund", refund_of)
+
+
+def _parse_callback(body: str | bytes | dict[str, Any], kind: Kind[S]) -> S:
+    data: Any = json.loads(body) if isinstance(body, (str, bytes)) else body
+    id, status = text_of(get(data, kind.id_key)), text_of(get(data, "status"))
+    # A refund's callback may name its deposit too: only its own id makes it one of this kind.
+    other = any(k is not kind and text_of(get(data, k.id_key)) for k in (PAYOUT, REFUND))
+    if id is None or status is None or other:
+        raise ValueError(f"not a pawaPay {kind.label} callback: no {kind.id_key} or status")
+    return kind.of(data, id, status)
 
 
 def parse_pawapay_callback(body: str | bytes | dict[str, Any]) -> PawapayDeposit:
     """Reads a pawaPay deposit callback body. Check its signature first with ``verify_callback`` when signed
     callbacks are on; either way, confirm with ``get_deposit`` before you deliver anything. Raises ``ValueError``."""
-    data: Any = json.loads(body) if isinstance(body, (str, bytes)) else body
-    deposit_id, status = text_of(get(data, "depositId")), text_of(get(data, "status"))
-    if deposit_id is None or status is None:
-        raise ValueError("not a pawaPay deposit callback: no depositId or status")
-    return deposit_of(data, deposit_id, status)
+    return _parse_callback(body, DEPOSIT)
+
+
+def parse_pawapay_payout_callback(body: str | bytes | dict[str, Any]) -> PawapayPayout:
+    """As ``parse_pawapay_callback``, for a payout: check the signature first, then confirm with ``get_payout``."""
+    return _parse_callback(body, PAYOUT)
+
+
+def parse_pawapay_refund_callback(body: str | bytes | dict[str, Any]) -> PawapayRefund:
+    """As ``parse_pawapay_callback``, for a refund: check the signature first, then confirm with ``get_refund``."""
+    return _parse_callback(body, REFUND)
 
 
 @dataclass(frozen=True)
@@ -308,18 +444,24 @@ def check_signature(pem: str, signed: Signed) -> bool:
         ) from e
 
     sig = signed.signature
-    # pawaPay signs in DER; 64 bytes is the raw r||s form, accepted too.
+    tries = [sig]
+    # pawaPay signs in DER; 64 bytes may also be the raw r||s form (or a DER one with short r and s).
     if len(sig) == 64:
-        sig = encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big"))
+        tries.append(encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")))
     try:
         key = load_pem_public_key(pem.encode())
-        if not isinstance(key, EllipticCurvePublicKey):
-            return False
-        key.verify(sig, signed.base, ECDSA(SHA256()))
     except Exception:
-        # InvalidSignature, a key this cryptography build can't load (UnsupportedAlgorithm)...: never raise.
         return False
-    return True
+    if not isinstance(key, EllipticCurvePublicKey):
+        return False
+    for candidate in tries:
+        try:
+            key.verify(candidate, signed.base, ECDSA(SHA256()))
+            return True
+        except Exception:
+            # InvalidSignature, a malformed DER blob...: never raise.
+            continue
+    return False
 
 
 class PawapayCore:
@@ -334,6 +476,22 @@ class PawapayCore:
     def _call(self, method: str, path: str, body: Any = None) -> Step[Answer]:
         return call(Request(method, self.cfg.base_url + path, {"Authorization": f"Bearer {self.cfg.api_token}"}, body))
 
+    @staticmethod
+    def _account(phone: str, provider: str | None) -> dict[str, Any]:
+        # A 9-digit number starting with 0 is local in other pawaPay countries too: 242 only for Congo.
+        phone_number = pawapay_number(phone) if provider is None or provider.endswith("_COG") else _digits(phone)
+        operator = provider or congo_provider(phone_number)
+        if not operator:
+            raise ValueError(f"no provider given, and {phone_number} is not an MTN or Airtel Congo number")
+        return {"type": "MMO", "accountDetails": {"phoneNumber": phone_number, "provider": operator}}
+
+    @staticmethod
+    def _add(body: dict[str, Any], *pairs: tuple[str, Any]) -> dict[str, Any]:
+        for key, value in pairs:
+            if value is not None:
+                body[key] = value
+        return body
+
     def deposit(
         self,
         amount: Amount,
@@ -347,57 +505,118 @@ class PawapayCore:
         pre_authorisation_code: str | None,
     ) -> Step[str]:
         id = str(uuid.uuid4()) if deposit_id is None else deposit_id
-        phone_number = pawapay_number(phone)
-        operator = provider or congo_provider(phone_number)
-        if not operator:
-            raise ValueError(f"no provider given, and {phone_number} is not an MTN or Airtel Congo number")
-        body: dict[str, Any] = {
-            "depositId": id,
-            "amount": amount_of(amount),
-            "currency": currency or self.cfg.currency,
-            "payer": {"type": "MMO", "accountDetails": {"phoneNumber": phone_number, "provider": operator}},
-        }
-        for key, value in (
+        body = self._add(
+            {
+                "depositId": id,
+                "amount": amount_of(amount),
+                "currency": currency or self.cfg.currency,
+                "payer": self._account(phone, provider),
+            },
             ("clientReferenceId", client_reference_id),
             ("customerMessage", customer_message),
             ("metadata", metadata),
             ("preAuthorisationCode", pre_authorisation_code),
-        ):
-            if value is not None:
-                body[key] = value
+        )
+        yield from self._initiate(DEPOSIT, id, body)
+        return id
+
+    def _payout_body(self, p: PawapayPayoutInput) -> dict[str, Any]:
+        return self._add(
+            {
+                "payoutId": str(uuid.uuid4()) if p.payout_id is None else p.payout_id,
+                "amount": amount_of(p.amount),
+                "currency": p.currency or self.cfg.currency,
+                "recipient": self._account(p.phone, p.provider),
+            },
+            ("clientReferenceId", p.client_reference_id),
+            ("customerMessage", p.customer_message),
+            ("metadata", p.metadata),
+        )
+
+    def payout(self, p: PawapayPayoutInput) -> Step[str]:
+        body = self._payout_body(p)
+        yield from self._initiate(PAYOUT, body["payoutId"], body)
+        return str(body["payoutId"])
+
+    def payouts(self, items: Sequence[PawapayPayoutInput]) -> Step[list[PawapayBulkResult]]:
+        if not items:
+            raise ValueError("payouts needs at least one payout")
+        bodies = [self._payout_body(p) for p in items]
+        ids = [str(b["payoutId"]) for b in bodies]
         try:
-            a = yield from self._call("POST", "/v2/deposits", body)
+            a = yield from self._call("POST", "/v2/payouts/bulk", bodies)
+        except httpx.RequestError as e:
+            raise PawapayNoAnswerError(ids) from e
+        if a.status != 200 or not isinstance(a.body, list):
+            raise PawapayError(a, "bulk payout", ids)
+        return [
+            PawapayBulkResult(
+                payout_id=text_of(get(r, "payoutId")) or (ids[i] if i < len(ids) else ""),
+                status=text_of(get(r, "status")) or "",
+                created=text_of(get(r, "created")),
+                failure_reason=_reason(r),
+                raw=r if isinstance(r, dict) else {},
+            )
+            for i, r in enumerate(a.body)
+        ]
+
+    def refund(
+        self,
+        deposit_id: str,
+        amount: Amount,
+        currency: str | None,
+        refund_id: str | None,
+        client_reference_id: str | None,
+        metadata: list[dict[str, str | bool]] | None,
+    ) -> Step[str]:
+        id = str(uuid.uuid4()) if refund_id is None else refund_id
+        body = self._add(
+            {
+                "refundId": id,
+                "depositId": deposit_id,
+                "amount": amount_of(amount),
+                "currency": currency or self.cfg.currency,
+            },
+            ("clientReferenceId", client_reference_id),
+            ("metadata", metadata),
+        )
+        yield from self._initiate(REFUND, id, body)
+        return id
+
+    def _initiate(self, kind: Kind[Any], id: str, body: dict[str, Any]) -> Step[None]:
+        try:
+            a = yield from self._call("POST", f"/v2/{kind.path}", body)
         except httpx.RequestError as e:
             raise PawapayNoAnswerError(id) from e
         status = get(a.body, "status")
         if a.status == 200 and status == "ACCEPTED":
-            return id
+            return
         if a.status == 200 and status == "DUPLICATE_IGNORED":
-            raise PawapayDuplicateError(a, "deposit")
-        raise PawapayError(a, "deposit")
+            raise PawapayDuplicateError(a, kind.label, id)
+        raise PawapayError(a, kind.label, id)
 
-    def get_deposit(self, deposit_id: str) -> Step[PawapayDeposit]:
-        a = yield from self._call("GET", f"/v2/deposits/{enc(deposit_id)}")
+    def find(self, kind: Kind[S], id: str) -> Step[S]:
+        a = yield from self._call("GET", f"/v2/{kind.path}/{enc(id)}")
         found = get(a.body, "status")
         if a.status == 200 and found == "NOT_FOUND":
-            return PawapayDeposit(deposit_id, "NOT_FOUND")
+            return kind.of({}, id, "NOT_FOUND")
         data = get(a.body, "data")
         status = get(data, "status")
         if a.status != 200 or found != "FOUND" or not isinstance(status, str):
-            raise PawapayError(a, "deposit status")
-        return deposit_of(data, text_of(get(data, "depositId")) or deposit_id, status)
+            raise PawapayError(a, f"{kind.label} status")
+        return kind.of(data, text_of(get(data, kind.id_key)) or id, status)
 
-    def wait_for_deposit(self, deposit_id: str, timeout: float, interval: float) -> Step[PawapayDeposit]:
+    def wait_for(self, kind: Kind[S], id: str, timeout: float, interval: float) -> Step[S]:
         deadline = time.monotonic() + timeout
-        last: PawapayDeposit | None = None
+        last: S | None = None
         failure: Exception | None = None
         while True:
             try:
-                last = yield from self.get_deposit(deposit_id)
+                last = yield from self.find(kind, id)
                 if last.status in FINAL:
                     return last
             except (httpx.RequestError, PawapayError) as e:
-                # These answers say nothing about the deposit's state: ask again rather than raise.
+                # These answers say nothing about the state: ask again rather than raise.
                 if isinstance(e, PawapayError) and not (e.outcome_unknown or e.status in (408, 429)):
                     raise
                 failure = e
@@ -408,10 +627,26 @@ class PawapayCore:
                 raise failure
             yield from sleep(interval)
 
-    def resend_callback(self, deposit_id: str) -> Step[None]:
-        a = yield from self._call("POST", f"/v2/deposits/resend-callback/{enc(deposit_id)}")
+    def act(self, kind: Kind[Any], action: str, id: str) -> Step[None]:
+        a = yield from self._call("POST", f"/v2/{kind.path}/{action}/{enc(id)}")
         if a.status != 200 or get(a.body, "status") != "ACCEPTED":
-            raise PawapayError(a, "resend callback")
+            raise PawapayError(a, f"{kind.label} {action}")
+
+    def wallet_balances(self, country: str | None) -> Step[list[PawapayWalletBalance]]:
+        q = f"?{urlencode({'country': country})}" if country else ""
+        a = yield from self._call("GET", f"/v2/wallet-balances{q}")
+        balances = get(a.body, "balances")
+        if a.status != 200 or not isinstance(balances, list):
+            raise PawapayError(a, "wallet balances")
+        return [
+            PawapayWalletBalance(
+                country=text_of(get(b, "country")) or "",
+                balance=text_of(get(b, "balance")) or "",
+                currency=text_of(get(b, "currency")) or "",
+                provider=text_of(get(b, "provider")),
+            )
+            for b in balances
+        ]
 
     def predict_provider(self, phone: str) -> Step[PawapayPrediction]:
         a = yield from self._call("POST", "/v2/predict-provider", {"phoneNumber": phone})

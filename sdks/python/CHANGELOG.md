@@ -6,9 +6,12 @@ Mbongo server has its own [changelog](https://github.com/chrismoussounda/mbongo/
 ## Unreleased
 
 - `Pawapay` and `AsyncPawapay` for pawaPay's merchant API v2: deposits (`deposit`, `get_deposit`,
-  `wait_for_deposit`, `resend_deposit_callback`), `predict_provider`, `active_conf`, signed callback checks
-  (`verify_callback`, with `pip install 'mbongo[pawapay]'`) and `parse_pawapay_callback`. Mock (Mbongo), sandbox
-  and live.
+  `wait_for_deposit`, `resend_deposit_callback`), payouts (`payout`, bulk `payouts`, `get_payout`,
+  `wait_for_payout`, `resend_payout_callback`, `fail_enqueued_payout`), refunds (`refund`, `get_refund`,
+  `wait_for_refund`, `resend_refund_callback`, `fail_enqueued_refund`), `wallet_balances`, `predict_provider`,
+  `active_conf`, signed callback checks (`verify_callback`, with `pip install 'mbongo[pawapay]'`),
+  `parse_pawapay_callback`, `parse_pawapay_payout_callback` and `parse_pawapay_refund_callback`. Mock (Mbongo),
+  sandbox and live.
 - `mbongo.testing`: `mb.pawapay` makes, changes and funds accounts and answers deposits for the payer; fault rules
   and the report take `operator="pawapay"`.
 

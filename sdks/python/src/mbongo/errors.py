@@ -106,13 +106,16 @@ class AirtelNoAnswerError(Exception):
 
 
 class PawapayError(Exception):
-    """An answer from pawaPay that is not a success. ``code`` is pawaPay's failureCode when it sent one."""
+    """An answer from pawaPay that is not a success. ``code`` is pawaPay's failureCode when it sent one. ``id`` is the
+    deposit_id, payout_id or refund_id sent, when the call sent one; ``ids`` lists every payout_id of a bulk payout."""
 
-    def __init__(self, answer: Answer, what: str) -> None:
+    def __init__(self, answer: Answer, what: str, ids: str | list[str] | None = None) -> None:
         reason = get(answer.body, "failureReason")
         self.status = answer.status
         self.code: str | None = text_of(get(reason, "failureCode"))
         self.body: Any = answer.body
+        self.ids: list[str] = [ids] if isinstance(ids, str) else list(ids or [])
+        self.id: str | None = self.ids[0] if self.ids else None
         message = text_of(get(reason, "failureMessage")) or answer.text[:200]
         super().__init__(
             f"{what}: HTTP {answer.status}"
@@ -122,10 +125,9 @@ class PawapayError(Exception):
 
     @property
     def outcome_unknown(self) -> bool:
-        """True when the deposit may exist: a 5xx (pawaPay's UNKNOWN_ERROR), a 408 (a proxy may answer it after
-        pawaPay took the deposit) or an answer with no status to read.
-        Ask its status, or send it again with the same deposit_id (pawaPay ignores a duplicate); never under a new
-        one."""
+        """True when the deposit, payout or refund may exist: a 5xx (pawaPay's UNKNOWN_ERROR), a 408 (a proxy may
+        answer it after pawaPay took it) or an answer with no status to read.
+        Ask its status, or send it again with the same id (pawaPay ignores a duplicate); never under a new one."""
         return (
             self.status >= 500
             or self.status == 408
@@ -135,19 +137,23 @@ class PawapayError(Exception):
 
 
 class PawapayDuplicateError(PawapayError):
-    """pawaPay already has a deposit with this deposit_id (DUPLICATE_IGNORED): it was not sent twice. Ask its
-    status."""
+    """pawaPay already has a deposit, payout or refund with this id (DUPLICATE_IGNORED): it was not sent twice. Ask
+    its status."""
+
+    def __init__(self, answer: Answer, what: str, id: str) -> None:
+        super().__init__(answer, what, id)
 
 
 class PawapayNoAnswerError(Exception):
-    """No answer came back (timeout or network error). The deposit may exist: ask its status, or send it again with
-    the same deposit_id."""
+    """No answer came back (timeout or network error). The deposit, payout or refund may exist: ask its status, or
+    send it again with the same id. A bulk payout lists every payout_id it sent in ``ids``."""
 
-    def __init__(self, deposit_id: str) -> None:
+    def __init__(self, ids: str | list[str]) -> None:
+        self.ids: list[str] = [ids] if isinstance(ids, str) else list(ids)
+        self.id: str = self.ids[0] if self.ids else ""
         super().__init__(
-            f"no answer from pawaPay for {deposit_id}; ask its status or send it again with the same deposit_id"
+            f"no answer from pawaPay for {', '.join(self.ids)}; ask its status or send it again with the same id"
         )
-        self.deposit_id = deposit_id
 
     @property
     def outcome_unknown(self) -> bool:
