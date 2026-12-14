@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
-## Unreleased
+## 0.15.0 (2026-12-14)
 
 - pawaPay callbacks are retried as pawaPay does: until the endpoint answers 200, up to 8 attempts over about
   25 minutes (see [docs/pawapay.md](docs/pawapay.md#callbacks)). The report's `callback_failing` finding for
