@@ -783,3 +783,47 @@ func TestARefusalReadFromTheAnswerIsFine(t *testing.T) {
 		Outcome: Pending})
 	r.none("refusal_unseen")
 }
+
+func (s *script) pawapayCallback(ref string, httpStatus int) {
+	s.t.Helper()
+	if err := s.rec.Callback(context.Background(), Callback{Operator: "pawapay", Client: "a1", Operation: "deposit",
+		Reference: ref, Outcome: Successful, HTTPStatus: httpStatus, At: s.clock.Now()}); err != nil {
+		s.t.Fatal(err)
+	}
+	s.clock.Advance(time.Minute)
+}
+
+func TestAPawapayCallbackThatGotThroughOnARetry(t *testing.T) {
+	s := newScript(t)
+	s.pawapayCallback("d1", 500)
+	s.pawapayCallback("d1", 204)
+	s.pawapayCallback("d1", 200)
+	f := s.expect("callback_failing", Warning, "d1")
+	if !contains(f.Message, "2 of 3") || !contains(f.Message, "HTTP 500") || !contains(f.Message, "got through") {
+		t.Fatalf("%q", f.Message)
+	}
+}
+
+func TestAPawapayCallbackThatNeverGotThrough(t *testing.T) {
+	s := newScript(t)
+	s.pawapayCallback("d1", 200)
+	for range 8 {
+		s.pawapayCallback("d2", 503)
+	}
+	f := s.expect("callback_failing", Error, "d2")
+	if !contains(f.Message, "8 of 9") || !contains(f.Message, "d2 never got one through") {
+		t.Fatalf("%q", f.Message)
+	}
+}
+
+func TestAPawapayCallbackStillBeingRetried(t *testing.T) {
+	s := newScript(t)
+	s.pawapayCallback("d1", 500)
+	if f := s.expect("callback_failing", Warning, "d1"); !contains(f.Message, "still trying d1") {
+		t.Fatalf("%q", f.Message)
+	}
+	s.clock.Advance(25 * time.Minute)
+	if f := s.expect("callback_failing", Error, "d1"); !contains(f.Message, "d1 never got one through") {
+		t.Fatalf("%q", f.Message)
+	}
+}

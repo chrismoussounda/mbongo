@@ -154,6 +154,7 @@ var pawapayFamilies = map[string]string{"deposit": "deposit", "status": "deposit
 
 type traffic struct {
 	operator, client string
+	now              time.Time
 	calls            []Call
 	callbacks        []Callback
 	payments         map[string]*payment
@@ -181,7 +182,7 @@ func (rec *Recorder) Build(ctx context.Context, run int64, ledgers map[string]Le
 		if t, ok := byKey[k]; ok {
 			return t
 		}
-		t := &traffic{operator: operator, client: client, payments: map[string]*payment{}}
+		t := &traffic{operator: operator, client: client, now: rec.clock.Now(), payments: map[string]*payment{}}
 		byKey[k] = t
 		all = append(all, t)
 		return t
