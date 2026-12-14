@@ -160,8 +160,11 @@ for every payer.
 ## Callbacks
 
 One POST to the account's callback URL when the deposit, payout or refund reaches `COMPLETED` or `FAILED`; its body is the
-status call's `data` (sandbox). Mbongo sends it once and does not retry (pawaPay tries 8 times over 25
-minutes, docs). Resend sends it again; with no callback URL on the account it still answers `ACCEPTED`,
+status call's `data` (sandbox). Until the endpoint answers `200` (any other status, a 204 included,
+counts as failed), it tries again 1, 2, 5, 10, 15, 20 and 25 minutes after the first attempt, then stops:
+8 attempts in all, each signed afresh; it waits 10 seconds to connect and 30 for the answer (docs). Retries
+planned when Mbongo restarts are lost. Resend sends it again and replaces the retries under way; the second
+copy a `twice` callback rule sends is not retried; with no callback URL on the account it still answers `ACCEPTED`,
 and the report shows the callback as not sent.
 
 With `signedCallbacks`, the callback is signed as pawaPay signs it (sandbox, docs): `Content-Digest:

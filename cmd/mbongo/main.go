@@ -87,7 +87,7 @@ func run(ctx context.Context, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer pawa.Wait()
+	defer pawa.Close()
 	pawa.WithFaults(rules).WithReport(journal).AutoApproveAll(autoApprove)
 
 	phones, err := phone.New(ctx, books, map[bank.Operator]phone.Operator{

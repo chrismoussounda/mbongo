@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -81,6 +82,10 @@ type Service struct {
 	logger      *slog.Logger
 	send        Sender
 	sends       sync.WaitGroup
+	mu          sync.Mutex
+	closed      bool
+	chains      map[string]*pending
+	gen         int64
 	faults      *faults.Injector
 	journal     *report.Recorder
 	autoApprove bool
@@ -93,11 +98,18 @@ func New(ctx context.Context, books *bank.Bank, logger *slog.Logger, send Sender
 		return nil, err
 	}
 	if send == nil {
-		send = post(&http.Client{Timeout: 30 * time.Second})
+		send = post(callbackClient())
 	}
-	s := &Service{store: st, books: books, logger: logger, send: send}
+	s := &Service{store: st, books: books, logger: logger, send: send, chains: map[string]*pending{}}
 	books.OnSettled(s.settled)
 	return s, nil
+}
+
+func callbackClient() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Transport: t}
 }
 
 func post(client *http.Client) Sender {
@@ -299,6 +311,19 @@ func (s *Service) settled(ctx context.Context, t bank.Transaction) {
 
 // Wait returns once callbacks already started are delivered or have failed.
 func (s *Service) Wait() { s.sends.Wait() }
+
+// Close drops the planned retries and late callbacks, then waits for those under way.
+func (s *Service) Close() {
+	s.mu.Lock()
+	s.closed = true
+	for _, p := range s.chains {
+		if p.timer != nil {
+			p.timer.Stop()
+		}
+	}
+	s.mu.Unlock()
+	s.sends.Wait()
+}
 
 // Phone is the part of pawaPay a payer of one operator sees on their phone.
 type Phone struct {

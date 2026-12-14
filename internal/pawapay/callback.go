@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chrismoussounda/mbongo/internal/bank"
+	"github.com/chrismoussounda/mbongo/internal/clock"
 	"github.com/chrismoussounda/mbongo/internal/faults"
 	"github.com/chrismoussounda/mbongo/internal/report"
 )
@@ -41,7 +42,7 @@ func (s *Service) depositNotice(d deposit) notice {
 
 func (s *Service) notify(d deposit) { s.announce(s.depositNotice(d)) }
 
-// announce posts the payment's final status to the account's callback URL, once, in the background.
+// announce posts the payment's final status to the account's callback URL in the background.
 // A callback rule can make it never come, come twice, late, or before the answer; a payment held
 // IN_RECONCILIATION by an ambiguous rule calls back once that ends.
 func (s *Service) announce(n notice) {
@@ -67,11 +68,11 @@ func (s *Service) announce(n notice) {
 	switch {
 	case rule.Fault == faults.CallbackNever:
 	case wait > 0:
-		s.books.Clock().AfterFunc(wait, func() { s.sends.Go(func() { s.deliver(n, times, rule.Fault, false) }) })
+		s.books.Clock().AfterFunc(wait, func() { s.later(func() { s.deliver(n, times, rule.Fault, false) }) })
 	case rule.Fault == faults.CallbackBeforeAnswer:
 		s.deliver(n, times, rule.Fault, false)
 	default:
-		s.sends.Go(func() { s.deliver(n, times, rule.Fault, false) })
+		s.later(func() { s.deliver(n, times, rule.Fault, false) })
 	}
 }
 
@@ -103,22 +104,117 @@ func (s *Service) deliver(n notice, times int, fault string, force bool) {
 		}
 	}
 	body, _ := json.Marshal(data)
-	for range times {
-		start := s.books.Clock().Now()
-		header, err := s.callbackHeader(ctx, a, body, start)
-		var code int
-		if err == nil {
-			code, err = s.send(ctx, a.CallbackURL, header, body)
-		}
-		cb := report.Callback{Operator: "pawapay", Client: n.accountID, Operation: n.kind.name, Reference: n.id,
-			Outcome: seenAs(status), HTTPStatus: code, Fault: fault, At: start,
-			Millis: s.books.Clock().Now().Sub(start).Milliseconds()}
-		if err != nil {
-			cb.Error = err.Error()
-			s.logger.Info("callback not delivered, not retried", "id", n.id, "err", err)
-		}
-		s.record(ctx, cb)
+	budget := attemptBudget
+	if fault == faults.CallbackBeforeAnswer {
+		// The merchant's request waits for this attempt.
+		budget = answerBudget
 	}
+	c := chain{n: n, key: n.kind.name + "|" + n.id, outcome: seenAs(status), body: body, fault: fault}
+	c.gen = s.begin(c.key)
+	s.attempt(c, 1, budget)
+	// A duplicate the callback rule asked for is not retried.
+	c.gen = 0
+	for range times - 1 {
+		s.attempt(c, 1, budget)
+	}
+}
+
+const (
+	attemptBudget = 45 * time.Second
+	answerBudget  = 15 * time.Second
+)
+
+var retryAfter = []time.Duration{time.Minute, time.Minute, 3 * time.Minute, 5 * time.Minute,
+	5 * time.Minute, 5 * time.Minute, 5 * time.Minute}
+
+type chain struct {
+	n            notice
+	key, outcome string
+	body         []byte
+	fault        string
+	gen          int64
+}
+
+type pending struct {
+	gen   int64
+	timer clock.Timer
+}
+
+// A resend replaces the payment's running chain.
+func (s *Service) begin(key string) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.chains[key]; ok && p.timer != nil {
+		p.timer.Stop()
+	}
+	s.gen++
+	s.chains[key] = &pending{gen: s.gen}
+	return s.gen
+}
+
+func (s *Service) end(c chain) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.chains[c.key]; ok && p.gen == c.gen {
+		delete(s.chains, c.key)
+	}
+}
+
+func (s *Service) retry(c chain, try int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.chains[c.key]
+	if s.closed || !ok || p.gen != c.gen {
+		return
+	}
+	p.timer = s.books.Clock().AfterFunc(retryAfter[try-2], func() {
+		s.later(func() { s.attempt(c, try, attemptBudget) })
+	})
+}
+
+// WaitGroup.Go must not race Close's Wait.
+func (s *Service) later(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed {
+		s.sends.Go(f)
+	}
+}
+
+// Each attempt reads the account again, so a callback URL fixed meanwhile takes effect, and is
+// signed afresh: a signature holds only 60 seconds.
+func (s *Service) attempt(c chain, try int, budget time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	defer cancel()
+	a, err := s.store.account(ctx, c.n.accountID)
+	if err != nil || a.CallbackURL == "" {
+		s.end(c)
+		return
+	}
+	start := s.books.Clock().Now()
+	header, err := s.callbackHeader(ctx, a, c.body, start)
+	var code int
+	if err == nil {
+		code, err = s.send(ctx, a.CallbackURL, header, c.body)
+	}
+	cb := report.Callback{Operator: "pawapay", Client: c.n.accountID, Operation: c.n.kind.name, Reference: c.n.id,
+		Outcome: c.outcome, HTTPStatus: code, Fault: c.fault, At: start,
+		Millis: s.books.Clock().Now().Sub(start).Milliseconds()}
+	if err != nil {
+		cb.Error = err.Error()
+	}
+	rctx, rcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	s.record(rctx, cb)
+	rcancel()
+	if c.gen == 0 {
+		return
+	}
+	// pawaPay counts only 200 as delivered (docs).
+	if (err == nil && code == http.StatusOK) || try > len(retryAfter) {
+		s.end(c)
+		return
+	}
+	s.retry(c, try+1)
 }
 
 func (s *Service) record(ctx context.Context, cb report.Callback) {
