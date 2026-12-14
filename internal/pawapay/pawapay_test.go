@@ -55,6 +55,7 @@ type env struct {
 	account   pawapay.Account
 	mu        sync.Mutex
 	callbacks []callback
+	answers   []int
 }
 
 func setup(t *testing.T, a pawapay.Account) *env {
@@ -71,9 +72,14 @@ func setup(t *testing.T, a pawapay.Account) *env {
 			var m map[string]any
 			_ = json.Unmarshal(body, &m)
 			e.mu.Lock()
+			defer e.mu.Unlock()
 			e.callbacks = append(e.callbacks, callback{u, header, body, m})
-			e.mu.Unlock()
-			return http.StatusOK, nil
+			if len(e.answers) == 0 {
+				return http.StatusOK, nil
+			}
+			code := e.answers[0]
+			e.answers = e.answers[1:]
+			return code, nil
 		})
 	if err != nil {
 		t.Fatal(err)
@@ -448,6 +454,137 @@ func TestCallbackRules(t *testing.T) {
 	}
 	if cbs := e.sent(); len(cbs) != 3 {
 		t.Fatalf("%d callbacks, want 3", len(cbs))
+	}
+}
+
+func (e *env) failing(n, code int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for range n {
+		e.answers = append(e.answers, code)
+	}
+}
+
+func (e *env) later(d time.Duration) []callback {
+	e.svc.Wait()
+	e.clock.Advance(d)
+	return e.sent()
+}
+
+func TestAFailedCallbackIsRetriedOnPawapaysSchedule(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(3, http.StatusInternalServerError)
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a21", "242063456789", "MTN_MOMO_COG", "100")
+	if cbs := e.sent(); len(cbs) != 1 {
+		t.Fatalf("%d callbacks, want 1", len(cbs))
+	}
+	if cbs := e.later(59 * time.Second); len(cbs) != 1 {
+		t.Fatalf("%d callbacks before a minute, want 1", len(cbs))
+	}
+	for i, wait := range []time.Duration{time.Second, time.Minute, 3 * time.Minute} {
+		if cbs := e.later(wait); len(cbs) != i+2 {
+			t.Fatalf("attempt %d: %d callbacks", i+2, len(cbs))
+		}
+	}
+	cbs := e.later(time.Hour)
+	if len(cbs) != 4 {
+		t.Fatalf("%d callbacks after a 200, want 4", len(cbs))
+	}
+	if !bytes.Equal(cbs[0].raw, cbs[3].raw) {
+		t.Fatalf("retried body differs: %s / %s", cbs[0].raw, cbs[3].raw)
+	}
+	if cbs[0].header.Get("Signature-Date") == cbs[3].header.Get("Signature-Date") {
+		t.Fatal("a retried callback keeps its first signature")
+	}
+	_, keys := e.call("GET", "/v2/public-key/http", e.account.Token, nil)
+	block, _ := pem.Decode([]byte(keys.([]any)[0].(map[string]any)["key"].(string)))
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verify(t, pub.(*ecdsa.PublicKey), cbs[3]) {
+		t.Fatalf("retried callback does not verify: %v", cbs[3].header)
+	}
+}
+
+func TestACallbackStopsAfterEightAttempts(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(20, http.StatusServiceUnavailable)
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a22"
+	e.deposit(id, "242063456789", "MTN_MOMO_COG", "100")
+	for _, wait := range []time.Duration{time.Minute, time.Minute, 3 * time.Minute, 5 * time.Minute,
+		5 * time.Minute, 5 * time.Minute, 5 * time.Minute, time.Hour} {
+		e.later(wait)
+	}
+	if cbs := e.sent(); len(cbs) != 8 {
+		t.Fatalf("%d callbacks, want 8", len(cbs))
+	}
+	var n int
+	if err := e.books.DB().QueryRowContext(e.ctx, `SELECT COUNT(*) FROM report_callbacks
+		WHERE reference = ? AND http_status = 503`, id).Scan(&n); err != nil || n != 8 {
+		t.Fatalf("%d failed attempts recorded, %v", n, err)
+	}
+}
+
+func TestA204IsRetried(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(1, http.StatusNoContent)
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a23", "242063456789", "MTN_MOMO_COG", "100")
+	if cbs := e.later(time.Hour); len(cbs) != 2 {
+		t.Fatalf("%d callbacks, want 2", len(cbs))
+	}
+}
+
+func TestADuplicateCallbackIsNotRetried(t *testing.T) {
+	e := setup(t, acme())
+	if _, err := e.rules.Add(e.ctx, faults.Rule{Operator: "pawapay", Operation: faults.Callback,
+		Fault: faults.CallbackTwice, Times: 1}); err != nil {
+		t.Fatal(err)
+	}
+	e.failing(2, http.StatusInternalServerError)
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a24", "242063456789", "MTN_MOMO_COG", "100")
+	if cbs := e.later(time.Hour); len(cbs) != 3 {
+		t.Fatalf("%d callbacks, want 3", len(cbs))
+	}
+}
+
+func TestAResendReplacesTheRetries(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(1, http.StatusInternalServerError)
+	id := "3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a25"
+	e.deposit(id, "242063456789", "MTN_MOMO_COG", "100")
+	e.sent()
+	if _, out := e.call("POST", "/v2/deposits/resend-callback/"+id, e.account.Token, nil); out.(map[string]any)["status"] != "ACCEPTED" {
+		t.Fatalf("resend %v", out)
+	}
+	if cbs := e.later(time.Hour); len(cbs) != 2 {
+		t.Fatalf("%d callbacks, want 2", len(cbs))
+	}
+}
+
+func TestARetryReadsTheAccountAgain(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(1, http.StatusInternalServerError)
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a26", "242063456789", "MTN_MOMO_COG", "100")
+	e.sent()
+	if err := e.svc.SetSignedCallbacks(e.ctx, e.account.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	cbs := e.later(time.Hour)
+	if len(cbs) != 2 || cbs[0].header.Get("Signature") == "" || cbs[1].header.Get("Signature") != "" {
+		t.Fatalf("%d callbacks, signatures %q then %q", len(cbs), cbs[0].header.Get("Signature"), cbs[len(cbs)-1].header.Get("Signature"))
+	}
+}
+
+func TestCloseDropsPlannedRetries(t *testing.T) {
+	e := setup(t, acme())
+	e.failing(1, http.StatusInternalServerError)
+	e.deposit("3f1c2a52-5f8a-4a33-9a4c-1f0e6c1b0a27", "242063456789", "MTN_MOMO_COG", "100")
+	e.sent()
+	e.svc.Close()
+	e.clock.Advance(time.Hour)
+	if cbs := e.sent(); len(cbs) != 1 {
+		t.Fatalf("%d callbacks, want 1", len(cbs))
 	}
 }
 

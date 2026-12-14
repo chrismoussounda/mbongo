@@ -525,7 +525,7 @@ func (s *Service) resend(w http.ResponseWriter, r *http.Request, a Account) {
 		reject(w, http.StatusOK, idOf(id), "INVALID_STATE", "Cannot resend callback as the payment is not in a final state.")
 		return
 	}
-	s.sends.Go(func() { s.deliver(s.depositNotice(d), 1, "", true) })
+	s.later(func() { s.deliver(s.depositNotice(d), 1, "", true) })
 	writeJSON(w, http.StatusOK, answer{ID: idOf(id), Status: "ACCEPTED"})
 }
 

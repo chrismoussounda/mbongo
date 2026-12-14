@@ -746,7 +746,7 @@ func (s *Service) payoutResend(k kind) func(http.ResponseWriter, *http.Request, 
 			writeJSON(w, http.StatusOK, refused("INVALID_STATE", "Cannot resend callback as the payment is not in a final state.").answer(k.ref(p.ID)))
 			return
 		}
-		s.sends.Go(func() { s.deliver(s.payoutNotice(p), 1, "", true) })
+		s.later(func() { s.deliver(s.payoutNotice(p), 1, "", true) })
 		writeJSON(w, http.StatusOK, answer{ID: k.ref(p.ID), Status: "ACCEPTED"})
 	}
 }

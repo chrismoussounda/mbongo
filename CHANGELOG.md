@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org). Each one has a
 [GitHub release](https://github.com/chrismoussounda/mbongo/releases). 1.0.0 comes once step 9
 (end-to-end checks, demo, write-up) is done.
 
+## 0.15.0 (2026-12-14)
+
+- pawaPay callbacks are retried as pawaPay does: until the endpoint answers 200, up to 8 attempts over about
+  25 minutes (see [docs/pawapay.md](docs/pawapay.md#callbacks)). The report's `callback_failing` finding for
+  pawaPay is a warning while retries go on or once one got through, an error when a payment got no 200 in
+  8 attempts or 25 minutes.
+
 ## 0.14.0 (2026-12-09)
 
 - **Breaking:** MTN calls answer like MTN's sandbox on malformed input (see [docs/mtn.md](docs/mtn.md)). A
